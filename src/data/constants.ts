@@ -14,7 +14,12 @@ export const SPAWN_AHEAD = 30;
 export const AGGRO_RANGE = 11;
 export const OUT_OF_COMBAT_REGEN = 0.06; // % da vida máx/s andando
 export const LEVEL_CAP = 50;
-export const MAX_INVENTORY = 60;
+/** Mochila em abas estilo Diablo: 7x5 = 35 espaços por aba. VIP ganha abas extras. */
+export const INVENTORY_TAB_SIZE = 35;
+export const INVENTORY_TABS_FREE = 2;
+export const INVENTORY_TABS_VIP_EXTRA = 2;
+export const inventoryTabs = (vip: boolean) => INVENTORY_TABS_FREE + (vip ? INVENTORY_TABS_VIP_EXTRA : 0);
+export const inventoryCapacity = (vip: boolean) => inventoryTabs(vip) * INVENTORY_TAB_SIZE;
 export const VIP_BONUS = 0.2;            // +20% XP e Gold
 export const AUTOSAVE_SECONDS = 5;
 

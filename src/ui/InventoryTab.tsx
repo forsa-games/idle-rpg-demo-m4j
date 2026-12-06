@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { create } from 'zustand';
-import { MAX_INVENTORY, RARITY_INFO } from '../data/constants';
+import {
+  INVENTORY_TAB_SIZE, INVENTORY_TABS_FREE, INVENTORY_TABS_VIP_EXTRA, inventoryCapacity, inventoryTabs, PCT_STATS, RARITY_INFO, STAT_LABEL,
+} from '../data/constants';
 import { SLOT_LABEL } from '../data/items';
 import { CLASSES } from '../data/classes';
 import { DEFAULT_SKIN } from '../data/skins';
@@ -8,11 +10,11 @@ import { activeCosmetic } from '../engine/GameEngine';
 import { characterPreviewURL } from '../renderer/sprites';
 import { CLASS_LABEL_SHORT } from '../data/items';
 import { canUse, itemClasses, salvageYield } from '../engine/items';
-import { itemScore } from '../engine/stats';
+import { itemFinalStats, itemScore } from '../engine/stats';
 import { useGame } from '../state/gameStore';
 import { RARITIES } from '../types';
-import type { EquipSlot, Item, ItemType, PlayerSaveState, Rarity } from '../types';
-import { Gem, ItemIcon, ItemRow, SLOT_ICON } from './common';
+import type { EquipSlot, Item, ItemType, PlayerSaveState, Rarity, StatKey } from '../types';
+import { fmtStat, Gem, ItemIcon, ItemRow, rarityColor, SLOT_ICON } from './common';
 import { VipAutoSalvage } from './VipAutoSalvage';
 
 // ---------------------------------------------------------------------
@@ -166,7 +168,7 @@ export function InventoryTab() {
       <div className="g-inset p-2 flex items-center gap-3">
         <div className="flex-1">
           <div className="g-label">🎒 Mochila</div>
-          <div className="font-bold text-[18px]">{save.inventory.length}<span className="text-[#b9a6cc] text-[14px]"> / {MAX_INVENTORY}</span></div>
+          <div className="font-bold text-[18px]">{save.inventory.length}<span className="text-[#b9a6cc] text-[14px]"> / {inventoryCapacity(save.settings.vip)}</span></div>
         </div>
         <button className="g-btn g-gold" onClick={() => dispatch((e) => e.autoEquip())}>✨ Auto-equipar</button>
       </div>
@@ -280,28 +282,159 @@ export function InventoryTab() {
         </button>
       ))}
 
-      {/* lista */}
-      {save.inventory.length === 0 && <div className="g-inset p-6 text-center text-[#b9a6cc]">🎒 Mochila vazia.<br />Os drops caem aqui automaticamente.</div>}
-      {save.inventory.length > 0 && items.length === 0 && (
-        <div className="g-inset p-5 text-center text-[#b9a6cc]">Nenhum item com esses filtros.</div>
+      {/* grade estilo Diablo: um quadrado por item */}
+      <InventoryGrid items={items} showEmpty={!active} />
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------
+//  Grade estilo Diablo + balão de detalhes com comparação
+// ---------------------------------------------------------------------
+const CELL = 52; // 7 colunas x 5 linhas = 35 por aba
+
+/** Diferença de atributos entre o item e o equipado no mesmo espaço. */
+function compareWithEquipped(item: Item, save: PlayerSaveState) {
+  let cur: Item | null;
+  if (item.type === 'ring') {
+    const a = save.equipment.ring1, b = save.equipment.ring2;
+    cur = !a || !b ? null : itemScore(a, save.classId) <= itemScore(b, save.classId) ? a : b;
+  } else cur = save.equipment[item.type];
+  const mine = itemFinalStats(item), theirs = cur ? itemFinalStats(cur) : {};
+  const keys = [...new Set([...Object.keys(mine), ...Object.keys(theirs)])] as StatKey[];
+  const diffs = keys.map((k) => ({ k, d: +((mine[k] ?? 0) - (theirs[k] ?? 0)).toFixed(3) })).filter((x) => x.d !== 0);
+  return { cur, diffs };
+}
+
+function ItemTooltip({ item, x, y }: { item: Item; x: number; y: number }) {
+  const save = useGame((s) => s.snap!.save);
+  const usable = canUse(item, save.classId);
+  const owners = itemClasses(item);
+  const { cur, diffs } = compareWithEquipped(item, save);
+  const W = 280;
+  const left = Math.max(8, x - W - 18);
+  const top = Math.min(y - 10, window.innerHeight - 320);
+  const c = rarityColor(item.rarity);
+  return (
+    <div className="fixed z-50 pointer-events-none g-panel p-3 flex flex-col gap-1.5" style={{ left, top, width: W, boxShadow: `inset 0 0 0 2px ${c}, 0 10px 30px rgba(0,0,0,.6)` }}>
+      <div className="font-black text-[17px] leading-tight g-shadow-text" style={{ color: c }}>
+        {item.name}{item.upgrade > 0 && <span className="text-amber-300"> +{item.upgrade}</span>}
+      </div>
+      <div className="text-[11px] text-[#b9a6cc] font-bold">{RARITY_INFO[item.rarity].label} · {SLOT_LABEL[item.type]} · Nível {item.itemLevel}</div>
+      <div className="h-px bg-white/10" />
+      {Object.entries(itemFinalStats(item)).map(([k, v]) => (
+        <div key={k} className="text-[13px] font-bold text-[#f1eaf7]">◆ {STAT_LABEL[k as StatKey]} {PCT_STATS.includes(k as StatKey) ? '+' : ''}{fmtStat(k as StatKey, v as number)}</div>
+      ))}
+      {!usable && <div className="text-[12px] font-black text-red-300">✖ Só {owners?.map((o) => CLASS_LABEL_SHORT[o]).join('/')} pode usar</div>}
+      {usable && (
+        <>
+          <div className="h-px bg-white/10" />
+          <div className="g-label">{cur ? `Comparado a: ${cur.name}${cur.upgrade ? ` +${cur.upgrade}` : ''}` : 'Espaço vazio — tudo é ganho'}</div>
+          {diffs.length === 0 ? <div className="text-[12px] text-[#b9a6cc]">Sem diferença</div> : diffs.map(({ k, d }) => (
+            <div key={k} className={`text-[12px] font-black ${d > 0 ? 'text-emerald-300' : 'text-red-300'}`}>
+              {d > 0 ? '▲ +' : '▼ '}{fmtStat(k, d)} {STAT_LABEL[k]}
+            </div>
+          ))}
+        </>
       )}
-      {items.map((it) => {
-        const d = scoreDelta(it, save);
-        const usable = canUse(it, save.classId);
-        const owners = itemClasses(it);
-        return (
-          <div key={it.id} style={usable ? undefined : { opacity: 0.6 }}>
-          <ItemRow item={it}
-            extra={usable
-              ? <span className={`text-[12px] font-bold px-1.5 rounded ${d > 0 ? 'bg-emerald-500/20 text-emerald-300' : d < 0 ? 'text-red-400' : 'text-[#b9a6cc]'}`}>{d > 0 ? `▲ ${d}` : d < 0 ? `▼ ${-d}` : '='}</span>
-              : <span className="text-[11px] font-bold px-1.5 rounded bg-red-500/20 text-red-300">✖ Só {owners?.map((c) => CLASS_LABEL_SHORT[c]).join('/')}</span>}
-            right={<>
-              <button className="g-btn g-green g-sm" disabled={!usable} title={usable ? '' : 'Item de outra classe'} onClick={() => dispatch((e) => e.equip(it.id))}>Equipar</button>
-              <button className="g-btn g-dark g-sm" title="Salvage: vira material da mesma raridade" onClick={() => dispatch((e) => e.salvage(it.id))}>Quebrar</button>
-            </>} />
-          </div>
-        );
-      })}
+      <div className="text-[10px] text-[#9d8ab3] mt-1">Clique: selecionar · Clique duplo / botão direito: equipar</div>
+    </div>
+  );
+}
+
+function InventoryGrid({ items, showEmpty }: { items: Item[]; showEmpty: boolean }) {
+  const save = useGame((s) => s.snap!.save);
+  const dispatch = useGame((s) => s.dispatch);
+  const [selId, setSelId] = useState<string | null>(null);
+  const [hover, setHover] = useState<{ item: Item; x: number; y: number } | null>(null);
+  const [page, setPage] = useState(0);
+  const sel = selId ? save.inventory.find((i) => i.id === selId) ?? null : null;
+
+  // abas: 2 grátis + 2 do VIP (35 espaços cada). Itens além da capacidade (VIP desligado) continuam visíveis.
+  const vip = save.settings.vip;
+  const totalTabs = INVENTORY_TABS_FREE + INVENTORY_TABS_VIP_EXTRA;
+  const openTabs = inventoryTabs(vip);
+  const shownTabs = Math.max(totalTabs, Math.ceil(items.length / INVENTORY_TAB_SIZE));
+  const cur = Math.min(page, shownTabs - 1);
+  const pageItems = items.slice(cur * INVENTORY_TAB_SIZE, (cur + 1) * INVENTORY_TAB_SIZE);
+  const locked = cur >= openTabs;
+  const empties = showEmpty && !locked ? Math.max(0, INVENTORY_TAB_SIZE - pageItems.length) : 0;
+  const countIn = (t: number) => Math.max(0, Math.min(INVENTORY_TAB_SIZE, items.length - t * INVENTORY_TAB_SIZE));
+
+  const equip = (it: Item) => {
+    if (!canUse(it, save.classId)) return;
+    dispatch((e) => e.equip(it.id));
+    setSelId(null);
+    setHover(null);
+  };
+
+  if (save.inventory.length === 0 && !showEmpty) return null;
+  return (
+    <div className="flex flex-col gap-2">
+      {save.inventory.length > 0 && items.length === 0 && (
+        <div className="g-inset p-4 text-center text-[#b9a6cc]">Nenhum item com esses filtros.</div>
+      )}
+      {/* abas da mochila */}
+      <div className="flex gap-1 -mb-1 px-1">
+        {Array.from({ length: shownTabs }, (_, t) => {
+          const isVip = t >= INVENTORY_TABS_FREE;
+          const open = t < openTabs;
+          return (
+            <button key={t} onClick={() => setPage(t)}
+              className={`flex-1 rounded-t-lg border-2 border-b-0 border-[#0d0912] py-1 text-[12px] font-black flex items-center justify-center gap-1 transition-colors ${
+                cur === t ? 'bg-gradient-to-b from-[#ffe08a] to-[#d4931c] text-amber-950' : open ? 'bg-[#2e2040] text-[#d8c9e8] hover:bg-[#3b2d4a]' : 'bg-[#1a1225] text-[#7d6a92]'}`}>
+              {isVip && <span className={`text-[9px] px-1 rounded ${cur === t ? 'bg-amber-950/20' : 'bg-gradient-to-b from-[#ffe08a] to-[#d4931c] text-amber-950'}`}>VIP</span>}
+              {open ? `Aba ${t + 1}` : `🔒 ${t + 1}`}
+              <span className="opacity-70 font-bold">{countIn(t)}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {locked && pageItems.length === 0 ? (
+        <div className="g-inset p-5 flex flex-col items-center gap-2 text-center" style={{ boxShadow: 'inset 0 0 0 2px #6b4f1a' }}>
+          <div className="text-[30px]">👑</div>
+          <div className="font-black text-amber-300">Aba exclusiva VIP</div>
+          <div className="text-[12px] text-[#b9a6cc]">VIP ganha +{INVENTORY_TABS_VIP_EXTRA} abas de mochila (+{INVENTORY_TABS_VIP_EXTRA * INVENTORY_TAB_SIZE} espaços).</div>
+          <button className="g-btn g-gold g-sm" onClick={() => dispatch((e) => e.setSettings({ vip: true }))}>Ativar VIP</button>
+        </div>
+      ) : (
+      <div className="g-inset p-2 grid gap-1.5" style={{ gridTemplateColumns: `repeat(7, ${CELL}px)`, justifyContent: 'center' }}
+        onMouseLeave={() => setHover(null)}>
+        {pageItems.map((it) => {
+          const usable = canUse(it, save.classId);
+          const better = usable && scoreDelta(it, save) > 0;
+          return (
+            <button key={it.id}
+              onClick={() => setSelId(selId === it.id ? null : it.id)}
+              onDoubleClick={() => equip(it)}
+              onContextMenu={(e) => { e.preventDefault(); equip(it); }}
+              onMouseMove={(e) => setHover({ item: it, x: e.clientX, y: e.clientY })}
+              className={`relative rounded-[10px] transition-transform hover:-translate-y-0.5 ${selId === it.id ? 'ring-2 ring-white ring-offset-1 ring-offset-[#120c18]' : ''}`}
+              style={usable ? undefined : { filter: 'grayscale(.7) brightness(.7)' }}>
+              <ItemIcon item={it} size={CELL} />
+              {better && <span className="absolute -top-1 -left-1 w-[18px] h-[18px] rounded-full text-[10px] font-black flex items-center justify-center bg-emerald-500 text-emerald-950 border-2 border-[#0d0912]">▲</span>}
+              {!usable && <span className="absolute -top-1 -left-1 w-[18px] h-[18px] rounded-full text-[10px] font-black flex items-center justify-center bg-red-600 text-white border-2 border-[#0d0912]">✖</span>}
+            </button>
+          );
+        })}
+        {Array.from({ length: empties }, (_, i) => (
+          <div key={`e${i}`} className="g-slot opacity-40" style={{ width: CELL, height: CELL }} />
+        ))}
+      </div>
+      )}
+      {locked && pageItems.length > 0 && <div className="text-[11px] text-amber-300 text-center -mt-1">VIP desligado: estes itens continuam aqui, mas novos drops não cabem nesta aba.</div>}
+
+      {/* item selecionado */}
+      {sel && (
+        <div className="g-anim-in">
+          <ItemRow item={sel} right={<>
+            <button className="g-btn g-green g-sm" disabled={!canUse(sel, save.classId)} onClick={() => equip(sel)}>Equipar</button>
+            <button className="g-btn g-dark g-sm" onClick={() => { dispatch((e) => e.salvage(sel.id)); setSelId(null); }}>Quebrar</button>
+          </>} />
+        </div>
+      )}
+      {hover && save.inventory.some((i) => i.id === hover.item.id) && <ItemTooltip item={hover.item} x={hover.x} y={hover.y} />}
     </div>
   );
 }

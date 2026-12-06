@@ -3,7 +3,7 @@
 // prévia dos atributos garantidos e custo antes de criar.
 import { useState } from 'react';
 import { create } from 'zustand';
-import { CRAFT_COST, PCT_STATS, RARITY_INFO, STAT_LABEL } from '../data/constants';
+import { CRAFT_COST, inventoryCapacity, PCT_STATS, RARITY_INFO, STAT_LABEL } from '../data/constants';
 import { AFFIX_POOL, SLOT_LABEL } from '../data/items';
 import { craftItemLevel } from '../engine/GameEngine';
 import { baseStatsPreview, canUse, craftBaseFor, craftGold, salvageYield, upgradeCost } from '../engine/items';
@@ -65,7 +65,7 @@ function CraftPanel() {
   const guaranteed = baseStatsPreview(base.id, rarity, ilvl);
   const gold = craftGold(rarity, ilvl);
   const mats = save.materials[rarity];
-  const full = save.inventory.length >= 60;
+  const full = save.inventory.length >= inventoryCapacity(save.settings.vip);
   const missing = mats < CRAFT_COST ? `Faltam ${CRAFT_COST - mats} materiais ${r.label.toLowerCase()}s` : save.gold < gold ? `Faltam ${gold - save.gold} de gold` : full ? 'Mochila cheia' : null;
   const last = lastId ? save.inventory.find((i) => i.id === lastId) ?? null : null;
   const tab = CRAFT_TABS.find((t) => t.type === type)!;

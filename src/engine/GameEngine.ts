@@ -6,7 +6,7 @@ import { CLASSES } from '../data/classes';
 import { ACTS, actDef, actLevelAt, actProgress, checkpointCost, isPointUnlocked } from '../data/acts';
 import { AUTO_BUILD, POINTS_PER_LEVEL } from '../data/attributes';
 import {
-  AGGRO_RANGE, AUTO_RESTART_DELAY, BOSS_DROPS, BOSS_ENRAGE_AFTER, CRAFT_COST, DROP_CHANCE, LEVEL_CAP, MAX_INVENTORY,
+  AGGRO_RANGE, AUTO_RESTART_DELAY, BOSS_DROPS, BOSS_ENRAGE_AFTER, CRAFT_COST, DROP_CHANCE, inventoryCapacity, LEVEL_CAP,
   OUT_OF_COMBAT_REGEN, PACK_SPACING, RARITY_INFO, SIM_STEP, SPAWN_AHEAD, TOWN, VIP_BONUS,
 } from '../data/constants';
 import { COSMETIC_BY_ID, isUnlocked } from '../data/cosmetics';
@@ -410,7 +410,7 @@ export class GameEngine {
       this.addLog(`♻ Auto-quebrado: ${item.name} → +${n} material`, color);
       return;
     }
-    if (s.inventory.length >= MAX_INVENTORY) {
+    if (s.inventory.length >= inventoryCapacity(s.settings.vip)) {
       s.materials[item.rarity] += salvageYield(item);
       this.addLog(`Mochila cheia: ${item.name} virou material`, color);
       return;
@@ -488,7 +488,7 @@ export class GameEngine {
   unequip(slot: EquipSlot) {
     const s = this.save;
     const it = s.equipment[slot];
-    if (!it || s.inventory.length >= MAX_INVENTORY) return;
+    if (!it || s.inventory.length >= inventoryCapacity(s.settings.vip)) return;
     s.equipment[slot] = null;
     s.inventory.push(it);
     this.refreshStats();
@@ -530,7 +530,7 @@ export class GameEngine {
     const s = this.save;
     const ilvl = craftItemLevel(s);
     const gold = craftGold(rarity, ilvl);
-    if (s.materials[rarity] < CRAFT_COST || s.gold < gold || s.inventory.length >= MAX_INVENTORY) return null;
+    if (s.materials[rarity] < CRAFT_COST || s.gold < gold || s.inventory.length >= inventoryCapacity(s.settings.vip)) return null;
     s.materials[rarity] -= CRAFT_COST;
     s.gold -= gold;
     const item = type
@@ -643,7 +643,7 @@ export class GameEngine {
     this.save.classId = base;
     // tira o que a nova classe não pode usar (arma/mão secundária)
     for (const [slot, it] of Object.entries(this.save.equipment) as [EquipSlot, Item | null][]) {
-      if (it && !canUse(it, base) && this.save.inventory.length < MAX_INVENTORY) {
+      if (it && !canUse(it, base) && this.save.inventory.length < inventoryCapacity(this.save.settings.vip)) {
         this.save.equipment[slot] = null;
         this.save.inventory.push(it);
       }
