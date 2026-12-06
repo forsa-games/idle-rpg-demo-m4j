@@ -3,13 +3,16 @@ import { create } from 'zustand';
 import { MAX_INVENTORY, RARITY_INFO } from '../data/constants';
 import { SLOT_LABEL } from '../data/items';
 import { CLASSES } from '../data/classes';
+import { DEFAULT_SKIN } from '../data/skins';
+import { activeCosmetic } from '../engine/GameEngine';
+import { characterPreviewURL } from '../renderer/sprites';
 import { CLASS_LABEL_SHORT } from '../data/items';
 import { canUse, itemClasses, salvageYield } from '../engine/items';
 import { itemScore } from '../engine/stats';
 import { useGame } from '../state/gameStore';
 import { RARITIES } from '../types';
-import type { Item, ItemType, PlayerSaveState, Rarity } from '../types';
-import { Gem, ItemRow } from './common';
+import type { EquipSlot, Item, ItemType, PlayerSaveState, Rarity } from '../types';
+import { Gem, ItemIcon, ItemRow, SLOT_ICON } from './common';
 import { VipAutoSalvage } from './VipAutoSalvage';
 
 // ---------------------------------------------------------------------
@@ -83,6 +86,62 @@ function applyFilters(save: PlayerSaveState, f: Filters): Item[] {
 }
 
 // ---------------------------------------------------------------------
+//  Boneco: personagem com os 11 espaços equipados (em cima da mochila)
+// ---------------------------------------------------------------------
+const LEFT: EquipSlot[] = ['helmet', 'shoulders', 'armor', 'gloves', 'pants'];
+const RIGHT: EquipSlot[] = ['amulet', 'ring1', 'ring2', 'boots', 'offHand'];
+const slotType = (s: EquipSlot): ItemType => (s === 'ring1' || s === 'ring2' ? 'ring' : s);
+
+function PaperDoll() {
+  const save = useGame((s) => s.snap!.save);
+  const dispatch = useGame((s) => s.dispatch);
+  const f = useFilters();
+  const [sel, setSel] = useState<EquipSlot | null>(null);
+  const cls = CLASSES[save.classId];
+  const skin = save.skins[cls.base] ?? DEFAULT_SKIN[cls.base];
+  const portrait = characterPreviewURL(save.classId, skin, activeCosmetic(save.wings, save)?.id ?? null, activeCosmetic(save.aura, save)?.id ?? null);
+  const selItem = sel ? save.equipment[sel] : null;
+
+  // clicar num espaço mostra o item equipado e filtra a mochila por aquele tipo
+  const pick = (s: EquipSlot) => {
+    if (sel === s) { setSel(null); f.set({ slot: 'all' }); return; }
+    setSel(s);
+    f.set({ slot: slotType(s), category: 'all' });
+  };
+
+  const slot = (s: EquipSlot) => (
+    <button key={s} onClick={() => pick(s)} title={SLOT_LABEL[s]}
+      className={`rounded-xl transition-transform hover:-translate-y-0.5 ${sel === s ? 'ring-2 ring-white ring-offset-2 ring-offset-[#1d1428]' : ''}`}>
+      <ItemIcon item={save.equipment[s]} size={48} empty={SLOT_ICON[s]} />
+    </button>
+  );
+
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex justify-between items-start gap-2">
+        <div className="flex flex-col gap-1.5">{LEFT.map(slot)}</div>
+        <div className="flex-1 flex flex-col items-center gap-1.5">
+          <div className="g-inset w-full flex items-end justify-center overflow-hidden" style={{ height: 214, background: `radial-gradient(circle at 50% 55%, ${cls.color}44, #0d0912 70%)` }}>
+            <img src={portrait} alt="" className="pixelated g-float" style={{ width: 210 }} />
+          </div>
+          {slot('mainHand')}
+        </div>
+        <div className="flex flex-col gap-1.5">{RIGHT.map(slot)}</div>
+      </div>
+
+      {sel && (
+        <div className="g-anim-in">
+          {selItem ? (
+            <ItemRow item={selItem} extra={<span className="text-[10px] font-bold px-1.5 rounded bg-cyan-500/20 text-cyan-300">EQUIPADO</span>}
+              right={<button className="g-btn g-red g-sm" onClick={() => { dispatch((e) => e.unequip(sel)); setSel(null); f.set({ slot: 'all' }); }}>Remover</button>} />
+          ) : <div className="g-inset p-2.5 text-center text-[13px] text-[#b9a6cc]">{SLOT_LABEL[sel]} vazio — equipe algo da mochila abaixo.</div>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------
 export function InventoryTab() {
   const save = useGame((s) => s.snap!.save);
   const dispatch = useGame((s) => s.dispatch);
@@ -101,10 +160,12 @@ export function InventoryTab() {
 
   return (
     <div className="flex flex-col gap-2">
-      {/* cabeçalho */}
+      <PaperDoll />
+
+      {/* cabeçalho da mochila */}
       <div className="g-inset p-2 flex items-center gap-3">
         <div className="flex-1">
-          <div className="g-label">Espaço</div>
+          <div className="g-label">🎒 Mochila</div>
           <div className="font-bold text-[18px]">{save.inventory.length}<span className="text-[#b9a6cc] text-[14px]"> / {MAX_INVENTORY}</span></div>
         </div>
         <button className="g-btn g-gold" onClick={() => dispatch((e) => e.autoEquip())}>✨ Auto-equipar</button>

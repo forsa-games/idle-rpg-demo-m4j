@@ -18,6 +18,10 @@ export function GameCanvas() {
 
     // atalho: V alterna 2D / 2.5D
     const onKey = (ev: KeyboardEvent) => {
+      if (ev.key.toLowerCase() === 'm' && !(ev.target instanceof HTMLInputElement)) {
+        useGame.getState().dispatch((e) => e.requestRestart());
+        return;
+      }
       if (ev.key.toLowerCase() !== 'v' || ev.target instanceof HTMLInputElement) return; // não troca ao digitar na busca
       useGame.getState().dispatch((e) => e.setSettings({ viewMode: e.save.settings.viewMode === '2d' ? '2.5d' : '2d' }));
     };

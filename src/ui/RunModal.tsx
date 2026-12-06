@@ -9,7 +9,7 @@ import type { StartPoint } from '../types';
 const pointLabel = (actId: number, start: StartPoint) => `${actDef(actId).short} · ${start === 0 ? 'Início' : `${start}%`}`;
 
 /**
- * Aparece ao morrer, terminar o mapa ou clicar em Reiniciar.
+ * Aparece ao morrer, terminar o mapa ou clicar em Viajar (botão, barra da jornada ou tecla M).
  * Regra: voltar ao Ato I (início) é grátis; qualquer outro ponto custa ouro.
  * A ⭐ define o "ponto de retorno" usado automaticamente ao morrer/terminar (modo correr sem parar).
  */
@@ -28,7 +28,7 @@ export function RunModal() {
     ? { icon: '💀', title: 'Você caiu!', color: '#fb7185', sub: `Chegou a ${snap.progress.toFixed(1)}% do ${current.short}. Voltar ao Ato I é grátis; para começar mais longe, pague em ouro.` }
     : status === 'cleared'
       ? { icon: '🏆', title: 'Mapa concluído!', color: '#f5c451', sub: `${current.bossName} derrotado! Você volta ao Ato I de graça — ou pague para seguir adiante.` }
-      : { icon: '🧭', title: 'Escolha o ponto de partida', color: '#a5f3fc', sub: 'Ato I (início) é grátis. Os outros pontos custam ouro.' };
+      : { icon: '🗺️', title: 'Para onde viajar?', color: '#a5f3fc', sub: 'Escolha qualquer ponto que você já alcançou. Ato I (início) é grátis; os outros custam ouro. A run atual é encerrada ao viajar.' };
   const points: StartPoint[] = [0, ...CHECKPOINTS];
   const respawnCost = checkpointCost(actDef(respawn.actId), respawn.start);
 

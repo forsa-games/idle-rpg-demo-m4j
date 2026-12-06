@@ -53,13 +53,15 @@ function PlayerFrame() {
 /** Barra de jornada do Ato: cidade → checkpoints → boss. */
 function JourneyBar() {
   const snap = useGame((s) => s.snap)!;
+  const dispatch = useGame((s) => s.dispatch);
   const { save } = snap;
   const act = actDef(save.currentAct);
   const ap = actProgress(save);
   return (
-    <div className="absolute top-3 left-1/2 -translate-x-1/2 g-panel px-5 pt-2 pb-3 g-anim-in" style={{ width: 'clamp(340px, calc(100vw - 900px), 560px)' }}>
+    <div onClick={() => dispatch((e) => e.requestRestart())} title="Clique para viajar (escolher checkpoint) — tecla M"
+      className="absolute top-3 left-1/2 -translate-x-1/2 g-panel px-5 pt-2 pb-3 g-anim-in cursor-pointer hover:brightness-110 transition-[filter]" style={{ width: 'clamp(340px, calc(100vw - 900px), 560px)' }}>
       <div className="flex items-center justify-between mb-2">
-        <span className="g-title text-[16px] truncate">{act.name}</span>
+        <span className="g-title text-[16px] truncate">{act.name} <span className="text-[11px] text-cyan-300 font-bold align-middle">🗺️ viajar</span></span>
         <span className="font-bold text-[15px] g-shadow-text">{snap.progress.toFixed(1)}%</span>
       </div>
       <div className="relative h-[18px] mx-3">
@@ -146,7 +148,7 @@ function Controls() {
           onClick={() => dispatch((e) => e.setSettings({ vip: !vip }))}>
           👑 VIP {vip ? 'ON' : 'OFF'}
         </button>
-        <button className="g-btn g-red flex-1" onClick={() => dispatch((e) => e.requestRestart())}>↺ Reiniciar</button>
+        <button className="g-btn g-blue flex-1" title="Viajar para qualquer ponto já alcançado (tecla M)" onClick={() => dispatch((e) => e.requestRestart())}>🗺️ Viajar</button>
       </div>
     </div>
   );

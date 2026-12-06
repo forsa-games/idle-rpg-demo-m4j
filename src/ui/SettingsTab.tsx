@@ -24,7 +24,7 @@ export function SettingsTab() {
           </button>
         ))}
       </div>
-      <p className="text-[12px] text-[#b9a6cc]">Atalhos: <b>V</b> câmera · <b>E P I F C K O</b> menus · <b>Esc</b> fecha.</p>
+      <p className="text-[12px] text-[#b9a6cc]">Atalhos: <b>V</b> câmera · <b>M</b> viajar · <b>E P I F C K O</b> menus · <b>Esc</b> fecha.</p>
 
       <SectionTitle>Modo idle (correr sem parar)</SectionTitle>
       {([
