@@ -146,6 +146,7 @@ export interface Settings {
   autoRun: boolean;            // idle: recomeça sozinho após morrer/vencer
   autoNextAct: boolean;        // após vencer o chefe, vai para o próximo ato (se liberado)
   autoEquipOnRestart: boolean; // auto-equipar melhores itens a cada recomeço
+  autoUseCheckpoint: boolean;  // no automático, ao morrer pagar o checkpoint mais longe que der (senão volta ao início)
 }
 
 export interface PlayerSaveState {

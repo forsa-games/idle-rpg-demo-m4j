@@ -3,7 +3,7 @@
 //  A UI chama as ações públicas; o renderer só LÊ `run`.
 // =====================================================================
 import { CLASSES } from '../data/classes';
-import { ACTS, actDef, actLevelAt, actProgress, isActUnlocked } from '../data/acts';
+import { ACTS, actDef, actLevelAt, actProgress, checkpointCost, isActUnlocked } from '../data/acts';
 import { AUTO_BUILD, POINTS_PER_LEVEL } from '../data/attributes';
 import {
   AGGRO_RANGE, AUTO_RESTART_DELAY, BOSS_DROPS, BOSS_ENRAGE_AFTER, CRAFT_COST, DROP_CHANCE, LEVEL_CAP, MAX_INVENTORY,
@@ -46,8 +46,15 @@ export function autoRestartTarget(save: PlayerSaveState, status: RunState['statu
     if (save.settings.autoNextAct && next && isActUnlocked(save, next.id)) return { actId: next.id, start: 0 };
     return { actId: cur, start: 0 };
   }
-  const cps = actProgress(save, cur).checkpointsUnlocked;
-  return { actId: cur, start: cps.length ? cps[cps.length - 1] : 0 };
+  // morte: volta ao início (grátis) — ou, se ligado, paga o checkpoint mais longe que o ouro permitir
+  return { actId: cur, start: save.settings.autoUseCheckpoint ? bestAffordableCheckpoint(save, cur) : 0 };
+}
+
+/** Checkpoint mais longe já liberado que o jogador consegue pagar (0 = início). */
+export function bestAffordableCheckpoint(save: PlayerSaveState, actId: number): StartPoint {
+  const act = actDef(actId);
+  const cps = [...actProgress(save, actId).checkpointsUnlocked].sort((a, b) => b - a);
+  return cps.find((cp) => checkpointCost(act, cp) <= save.gold) ?? 0;
 }
 
 /** Nível dos itens criados = maior nível de monstro já alcançado em qualquer ato. */
@@ -400,15 +407,20 @@ export class GameEngine {
   // ------------------------------------------------------------------
   //  Ações públicas (chamadas pela UI via store)
   // ------------------------------------------------------------------
-  startRun(startPct: StartPoint, actId = this.save.currentAct) {
-    if (!isActUnlocked(this.save, actId)) return;
-    if (startPct !== 0 && !actProgress(this.save, actId).checkpointsUnlocked.includes(startPct)) return;
+  /** Começa uma run. Início do ato é grátis; checkpoint custa ouro. Retorna false se não puder. */
+  startRun(startPct: StartPoint, actId = this.save.currentAct): boolean {
+    if (!isActUnlocked(this.save, actId)) return false;
+    if (startPct !== 0 && !actProgress(this.save, actId).checkpointsUnlocked.includes(startPct)) return false;
+    const cost = checkpointCost(actDef(actId), startPct);
+    if (cost > this.save.gold) return false;
+    this.save.gold -= cost;
     this.save.currentAct = actId;
     this.autoT = 0;
     this.stats = computePlayerStats(this.save);
     this.run = this.createRun(startPct);
     this.save.run = { startPct, x: this.run.player.x, hp: this.run.player.hp };
-    this.addLog(startPct === 0 ? `${this.act.short}: partindo de ${this.act.townName}` : `${this.act.short}: run iniciada em ${startPct}%`, '#a1a1aa');
+    this.addLog(startPct === 0 ? `${this.act.short}: partindo de ${this.act.townName}` : `${this.act.short}: checkpoint ${startPct}% (−${cost} ouro)`, startPct === 0 ? '#a1a1aa' : '#fbbf24');
+    return true;
   }
 
   /** Pausa e abre a escolha de checkpoint (botão "Reiniciar"). */

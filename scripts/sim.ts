@@ -1,7 +1,7 @@
 // Simulação headless para balanceamento: `npm run sim [classe]`
 // Joga todos os atos em sequência (auto-equipar, quebrar lixo, ascender, recomeçar do melhor checkpoint).
 import { ACTS, actProgress } from '../src/data/acts';
-import { GameEngine } from '../src/engine/GameEngine';
+import { bestAffordableCheckpoint, GameEngine } from '../src/engine/GameEngine';
 import { createNewSave } from '../src/engine/save';
 import type { BaseClassId } from '../src/types';
 
@@ -35,8 +35,8 @@ while (t < 3600 * 3) {
       if (!next) break;
       eng.startRun(0, next.id);
     } else {
-      const cps = ap.checkpointsUnlocked;
-      eng.startRun(cps.length ? cps[cps.length - 1] : 0);
+      // morte: paga o checkpoint mais longe que o ouro permitir (senão, início grátis)
+      eng.startRun(bestAffordableCheckpoint(eng.save, eng.save.currentAct));
     }
     runs++; runT = 0;
   }

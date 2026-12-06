@@ -26,7 +26,7 @@ export function createNewSave(classId: BaseClassId): PlayerSaveState {
     acts: { 1: { actId: 1, checkpointsUnlocked: [], bestProgress: 0, cleared: false, clears: 0 } },
     currentAct: 1,
     run: null,
-    settings: { viewMode: '2.5d', speed: 1, vip: false, autoRun: false, autoNextAct: true, autoEquipOnRestart: true },
+    settings: { viewMode: '2.5d', speed: 1, vip: false, autoRun: false, autoNextAct: true, autoEquipOnRestart: true, autoUseCheckpoint: false },
     skins: {},
     wings: null,
     aura: null,
@@ -53,6 +53,7 @@ export function loadSave(): PlayerSaveState | null {
     }
     if (data.version === 4) { data.attributes = { str: 0, int: 0, dex: 0, vit: 0, agi: 0, spd: 0 }; data.version = 5; }
     if (data.version === 5) { Object.assign(data.settings, { autoRun: false, autoNextAct: true, autoEquipOnRestart: true }); data.version = 6; }
+    if (data.version === 6) { data.settings.autoUseCheckpoint = false; data.version = 7; }
     if (data.version !== SAVE_VERSION) return null;
     return data;
   } catch {

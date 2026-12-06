@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ACTS, actDef, actProgress, isActUnlocked } from '../data/acts';
+import { ACTS, actDef, actProgress, checkpointCost, isActUnlocked } from '../data/acts';
 import { AUTO_RESTART_DELAY } from '../data/constants';
 import { autoRestartTarget } from '../engine/GameEngine';
 import { useGame } from '../state/gameStore';
@@ -21,7 +21,7 @@ export function RunModal() {
   const act = actDef(actId);
   const ap = actProgress(structuredClone(save), actId);
   const head = status === 'dead'
-    ? { icon: '💀', title: 'Você caiu!', color: '#fb7185', sub: `Chegou a ${snap.progress.toFixed(1)}% do ${current.short}. Nível, equipamentos e checkpoints são mantidos.` }
+    ? { icon: '💀', title: 'Você caiu!', color: '#fb7185', sub: `Chegou a ${snap.progress.toFixed(1)}% do ${current.short}. Nível e equipamentos são mantidos — volte do início de graça ou pague para usar um checkpoint.` }
     : status === 'cleared'
       ? { icon: '🏆', title: 'Vitória!', color: '#f5c451', sub: `${current.bossName} derrotado. ${current.short} concluído!` }
       : { icon: '🧭', title: 'Escolha o ponto de partida', color: '#a5f3fc', sub: 'Escolha o ato e de onde a próxima run deve começar.' };
@@ -41,7 +41,7 @@ export function RunModal() {
             <div className="w-full g-inset p-3 flex flex-col gap-2" style={{ boxShadow: 'inset 0 0 0 2px #4ade80' }}>
               <div className="flex items-center justify-between gap-2">
                 <span className="font-bold text-emerald-300">♾ Recomeçando em {Math.ceil(snap.autoRestartIn)}s…</span>
-                <span className="text-[13px] text-[#d8c9e8]">{a.short} · {tgt.start === 0 ? a.townName : `${tgt.start}%`}</span>
+                <span className="text-[13px] text-[#d8c9e8]">{a.short} · {tgt.start === 0 ? `${a.townName} (grátis)` : `${tgt.start}% (🪙 ${checkpointCost(a, tgt.start)})`}</span>
               </div>
               <div className="g-bar h-3"><div className="g-fill" style={{ width: `${(1 - snap.autoRestartIn / AUTO_RESTART_DELAY) * 100}%`, background: 'linear-gradient(#86efac,#15803d)', transition: 'none' }} /></div>
               <button className="g-btn g-dark g-sm self-center" onClick={() => dispatch((e) => e.setSettings({ autoRun: false }))}>⏸ Parar o automático</button>
@@ -70,17 +70,25 @@ export function RunModal() {
         <div className="grid grid-cols-5 gap-2 w-full">
           {points.map((p) => {
             const unlocked = p === 0 || ap.checkpointsUnlocked.includes(p);
+            const cost = checkpointCost(act, p);
+            const afford = save.gold >= cost;
             return (
-              <button key={p} disabled={!unlocked} className={`g-btn ${unlocked ? (p === 0 ? 'g-green' : 'g-cyan') : 'g-dark'} flex flex-col items-center gap-1 py-3`}
+              <button key={p} disabled={!unlocked || !afford}
+                title={!unlocked ? 'Checkpoint ainda não alcançado' : !afford ? `Faltam ${cost - save.gold} de ouro` : ''}
+                className={`g-btn ${unlocked && afford ? (p === 0 ? 'g-green' : 'g-cyan') : 'g-dark'} flex flex-col items-center gap-1 py-2.5`}
                 onClick={() => dispatch((e) => e.startRun(p, actId))}>
                 <span className="text-[22px]">{p === 0 ? '🏠' : unlocked ? '💎' : '🔒'}</span>
                 <span className="text-[13px] leading-tight">{p === 0 ? 'Início' : `${p}%`}</span>
+                <span className={`text-[11px] leading-tight px-1.5 rounded ${p === 0 ? 'bg-emerald-900/50 text-emerald-200' : afford ? 'bg-black/25 text-amber-200' : 'bg-black/30 text-red-300'}`}>
+                  {p === 0 ? 'Grátis' : `🪙 ${cost.toLocaleString('pt-BR')}`}
+                </span>
               </button>
             );
           })}
         </div>
-        <p className="text-[12px] text-[#9d8ab3] text-center">
-          {act.short} começa em <b className="text-[#d8c9e8]">{act.townName}</b>. Checkpoints a cada 20% são liberados de graça; o ato só é concluído derrotando <b className="text-[#d8c9e8]">{act.bossName}</b>.
+        <div className="text-[13px] text-amber-200 font-bold">Seu ouro: 🪙 {save.gold.toLocaleString('pt-BR')}</div>
+        <p className="text-[12px] text-[#9d8ab3] text-center -mt-2">
+          {act.short} começa em <b className="text-[#d8c9e8]">{act.townName}</b> (grátis). Checkpoints são liberados ao alcançá-los, mas <b className="text-[#d8c9e8]">recomeçar neles custa ouro</b> — quanto mais longe, mais caro. O ato só é concluído derrotando <b className="text-[#d8c9e8]">{act.bossName}</b>.
         </p>
         {status === 'choosing' && save.run && (
           <button className="g-btn g-dark" onClick={() => dispatch((e) => e.cancelRestart())}>Cancelar e continuar</button>

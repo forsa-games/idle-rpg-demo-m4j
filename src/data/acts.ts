@@ -1,5 +1,5 @@
 // Definição dos Atos: monstros, chefe, faixa de nível, drops (anti-gamba por ato) e tema visual.
-import type { ActDef, ActProgress, PlayerSaveState } from '../types';
+import type { ActDef, ActProgress, CheckpointPct, PlayerSaveState, StartPoint } from '../types';
 import { ACT1_BOSS, ACT1_MONSTERS, ACT2_BOSS, ACT2_MONSTERS, ACT3_BOSS, ACT3_MONSTERS } from './monsters';
 
 export const ACTS: ActDef[] = [
@@ -71,3 +71,14 @@ export function actProgress(save: PlayerSaveState, actId = save.currentAct): Act
 
 export const isActUnlocked = (save: PlayerSaveState, actId: number) =>
   actId === 1 || (save.acts[actId - 1]?.clears ?? 0) > 0;
+
+/**
+ * Preço em ouro para recomeçar num checkpoint (voltar ao início é grátis).
+ * Sobe a cada checkpoint (20% < 40% < 60% < 80%) e com o nível dos monstros do ato,
+ * acompanhando o ouro que se ganha ali.
+ */
+export const CHECKPOINT_COST_K = 6;
+export function checkpointCost(act: ActDef, start: StartPoint | CheckpointPct): number {
+  if (start === 0) return 0;
+  return Math.round(CHECKPOINT_COST_K * Math.pow(actLevelAt(act, start), 1.5) * (start / 20));
+}

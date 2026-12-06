@@ -1,7 +1,7 @@
 import type { Rarity, StatKey } from '../types';
 
 export const SAVE_KEY = 'idle-roguelike-save-v1';
-export const SAVE_VERSION = 6;
+export const SAVE_VERSION = 7;
 /** segundos (reais) até recomeçar sozinho no modo correr sem parar */
 export const AUTO_RESTART_DELAY = 2.5;
 

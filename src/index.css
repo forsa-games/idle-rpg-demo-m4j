@@ -2,7 +2,7 @@
 
 /* =====================================================================
    Kit de UI "game": painéis com moldura, botões 3D, barras com brilho.
-   Fonte pixel (Pixelify Sans) carregada no index.html.
+   Fonte: Nunito (legível e arredondada), carregada no index.html.
    ===================================================================== */
 :root {
   --gold: #f5c451;
@@ -13,7 +13,8 @@
 
 html, body, #root { height: 100%; margin: 0; overflow: hidden; }
 body {
-  font-family: 'Pixelify Sans', ui-sans-serif, system-ui, sans-serif;
+  font-family: 'Nunito', ui-sans-serif, system-ui, 'Segoe UI', sans-serif;
+  font-weight: 600;
   color: #f1eaf7;
   user-select: none;
   -webkit-font-smoothing: antialiased;
@@ -36,18 +37,18 @@ body {
   box-shadow: inset 0 2px 0 rgba(0,0,0,.4), 0 1px 0 rgba(255,255,255,.06);
 }
 .g-title {
-  font-weight: 700;
+  font-weight: 900;
   color: var(--gold);
   text-shadow: 0 2px 0 #000, 0 0 10px rgba(245, 196, 81, .35);
   letter-spacing: .02em;
 }
-.g-label { font-size: 11px; color: #b9a6cc; text-transform: uppercase; letter-spacing: .08em; }
+.g-label { font-size: 11px; font-weight: 800; color: #b9a6cc; text-transform: uppercase; letter-spacing: .06em; }
 .g-shadow-text { text-shadow: 0 2px 0 #000, 0 0 3px #000; }
 
 /* ---------- botões ---------- */
 .g-btn {
   --b1: #8a68b0; --b2: #4d3569; --fg: #fff;
-  font-family: inherit; font-weight: 700; font-size: 14px;
+  font-family: inherit; font-weight: 800; font-size: 14px;
   color: var(--fg);
   padding: 7px 14px;
   border: 2px solid var(--ink);
@@ -88,7 +89,7 @@ body {
 }
 .g-bar-text {
   position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-  font-weight: 700; font-size: 12px; text-shadow: 0 1px 0 #000, 0 0 3px #000;
+  font-weight: 800; font-size: 12px; text-shadow: 0 1px 0 #000, 0 0 3px #000;
 }
 
 /* ---------- chips / slots ---------- */

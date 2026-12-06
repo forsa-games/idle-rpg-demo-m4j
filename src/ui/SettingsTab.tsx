@@ -29,6 +29,7 @@ export function SettingsTab() {
         ['autoRun', '♾ Recomeçar sozinho ao morrer/vencer'],
         ['autoNextAct', '🗺️ Após vencer o chefe, ir para o próximo ato'],
         ['autoEquipOnRestart', '✨ Auto-equipar melhores itens a cada recomeço'],
+        ['autoUseCheckpoint', '💎 Ao morrer, pagar o checkpoint mais longe que der'],
       ] as const).map(([k, label]) => (
         <button key={k} className="g-inset flex items-center justify-between px-3 py-2 text-left text-[14px] hover:brightness-125"
           onClick={() => dispatch((e) => e.setSettings({ [k]: !save.settings[k] }))}>
@@ -38,7 +39,7 @@ export function SettingsTab() {
           </span>
         </button>
       ))}
-      <p className="text-[11px] text-[#9d8ab3]">Ao morrer: recomeça do checkpoint mais longe do ato. Ao vencer: próximo ato (se liberado) ou repete o ato desde o início.</p>
+      <p className="text-[11px] text-[#9d8ab3]">Ao morrer: volta ao início do ato (grátis) — ou, com a opção 💎 ligada, paga o checkpoint mais longe que o seu ouro permitir. Ao vencer: próximo ato (se liberado) ou repete o ato desde o início.</p>
 
       <SectionTitle>Debug (teste)</SectionTitle>
       <div className="grid grid-cols-2 gap-2">

@@ -129,7 +129,7 @@ export function tiledBox(w: number, h: number, d: number, tile: { top: number; f
 
 /** Texto como sprite (dano, rótulos). A textura é própria do sprite: libere-a ao remover. */
 export function textSprite(text: string, color: string, size = 1): THREE.Sprite {
-  const font = 'bold 44px ui-sans-serif, system-ui, sans-serif';
+  const font = '900 44px Nunito, ui-sans-serif, system-ui, sans-serif';
   const probe = makeCanvas(1, 1).ctx;
   probe.font = font;
   const w = Math.ceil(probe.measureText(text).width) + 16;
