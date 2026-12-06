@@ -1,0 +1,350 @@
+// =====================================================================
+//  SceneRenderer — Three.js num único canvas. Só LÊ o estado da engine.
+//  2D  = OrthographicCamera de lado (side-scroller)
+//  2.5D = PerspectiveCamera inclinada, profundidade no eixo Z
+//  Personagens/monstros/props = sprites pixel art (billboards) que
+//  funcionam nas duas câmeras; prédios e chão = 3D texturizado.
+// =====================================================================
+import * as THREE from 'three';
+import { CLASSES } from '../data/classes';
+import { actDef, actProgress } from '../data/acts';
+import { SIM_STEP } from '../data/constants';
+import { DEFAULT_SKIN } from '../data/skins';
+import { activeCosmetic } from '../engine/GameEngine';
+import type { FxEvent, MonsterEntity, PlayerSaveState, RunState, ViewMode } from '../types';
+import { textSprite } from './pixel';
+import { AURA_FRAMES, auraSprite, CHAR_HEAD_Y, characterSprite, fxTexture, monsterSprite, type SpriteSet } from './sprites';
+import { skyTex } from './textures';
+import { buildWorld, type World } from './world';
+
+const VIEW_HEIGHT_2D = 14;
+
+interface EntityView {
+  group: THREE.Group;
+  sprite: THREE.Sprite;
+  mat: THREE.SpriteMaterial;
+  set: SpriteSet;
+  hpFg: THREE.Sprite;
+  hpW: number;
+  lastX: number;
+  movingUntil: number;
+}
+
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+const WALK_CYCLE = [2, 3, 4, 5];
+
+export class SceneRenderer {
+  private renderer: THREE.WebGLRenderer;
+  private scene = new THREE.Scene();
+  private ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 400);
+  private persp = new THREE.PerspectiveCamera(45, 1, 0.1, 400);
+  private mode: ViewMode | null = null;
+  private camX = 0;
+  private fog = new THREE.Fog('#c9909c', 32, 95);
+  private world: World;
+
+  private player: EntityView;
+  private playerKey = '';
+  private aura: THREE.Sprite;
+  private auraSet: SpriteSet | null = null;
+  private camDir = new THREE.Vector3();
+  private monsters = new Map<number, EntityView>();
+  private fx = new Map<number, THREE.Object3D>();
+
+  private hpBgMat = new THREE.SpriteMaterial({ color: '#1a1020', depthTest: false, fog: false });
+  private hpRedMat = new THREE.SpriteMaterial({ color: '#ef4444', depthTest: false, fog: false });
+  private hpGreenMat = new THREE.SpriteMaterial({ color: '#4ade80', depthTest: false, fog: false });
+  private shadowMat = new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.28, depthWrite: false });
+  private geo = {
+    sphere: new THREE.SphereGeometry(1, 16, 12),
+    ring: new THREE.RingGeometry(0.85, 1, 40),
+    torus: new THREE.TorusGeometry(0.7, 0.06, 8, 32),
+    circle: new THREE.CircleGeometry(1, 20),
+  };
+  private ro: ResizeObserver;
+
+  constructor(private container: HTMLElement) {
+    this.renderer = new THREE.WebGLRenderer({ antialias: false });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    container.appendChild(this.renderer.domElement);
+    this.scene.background = skyTex(actDef(1).theme.sky);
+    this.scene.add(new THREE.AmbientLight('#ffffff', 1.5));
+    const sun = new THREE.DirectionalLight('#ffe2c4', 1.7);
+    sun.position.set(-6, 14, 10);
+    this.scene.add(sun);
+    this.world = buildWorld(this.scene, actDef(1));
+    this.player = this.createEntity(characterSprite('swordsman'), 1.3, this.hpGreenMat, 0.5, CHAR_HEAD_Y + 0.35);
+    this.aura = new THREE.Sprite(new THREE.SpriteMaterial({ blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false }));
+    this.aura.center.set(0.5, 0.02);
+    this.aura.visible = false;
+    this.player.group.add(this.aura);
+    this.ro = new ResizeObserver(() => this.resize());
+    this.ro.observe(container);
+    this.resize();
+  }
+
+  private createEntity(set: SpriteSet, hpW: number, hpMat: THREE.SpriteMaterial, shadow: number, barY?: number): EntityView {
+    const group = new THREE.Group();
+    const mat = new THREE.SpriteMaterial({ map: set.frames[0], alphaTest: 0.5, transparent: false });
+    const sprite = new THREE.Sprite(mat);
+    sprite.center.set(set.centerX, 0);
+    sprite.scale.set(set.w, set.h, 1);
+    const sh = new THREE.Mesh(this.geo.circle, this.shadowMat);
+    sh.rotation.x = -Math.PI / 2;
+    sh.position.y = 0.03;
+    sh.scale.set(shadow, shadow * 0.6, 1);
+    const y = barY ?? set.h + 0.25;
+    const bg = this.bar(this.hpBgMat, hpW + 0.08, 0.17);
+    bg.position.y = y;
+    const fg = this.bar(hpMat, hpW, 0.11, true);
+    fg.position.set(-hpW / 2, y, 0);
+    group.add(sh, sprite, bg, fg);
+    this.scene.add(group);
+    return { group, sprite, mat, set, hpFg: fg, hpW, lastX: 0, movingUntil: 0 };
+  }
+
+  private bar(mat: THREE.SpriteMaterial, w: number, h: number, left = false) {
+    const s = new THREE.Sprite(mat);
+    s.scale.set(w, h, 1);
+    s.renderOrder = 10;
+    if (left) s.center.set(0, 0.5);
+    return s;
+  }
+
+  /** Troca o cenário quando o jogador muda de ato. */
+  private ensureAct(actId: number) {
+    if (this.world.actId === actId) return;
+    const act = actDef(actId);
+    this.world.dispose();
+    for (const v of this.monsters.values()) { this.scene.remove(v.group); v.mat.dispose(); }
+    this.monsters.clear();
+    this.world = buildWorld(this.scene, act);
+    this.scene.background = skyTex(act.theme.sky);
+    this.fog.color.set(act.theme.fog);
+    if (this.mode) this.world.setViewMode(this.mode);
+  }
+
+  private setViewMode(mode: ViewMode) {
+    this.mode = mode;
+    this.scene.fog = mode === '2.5d' ? this.fog : null;
+    this.world.setViewMode(mode);
+  }
+
+  private resize() {
+    const w = this.container.clientWidth || 1;
+    const h = this.container.clientHeight || 1;
+    this.renderer.setSize(w, h);
+    const aspect = w / h;
+    const hh = VIEW_HEIGHT_2D / 2;
+    Object.assign(this.ortho, { left: -hh * aspect, right: hh * aspect, top: hh, bottom: -hh });
+    this.ortho.updateProjectionMatrix();
+    this.persp.aspect = aspect;
+    this.persp.updateProjectionMatrix();
+  }
+
+  // ------------------------------------------------------------------
+  render(run: RunState, save: PlayerSaveState) {
+    this.ensureAct(save.currentAct);
+    if (save.settings.viewMode !== this.mode) this.setViewMode(save.settings.viewMode);
+    // tempo e posições interpolados entre passos fixos -> movimento liso em qualquer taxa de quadros
+    const t = run.time + run.alpha * SIM_STEP;
+    const a = run.alpha;
+    const p = run.player;
+    const px = lerp(p.prevX, p.x, a), pz = lerp(p.prevZ, p.z, a);
+
+    // player (troca de sprite quando muda classe/skin/asas)
+    const base = CLASSES[save.classId].base;
+    const skin = save.skins?.[base] ?? DEFAULT_SKIN[base];
+    const wings = activeCosmetic(save.wings, save)?.id ?? null;
+    const key = `${save.classId}|${skin}|${wings}`;
+    if (key !== this.playerKey) {
+      this.playerKey = key;
+      const set = characterSprite(save.classId, skin, wings);
+      this.player.set = set;
+      this.player.sprite.center.set(set.centerX, 0);
+      this.player.sprite.scale.set(set.w, set.h, 1);
+    }
+    const pv = this.player;
+    const atkAge = t - p.lastAttackAt;
+    const frame = atkAge < 0.12 ? 6 : atkAge < 0.26 ? 7
+      : p.moving ? WALK_CYCLE[Math.floor(t * 9) % 4]
+      : Math.floor(t * 1.6) % 2;
+    pv.mat.map = pv.set.frames[frame];
+    pv.mat.color.set(t - p.lastHitAt < 0.1 ? '#ff7a7a' : '#ffffff');
+    const lunge = atkAge < 0.26 ? Math.sin((atkAge / 0.26) * Math.PI) * 0.14 : 0;
+    pv.group.position.set(px + lunge, 0, pz);
+    pv.hpFg.scale.x = pv.hpW * Math.max(0, p.hp / p.maxHp);
+
+    // aura (sprite aditivo atrás do personagem, animado em tempo real)
+    const auraDef = activeCosmetic(save.aura, save);
+    this.aura.visible = !!auraDef;
+    if (auraDef) {
+      if (this.auraSet !== auraSprite(auraDef.id)) {
+        this.auraSet = auraSprite(auraDef.id);
+        this.aura.scale.set(this.auraSet.w, this.auraSet.h, 1);
+      }
+      const now = performance.now() / 1000;
+      this.aura.material.map = this.auraSet.frames[Math.floor(now * 10) % AURA_FRAMES];
+      this.aura.material.opacity = 0.75 + Math.sin(now * 4) * 0.2;
+    }
+
+    // câmera
+    const targetX = px + 5;
+    this.camX = Math.abs(targetX - this.camX) > 25 ? targetX : this.camX + (targetX - this.camX) * 0.08;
+    let cam: THREE.Camera;
+    if (this.mode === '2d') {
+      this.ortho.position.set(this.camX, 4.4, 60);
+      this.ortho.lookAt(this.camX, 4.4, 0);
+      cam = this.ortho;
+    } else {
+      this.persp.position.set(this.camX - 4, 9.5, 16.5);
+      this.persp.lookAt(this.camX, 0.6, -1.5);
+      cam = this.persp;
+    }
+    cam.getWorldDirection(this.camDir);
+    this.aura.position.copy(this.camDir).multiplyScalar(0.35); // empurra p/ trás do personagem
+
+    this.world.update(this.camX, performance.now() / 1000);
+    const ap = actProgress(save);
+    for (const o of this.world.obelisks) o.sprite.material = ap.checkpointsUnlocked.includes(o.pct) ? o.on : o.off;
+    this.syncMonsters(run.monsters, t, a);
+    this.syncFx(run.fx, t, base);
+
+    this.renderer.render(this.scene, cam);
+  }
+
+  private syncMonsters(list: MonsterEntity[], t: number, a: number) {
+    const alive = new Set<number>();
+    for (const m of list) {
+      alive.add(m.id);
+      let v = this.monsters.get(m.id);
+      if (!v) {
+        const set = monsterSprite(m.def);
+        v = this.createEntity(set, m.isBoss ? 3.2 : 1.1, this.hpRedMat, m.isBoss ? 1.6 : 0.5, m.def.fly ? set.h + m.def.fly + 0.3 : undefined);
+        v.lastX = m.x;
+        this.monsters.set(m.id, v);
+      }
+      const mx = lerp(m.prevX, m.x, a), mz = lerp(m.prevZ, m.z, a);
+      if (Math.abs(mx - v.lastX) > 0.0005) v.movingUntil = t + 0.12;
+      v.lastX = mx;
+      const attacking = t - m.lastAttackAt < 0.18;
+      const moving = t < v.movingUntil;
+      const frame = attacking ? 1 : moving ? Math.floor(t * 6 + m.id) % 2 : Math.floor(t * 1.5 + m.id) % 2;
+      v.mat.map = v.set.frames[frame];
+      v.mat.color.set(t - m.lastHitAt < 0.08 ? '#ff8080' : '#ffffff');
+      const lunge = attacking ? Math.sin(((t - m.lastAttackAt) / 0.18) * Math.PI) * 0.25 : 0;
+      v.group.position.set(mx - lunge, 0, mz);
+      if (m.def.fly) v.sprite.position.y = m.def.fly + Math.sin(t * 5 + m.id) * 0.15;
+      else if (m.isBoss) v.sprite.position.y = Math.sin(t * 1.5) * 0.06;
+      v.hpFg.scale.x = v.hpW * Math.max(0, m.hp / m.maxHp);
+    }
+    for (const [id, v] of this.monsters) {
+      if (alive.has(id)) continue;
+      this.scene.remove(v.group);
+      v.mat.dispose();
+      this.monsters.delete(id);
+    }
+  }
+
+  private syncFx(list: FxEvent[], t: number, base: string) {
+    const alive = new Set<number>();
+    for (const f of list) {
+      alive.add(f.id);
+      let o = this.fx.get(f.id);
+      if (!o) { o = this.createFx(f, base); this.fx.set(f.id, o); this.scene.add(o); }
+      animateFx(o, f, Math.min(1, Math.max(0, (t - f.t) / f.ttl)));
+    }
+    for (const [id, o] of this.fx) {
+      if (alive.has(id)) continue;
+      this.scene.remove(o);
+      o.traverse((c) => {
+        const mat = (c as THREE.Mesh | THREE.Sprite).material as (THREE.Material & { map?: THREE.Texture | null }) | undefined;
+        if (!mat) return;
+        if (c.userData.ownMap) mat.map?.dispose(); // só texturas de texto; as de sprite são cacheadas
+        mat.dispose();
+      });
+      this.fx.delete(id);
+    }
+  }
+
+  private createFx(f: FxEvent, base: string): THREE.Object3D {
+    const basic = (opacity = 0.9) => new THREE.MeshBasicMaterial({ color: f.color, transparent: true, opacity, depthWrite: false });
+    const sprite = (tex: THREE.Texture) => {
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color: f.color, transparent: true, depthTest: false, fog: false }));
+      s.renderOrder = 15;
+      return s;
+    };
+    switch (f.kind) {
+      case 'text': return textSprite(f.text ?? '', f.color, f.size ?? 1);
+      case 'slash': return sprite(fxTexture('slash'));
+      case 'projectile': return sprite(fxTexture(base === 'archer' ? 'arrow' : 'orb'));
+      case 'death': return sprite(fxTexture('puff'));
+      case 'aoe': {
+        const g = new THREE.Group();
+        const ring = new THREE.Mesh(this.geo.ring, basic());
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.y = 0.05;
+        const dome = new THREE.Mesh(this.geo.sphere, basic(0.22));
+        g.add(ring, dome);
+        return g;
+      }
+      case 'buff': {
+        const m = new THREE.Mesh(this.geo.torus, basic());
+        m.rotation.x = Math.PI / 2;
+        return m;
+      }
+    }
+  }
+
+  dispose() {
+    this.ro.disconnect();
+    this.renderer.dispose();
+    this.renderer.domElement.remove();
+  }
+}
+
+// ---------------------------------------------------------------------
+function animateFx(o: THREE.Object3D, f: FxEvent, u: number) {
+  const fade = (obj: THREE.Object3D, a: number) => obj.traverse((c) => {
+    const m = (c as THREE.Mesh).material as THREE.Material | undefined;
+    if (m) m.opacity = a;
+  });
+  const size = f.size ?? 1;
+  switch (f.kind) {
+    case 'text':
+      o.position.set(f.x, (f.y ?? 2) + u * 1.1, f.z + 0.5);
+      fade(o, u < 0.7 ? 1 : 1 - (u - 0.7) / 0.3);
+      break;
+    case 'projectile': {
+      o.position.set(f.x + ((f.toX ?? f.x) - f.x) * u, 1.15, f.z + ((f.toZ ?? f.z) - f.z) * u);
+      const isArrow = (o as THREE.Sprite).material.map === fxTexture('arrow');
+      if (isArrow) o.scale.set(1.1 * size * 0.8, 0.4 * size * 0.8, 1);
+      else o.scale.setScalar(0.45 * size);
+      break;
+    }
+    case 'slash':
+      o.position.set(f.x - 0.2, 0.9, f.z + 0.3);
+      o.scale.setScalar((0.9 + u * 0.5) * size);
+      fade(o, 1 - u);
+      break;
+    case 'death':
+      o.position.set(f.x, (f.y ?? 0.5) + u * 0.4, f.z);
+      o.scale.setScalar(size * (0.8 + u * 1.2));
+      fade(o, 0.9 * (1 - u));
+      break;
+    case 'aoe': {
+      const r = (f.radius ?? 2) * (0.3 + 0.7 * u);
+      o.position.set(f.x, 0, f.z);
+      o.children[0].scale.setScalar(r);
+      o.children[1].scale.set(r, r * 0.6, r);
+      fade(o.children[0], 0.9 * (1 - u));
+      fade(o.children[1], 0.28 * (1 - u));
+      break;
+    }
+    case 'buff':
+      o.position.set(f.x, 0.2 + u * 1.8, f.z);
+      o.scale.setScalar(size * (0.8 + u * 0.4));
+      fade(o, 1 - u);
+      break;
+  }
+}

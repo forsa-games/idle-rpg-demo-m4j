@@ -1,0 +1,163 @@
+@import "tailwindcss";
+
+/* =====================================================================
+   Kit de UI "game": painéis com moldura, botões 3D, barras com brilho.
+   Fonte pixel (Pixelify Sans) carregada no index.html.
+   ===================================================================== */
+:root {
+  --gold: #f5c451;
+  --gold-d: #9a6a16;
+  --ink: #0d0912;
+  --violet: #6b4f8a;
+}
+
+html, body, #root { height: 100%; margin: 0; overflow: hidden; }
+body {
+  font-family: 'Pixelify Sans', ui-sans-serif, system-ui, sans-serif;
+  color: #f1eaf7;
+  user-select: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ---------- painéis ---------- */
+.g-panel {
+  background: linear-gradient(180deg, rgba(44, 31, 58, 0.96), rgba(22, 15, 30, 0.96));
+  border: 3px solid var(--ink);
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 2px #7a5a9e, inset 0 0 0 4px #1d1428, 0 5px 0 rgba(0,0,0,.45), 0 12px 28px rgba(0,0,0,.45);
+}
+.g-panel-gold {
+  box-shadow: inset 0 0 0 2px var(--gold), inset 0 0 0 4px #3b2a10, 0 5px 0 rgba(0,0,0,.45), 0 12px 28px rgba(0,0,0,.5);
+}
+.g-inset {
+  background: rgba(10, 6, 14, 0.55);
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  box-shadow: inset 0 2px 0 rgba(0,0,0,.4), 0 1px 0 rgba(255,255,255,.06);
+}
+.g-title {
+  font-weight: 700;
+  color: var(--gold);
+  text-shadow: 0 2px 0 #000, 0 0 10px rgba(245, 196, 81, .35);
+  letter-spacing: .02em;
+}
+.g-label { font-size: 11px; color: #b9a6cc; text-transform: uppercase; letter-spacing: .08em; }
+.g-shadow-text { text-shadow: 0 2px 0 #000, 0 0 3px #000; }
+
+/* ---------- botões ---------- */
+.g-btn {
+  --b1: #8a68b0; --b2: #4d3569; --fg: #fff;
+  font-family: inherit; font-weight: 700; font-size: 14px;
+  color: var(--fg);
+  padding: 7px 14px;
+  border: 2px solid var(--ink);
+  border-radius: 9px;
+  background: linear-gradient(180deg, var(--b1), var(--b2));
+  box-shadow: inset 0 2px 0 rgba(255,255,255,.35), inset 0 -3px 0 rgba(0,0,0,.3), 0 3px 0 var(--ink);
+  text-shadow: 0 2px 0 rgba(0,0,0,.45);
+  transition: transform .06s, filter .12s, box-shadow .06s;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.g-btn:hover:not(:disabled) { filter: brightness(1.15) saturate(1.1); }
+.g-btn:active:not(:disabled) { transform: translateY(2px); box-shadow: inset 0 2px 0 rgba(255,255,255,.3), inset 0 -2px 0 rgba(0,0,0,.3), 0 1px 0 var(--ink); }
+.g-btn:disabled { filter: grayscale(.85) brightness(.55); cursor: not-allowed; }
+.g-btn:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.g-sm { font-size: 12px; padding: 4px 10px; border-radius: 7px; }
+.g-lg { font-size: 18px; padding: 10px 22px; border-radius: 11px; }
+.g-gold { --b1: #ffe08a; --b2: #d4931c; --fg: #3a2405; text-shadow: 0 1px 0 rgba(255,255,255,.5); }
+.g-green { --b1: #6ee7a0; --b2: #16833f; }
+.g-red { --b1: #fb8a8a; --b2: #b0202a; }
+.g-blue { --b1: #7cb6ff; --b2: #2350c4; }
+.g-cyan { --b1: #7ff0ff; --b2: #0b7d96; --fg: #03252d; text-shadow: 0 1px 0 rgba(255,255,255,.45); }
+.g-dark { --b1: #3b2d4a; --b2: #1f1729; --fg: #d8c9e8; }
+.g-on { outline: 2px solid #fff; outline-offset: -5px; }
+
+/* ---------- barras ---------- */
+.g-bar {
+  position: relative; overflow: hidden;
+  background: #120c18;
+  border: 2px solid var(--ink);
+  border-radius: 7px;
+  box-shadow: inset 0 2px 3px rgba(0,0,0,.6), 0 1px 0 rgba(255,255,255,.08);
+}
+.g-fill {
+  position: absolute; inset: 0 auto 0 0;
+  box-shadow: inset 0 2px 0 rgba(255,255,255,.45), inset 0 -2px 0 rgba(0,0,0,.25);
+  transition: width .12s linear;
+}
+.g-bar-text {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  font-weight: 700; font-size: 12px; text-shadow: 0 1px 0 #000, 0 0 3px #000;
+}
+
+/* ---------- chips / slots ---------- */
+.g-chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 3px 10px 3px 4px;
+  background: rgba(13, 9, 18, .75);
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.1);
+  font-weight: 700;
+}
+.g-gem {
+  width: 14px; height: 14px; transform: rotate(45deg); border-radius: 3px;
+  border: 2px solid var(--ink);
+  box-shadow: inset 2px 2px 0 rgba(255,255,255,.5);
+}
+.g-slot {
+  position: relative;
+  display: flex; align-items: center; justify-content: center;
+  border: 3px solid var(--ink);
+  border-radius: 10px;
+  background: radial-gradient(circle at 50% 35%, #3a2c4b, #17101f);
+  box-shadow: inset 0 0 0 2px var(--rc, #4a3a5c), 0 3px 0 rgba(0,0,0,.5);
+}
+.g-slot.glow { box-shadow: inset 0 0 0 2px var(--rc), 0 0 12px var(--rc), 0 3px 0 rgba(0,0,0,.5); }
+.g-badge {
+  position: absolute; top: -8px; right: -8px;
+  min-width: 22px; height: 22px; padding: 0 5px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 12px; font-weight: 700; color: #fff;
+  background: linear-gradient(#ff6b6b, #c81e1e);
+  border: 2px solid var(--ink); border-radius: 999px;
+  box-shadow: 0 2px 0 var(--ink);
+  animation: g-pop 1.4s ease-in-out infinite;
+}
+@keyframes g-pop { 0%,100% { transform: scale(1); } 50% { transform: scale(1.15); } }
+
+/* dock lateral de menus */
+.g-dock-btn {
+  position: relative;
+  width: 74px; height: 66px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  font-weight: 700; font-size: 12px; color: #f3e8ff;
+  border: 3px solid var(--ink); border-radius: 12px;
+  background: linear-gradient(180deg, #5d4380, #2e2040);
+  box-shadow: inset 0 2px 0 rgba(255,255,255,.25), inset 0 -3px 0 rgba(0,0,0,.35), 0 4px 0 var(--ink);
+  text-shadow: 0 2px 0 #000;
+  transition: transform .08s, filter .12s;
+  cursor: pointer;
+}
+.g-dock-btn:hover { filter: brightness(1.2); transform: translateX(-3px); }
+.g-dock-btn.active { background: linear-gradient(180deg, #ffe08a, #d4931c); color: #3a2405; text-shadow: 0 1px 0 rgba(255,255,255,.5); }
+.g-dock-btn .icon { font-size: 26px; line-height: 1; filter: drop-shadow(0 2px 0 rgba(0,0,0,.6)); }
+.g-key {
+  position: absolute; top: 3px; left: 5px; font-size: 10px; opacity: .75;
+}
+
+.g-scroll::-webkit-scrollbar { width: 10px; }
+.g-scroll::-webkit-scrollbar-thumb { background: #5d4380; border: 2px solid #1d1428; border-radius: 8px; }
+.g-scroll::-webkit-scrollbar-track { background: transparent; }
+
+.pixelated { image-rendering: pixelated; flex-shrink: 0; }
+
+@keyframes g-in { from { opacity: 0; transform: translateY(8px) scale(.98); } to { opacity: 1; transform: none; } }
+.g-anim-in { animation: g-in .18s ease-out; }
+@keyframes g-float { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+.g-float { animation: g-float 2.4s ease-in-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
