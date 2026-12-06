@@ -149,7 +149,10 @@ export class GameEngine {
       const dist = m.x - p.x;
       if (Math.abs(dist) > AGGRO_RANGE + (m.isBoss ? 4 : 0)) continue;
       m.z += (m.laneZ * 0.4 - m.z) * Math.min(1, dt * 2);
-      if (dist > m.engageDist) {
+      // tolerância: sem ela o monstro parava a 2.2000001 da distância 2.2 por arredondamento
+      // e nunca atacava classes de longa distância (mago/arqueiro)
+      const REACH_EPS = 0.05;
+      if (dist > m.engageDist + REACH_EPS) {
         m.x -= Math.min(m.def.speed * dt, dist - m.engageDist);
       } else if (m.attackCd <= 0) {
         this.monsterAttack(m, st);
