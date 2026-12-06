@@ -144,9 +144,12 @@ export interface Settings {
   speed: GameSpeed;   // debug
   vip: boolean;       // teste: +20% XP e +20% Gold
   autoRun: boolean;            // idle: recomeça sozinho após morrer/vencer
-  autoNextAct: boolean;        // após vencer o chefe, vai para o próximo ato (se liberado)
   autoEquipOnRestart: boolean; // auto-equipar melhores itens a cada recomeço
-  autoUseCheckpoint: boolean;  // no automático, ao morrer pagar o checkpoint mais longe que der (senão volta ao início)
+  /** Ponto de retorno: para onde voltar ao morrer/terminar o mapa (pago; sem ouro = Ato I início) */
+  respawn: { actId: number; start: StartPoint };
+  /** VIP: raridades que são quebradas automaticamente ao cair (viram material) */
+  autoSalvage: Rarity[];
+  autoSalvageKeepUpgrades: boolean; // não quebra itens melhores que os equipados
 }
 
 export interface PlayerSaveState {

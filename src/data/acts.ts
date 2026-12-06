@@ -73,12 +73,16 @@ export const isActUnlocked = (save: PlayerSaveState, actId: number) =>
   actId === 1 || (save.acts[actId - 1]?.clears ?? 0) > 0;
 
 /**
- * Preço em ouro para recomeçar num checkpoint (voltar ao início é grátis).
- * Sobe a cada checkpoint (20% < 40% < 60% < 80%) e com o nível dos monstros do ato,
- * acompanhando o ouro que se ganha ali.
+ * Preço em ouro para recomeçar num ponto da jornada. Só o início do Ato I é grátis.
+ * O preço cresce com a distância total percorrida: Ato I 20% < ... < Ato II início < ... < Ato III 80%.
  */
-export const CHECKPOINT_COST_K = 6;
+export const CHECKPOINT_COST_K = 0.4;
 export function checkpointCost(act: ActDef, start: StartPoint | CheckpointPct): number {
-  if (start === 0) return 0;
-  return Math.round(CHECKPOINT_COST_K * Math.pow(actLevelAt(act, start), 1.5) * (start / 20));
+  const g = (act.id - 1) * 100 + start; // posição global na jornada (0..300)
+  if (g === 0) return 0;
+  return Math.round(CHECKPOINT_COST_K * Math.pow(g, 1.6));
 }
+
+/** Um ponto de partida está liberado? (ato liberado + checkpoint alcançado; início do ato sempre) */
+export const isPointUnlocked = (save: PlayerSaveState, actId: number, start: StartPoint) =>
+  isActUnlocked(save, actId) && (start === 0 || actProgress(save, actId).checkpointsUnlocked.includes(start));

@@ -1,7 +1,9 @@
 import { useState } from 'react';
-import { ACTS } from '../data/acts';
+import { ACTS, actDef, checkpointCost, isPointUnlocked } from '../data/acts';
 import { BASE_CLASSES, CLASSES } from '../data/classes';
 import { useGame } from '../state/gameStore';
+import { CHECKPOINTS } from '../types';
+import type { StartPoint } from '../types';
 import { SectionTitle } from './common';
 
 export function SettingsTab() {
@@ -26,10 +28,8 @@ export function SettingsTab() {
 
       <SectionTitle>Modo idle (correr sem parar)</SectionTitle>
       {([
-        ['autoRun', '♾ Recomeçar sozinho ao morrer/vencer'],
-        ['autoNextAct', '🗺️ Após vencer o chefe, ir para o próximo ato'],
-        ['autoEquipOnRestart', '✨ Auto-equipar melhores itens a cada recomeço'],
-        ['autoUseCheckpoint', '💎 Ao morrer, pagar o checkpoint mais longe que der'],
+        ['autoRun', '♾ Voltar sozinho ao morrer/terminar o mapa'],
+        ['autoEquipOnRestart', '✨ Auto-equipar melhores itens a cada volta'],
       ] as const).map(([k, label]) => (
         <button key={k} className="g-inset flex items-center justify-between px-3 py-2 text-left text-[14px] hover:brightness-125"
           onClick={() => dispatch((e) => e.setSettings({ [k]: !save.settings[k] }))}>
@@ -39,7 +39,8 @@ export function SettingsTab() {
           </span>
         </button>
       ))}
-      <p className="text-[11px] text-[#9d8ab3]">Ao morrer: volta ao início do ato (grátis) — ou, com a opção 💎 ligada, paga o checkpoint mais longe que o seu ouro permitir. Ao vencer: próximo ato (se liberado) ou repete o ato desde o início.</p>
+      <RespawnPicker />
+      <p className="text-[11px] text-[#9d8ab3]">Ao morrer ou terminar o mapa você volta ao <b>Ato I (grátis)</b>. Com um ponto de retorno definido, o jogo paga e leva você até ele; se faltar ouro, volta ao Ato I.</p>
 
       <SectionTitle>Debug (teste)</SectionTitle>
       <div className="grid grid-cols-2 gap-2">
@@ -72,6 +73,28 @@ export function SettingsTab() {
           <button className="g-btn g-red w-full" onClick={() => setConfirmWipe(true)}>🗑 Apagar save</button>
         )}
       </div>
+    </div>
+  );
+}
+
+/** Escolha do ponto de retorno (também dá para definir pela ⭐ na tela de reinício). */
+function RespawnPicker() {
+  const save = useGame((s) => s.snap!.save);
+  const dispatch = useGame((s) => s.dispatch);
+  const r = save.settings.respawn ?? { actId: 1, start: 0 };
+  const options = ACTS.flatMap((a) => ([0, ...CHECKPOINTS] as StartPoint[])
+    .filter((p) => isPointUnlocked(save, a.id, p))
+    .map((p) => ({ key: `${a.id}:${p}`, actId: a.id, start: p, label: `${a.short} · ${p === 0 ? 'Início' : `${p}%`}`, cost: checkpointCost(a, p) })));
+  const cur = checkpointCost(actDef(r.actId), r.start);
+  return (
+    <div className="g-inset px-3 py-2 flex items-center gap-2 text-[14px]">
+      <span className="whitespace-nowrap">⭐ Ponto de retorno</span>
+      <select value={`${r.actId}:${r.start}`}
+        onChange={(e) => { const [a, p] = e.target.value.split(':').map(Number); dispatch((en) => en.setRespawn(a, p as StartPoint)); }}
+        className="flex-1 bg-[#1a1225] border-2 border-[#0d0912] rounded-lg px-2 py-1 text-white outline-none">
+        {options.map((o) => <option key={o.key} value={o.key}>{o.label} {o.cost ? `— 🪙 ${o.cost.toLocaleString('pt-BR')}` : '— grátis'}</option>)}
+      </select>
+      <span className={`text-[12px] whitespace-nowrap ${save.gold >= cur ? 'text-amber-200' : 'text-red-300'}`}>{cur ? `🪙 ${cur.toLocaleString('pt-BR')}` : 'grátis'}</span>
     </div>
   );
 }

@@ -10,6 +10,7 @@ import { useGame } from '../state/gameStore';
 import { RARITIES } from '../types';
 import type { Item, ItemType, PlayerSaveState, Rarity } from '../types';
 import { Gem, ItemRow } from './common';
+import { VipAutoSalvage } from './VipAutoSalvage';
 
 // ---------------------------------------------------------------------
 //  Filtros da mochila (ficam guardados enquanto a página estiver aberta)
@@ -108,6 +109,8 @@ export function InventoryTab() {
         </div>
         <button className="g-btn g-gold" onClick={() => dispatch((e) => e.autoEquip())}>✨ Auto-equipar</button>
       </div>
+
+      <VipAutoSalvage />
 
       {/* busca */}
       <div className="relative">

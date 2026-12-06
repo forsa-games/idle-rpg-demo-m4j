@@ -3,7 +3,7 @@
 //  A UI chama as ações públicas; o renderer só LÊ `run`.
 // =====================================================================
 import { CLASSES } from '../data/classes';
-import { ACTS, actDef, actLevelAt, actProgress, checkpointCost, isActUnlocked } from '../data/acts';
+import { ACTS, actDef, actLevelAt, actProgress, checkpointCost, isPointUnlocked } from '../data/acts';
 import { AUTO_BUILD, POINTS_PER_LEVEL } from '../data/attributes';
 import {
   AGGRO_RANGE, AUTO_RESTART_DELAY, BOSS_DROPS, BOSS_ENRAGE_AFTER, CRAFT_COST, DROP_CHANCE, LEVEL_CAP, MAX_INVENTORY,
@@ -38,23 +38,23 @@ export function freeAttrPoints(save: PlayerSaveState) {
   return (save.level - 1) * POINTS_PER_LEVEL - spent;
 }
 
-/** Para onde o modo "correr sem parar" vai: morte = checkpoint mais longe do ato; vitória = próximo ato (ou repete do início). */
-export function autoRestartTarget(save: PlayerSaveState, status: RunState['status']): { actId: number; start: StartPoint } {
-  const cur = save.currentAct;
-  if (status === 'cleared') {
-    const next = ACTS.find((a) => a.id === cur + 1);
-    if (save.settings.autoNextAct && next && isActUnlocked(save, next.id)) return { actId: next.id, start: 0 };
-    return { actId: cur, start: 0 };
-  }
-  // morte: volta ao início (grátis) — ou, se ligado, paga o checkpoint mais longe que o ouro permitir
-  return { actId: cur, start: save.settings.autoUseCheckpoint ? bestAffordableCheckpoint(save, cur) : 0 };
+/**
+ * Para onde voltar ao morrer ou terminar o mapa: o ponto de retorno escolhido pelo jogador,
+ * se estiver liberado e houver ouro para pagar; senão, Ato I início (grátis).
+ */
+export function autoRestartTarget(save: PlayerSaveState): { actId: number; start: StartPoint; fallback: boolean } {
+  const r = save.settings.respawn ?? { actId: 1, start: 0 };
+  const ok = isPointUnlocked(save, r.actId, r.start) && checkpointCost(actDef(r.actId), r.start) <= save.gold;
+  return ok ? { ...r, fallback: false } : { actId: 1, start: 0, fallback: !(r.actId === 1 && r.start === 0) };
 }
 
-/** Checkpoint mais longe já liberado que o jogador consegue pagar (0 = início). */
-export function bestAffordableCheckpoint(save: PlayerSaveState, actId: number): StartPoint {
-  const act = actDef(actId);
-  const cps = [...actProgress(save, actId).checkpointsUnlocked].sort((a, b) => b - a);
-  return cps.find((cp) => checkpointCost(act, cp) <= save.gold) ?? 0;
+/** Ponto mais longe da jornada (qualquer ato liberado) que o ouro paga — usado pela simulação. */
+export function bestAffordablePoint(save: PlayerSaveState): { actId: number; start: StartPoint } {
+  let best = { actId: 1, start: 0 as StartPoint };
+  for (const a of ACTS) for (const p of [0, ...CHECKPOINTS] as StartPoint[]) {
+    if (isPointUnlocked(save, a.id, p) && checkpointCost(a, p) <= save.gold) best = { actId: a.id, start: p };
+  }
+  return best;
 }
 
 /** Nível dos itens criados = maior nível de monstro já alcançado em qualquer ato. */
@@ -382,10 +382,34 @@ export class GameEngine {
     }
   }
 
+  /**
+   * O item é melhor que o que você já tem para esse espaço (equipado OU esperando na mochila)?
+   * Usado pelo auto-quebrar VIP para guardar só o melhor candidato de cada espaço.
+   */
+  isUpgrade(item: Item) {
+    const s = this.save;
+    if (!canUse(item, s.classId)) return false;
+    let cur = item.type === 'ring'
+      ? Math.min(itemScore(s.equipment.ring1, s.classId), itemScore(s.equipment.ring2, s.classId))
+      : itemScore(s.equipment[item.type], s.classId);
+    for (const it of s.inventory) {
+      if (it.type === item.type && canUse(it, s.classId)) cur = Math.max(cur, itemScore(it, s.classId));
+    }
+    return itemScore(item, s.classId) > cur;
+  }
+
   private lootItem(item: Item) {
     const s = this.save;
     const color = RARITY_INFO[item.rarity].color;
     s.stats.itemsLooted++;
+    // VIP: auto-quebrar as raridades escolhidas (opcionalmente guardando o que for melhoria)
+    const st = s.settings;
+    if (st.vip && st.autoSalvage?.includes(item.rarity) && !(st.autoSalvageKeepUpgrades && this.isUpgrade(item))) {
+      const n = salvageYield(item);
+      s.materials[item.rarity] += n;
+      this.addLog(`♻ Auto-quebrado: ${item.name} → +${n} material`, color);
+      return;
+    }
     if (s.inventory.length >= MAX_INVENTORY) {
       s.materials[item.rarity] += salvageYield(item);
       this.addLog(`Mochila cheia: ${item.name} virou material`, color);
@@ -409,8 +433,7 @@ export class GameEngine {
   // ------------------------------------------------------------------
   /** Começa uma run. Início do ato é grátis; checkpoint custa ouro. Retorna false se não puder. */
   startRun(startPct: StartPoint, actId = this.save.currentAct): boolean {
-    if (!isActUnlocked(this.save, actId)) return false;
-    if (startPct !== 0 && !actProgress(this.save, actId).checkpointsUnlocked.includes(startPct)) return false;
+    if (!isPointUnlocked(this.save, actId, startPct)) return false;
     const cost = checkpointCost(actDef(actId), startPct);
     if (cost > this.save.gold) return false;
     this.save.gold -= cost;
@@ -419,7 +442,8 @@ export class GameEngine {
     this.stats = computePlayerStats(this.save);
     this.run = this.createRun(startPct);
     this.save.run = { startPct, x: this.run.player.x, hp: this.run.player.hp };
-    this.addLog(startPct === 0 ? `${this.act.short}: partindo de ${this.act.townName}` : `${this.act.short}: checkpoint ${startPct}% (−${cost} ouro)`, startPct === 0 ? '#a1a1aa' : '#fbbf24');
+    const where = startPct === 0 ? `partindo de ${this.act.townName}` : `checkpoint ${startPct}%`;
+    this.addLog(`${this.act.short}: ${where}${cost ? ` (−${cost} ouro)` : ''}`, cost ? '#fbbf24' : '#a1a1aa');
     return true;
   }
 
@@ -539,6 +563,18 @@ export class GameEngine {
     this.fx({ kind: 'buff', x: this.run.player.x, z: 0, ttl: 1.2, color: '#c084fc', size: 2 });
   }
 
+  /** Define o ponto de retorno (para onde voltar ao morrer/terminar o mapa). */
+  setRespawn(actId: number, start: StartPoint) {
+    if (!isPointUnlocked(this.save, actId, start)) return;
+    this.save.settings.respawn = { actId, start };
+  }
+
+  /** Liga/desliga uma raridade no auto-quebrar (VIP). */
+  toggleAutoSalvage(r: Rarity) {
+    const list = this.save.settings.autoSalvage ?? [];
+    this.save.settings.autoSalvage = list.includes(r) ? list.filter((x) => x !== r) : [...list, r];
+  }
+
   setSettings(patch: Partial<PlayerSaveState['settings']>) {
     Object.assign(this.save.settings, patch);
   }
@@ -618,7 +654,7 @@ export class GameEngine {
 
   /** Recomeço automático (modo correr sem parar). */
   autoRestart() {
-    const { actId, start } = autoRestartTarget(this.save, this.run.status);
+    const { actId, start } = autoRestartTarget(this.save);
     if (this.save.settings.autoEquipOnRestart) this.autoEquip();
     this.startRun(start, actId);
     this.addLog('♾ Recomeço automático', '#86efac');

@@ -11,6 +11,7 @@ import { useGame } from '../state/gameStore';
 import { RARITIES } from '../types';
 import type { Item, ItemType, Rarity, StatKey } from '../types';
 import { fmtStat, Gem, ItemIcon, ItemRow, rarityColor, SectionTitle } from './common';
+import { VipAutoSalvage } from './VipAutoSalvage';
 
 type Mode = 'craft' | 'upgrade' | 'salvage';
 
@@ -201,6 +202,7 @@ function SalvagePanel() {
   return (
     <div className="flex flex-col gap-2">
       <div className="g-inset p-2 text-[12px] text-[#d8c9e8]">Quebrar um item dá <b className="text-amber-300">material da mesma raridade</b> (itens com upgrade rendem mais). Itens equipados nunca são quebrados.</div>
+      <VipAutoSalvage />
       <SectionTitle>Quebrar por raridade</SectionTitle>
       {RARITIES.map((q) => {
         const items = save.inventory.filter((i) => i.rarity === q);

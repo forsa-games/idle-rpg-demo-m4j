@@ -1,7 +1,7 @@
 // Simulação headless para balanceamento: `npm run sim [classe]`
 // Joga todos os atos em sequência (auto-equipar, quebrar lixo, ascender, recomeçar do melhor checkpoint).
 import { ACTS, actProgress } from '../src/data/acts';
-import { bestAffordableCheckpoint, GameEngine } from '../src/engine/GameEngine';
+import { bestAffordablePoint, GameEngine } from '../src/engine/GameEngine';
 import { createNewSave } from '../src/engine/save';
 import type { BaseClassId } from '../src/types';
 
@@ -33,10 +33,13 @@ while (t < 3600 * 3) {
       actStart = t;
       const next = ACTS.find((a) => a.id === eng.save.currentAct + 1);
       if (!next) break;
-      eng.startRun(0, next.id);
+      // terminou o mapa: volta ao Ato I, a menos que pague o ponto mais longe da jornada
+      const p = bestAffordablePoint(eng.save);
+      eng.startRun(p.start, p.actId);
     } else {
-      // morte: paga o checkpoint mais longe que o ouro permitir (senão, início grátis)
-      eng.startRun(bestAffordableCheckpoint(eng.save, eng.save.currentAct));
+      // morte: paga o ponto mais longe da jornada que o ouro permitir (senão, Ato I grátis)
+      const p = bestAffordablePoint(eng.save);
+      eng.startRun(p.start, p.actId);
     }
     runs++; runT = 0;
   }
