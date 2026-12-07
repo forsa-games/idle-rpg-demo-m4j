@@ -45,6 +45,102 @@ export const snowSoilTex = () => memo('snowSoil', () => {
   return toTexture(c, true);
 });
 
+// ---------------- chãos dos novos cenários ----------------
+/** Areia (deserto). */
+export const sandTex = () => memo('sand', () => {
+  const { c, ctx } = makeCanvas(32, 32);
+  const r = seeded(15);
+  noiseFill(ctx, ['#e9cf9a', '#e3c68e', '#efd7a6', '#dcbd84'], 0, 0, 32, 32, r);
+  for (let y = 3; y < 32; y += 7) for (let x = 0; x < 32; x++) if ((x + y) % 9 < 5) px(ctx, '#d4b07a', x, y + Math.round(Math.sin(x / 4) * 1));
+  for (let i = 0; i < 8; i++) px(ctx, '#b8935f', Math.floor(r() * 32), Math.floor(r() * 32));
+  return toTexture(c, true);
+});
+export const sandSoilTex = () => memo('sandSoil', () => {
+  const { c, ctx } = makeCanvas(64, 64);
+  const r = seeded(45);
+  noiseFill(ctx, ['#c99c62', '#bf925a', '#d1a76c'], 0, 0, 64, 64, r);
+  for (let y = 10; y < 64; y += 9) px(ctx, '#a97d48', 0, y, 64, 2);
+  noiseFill(ctx, ['#e9cf9a', '#efd7a6'], 0, 0, 64, 6, r);
+  return toTexture(c, true);
+});
+
+/** Lajotas de pedra (esgoto, cidade, templo — o tom vem do bioma). */
+export const stoneTileTex = () => memo('stoneTile', () => {
+  const { c, ctx } = makeCanvas(32, 32);
+  const r = seeded(17);
+  px(ctx, '#5c5a60', 0, 0, 32, 32);
+  for (let y = 0; y < 32; y += 16) for (let x = 0; x < 32; x += 16) {
+    const b = ['#b4b0b8', '#aaa6ae', '#bdb9c0'][Math.floor(r() * 3)];
+    px(ctx, b, x + 1, y + 1, 14, 14); px(ctx, shade(b, 0.18), x + 1, y + 1, 14, 1); px(ctx, shade(b, -0.2), x + 1, y + 14, 14, 1);
+    for (let k = 0; k < 4; k++) px(ctx, shade(b, -0.12), x + 2 + Math.floor(r() * 12), y + 2 + Math.floor(r() * 12));
+  }
+  for (let i = 0; i < 3; i++) { let x = Math.floor(r() * 30), y = Math.floor(r() * 30); for (let k = 0; k < 5; k++) { px(ctx, '#6b6870', x, y); x += r() > 0.5 ? 1 : 0; y++; } }
+  return toTexture(c, true);
+});
+export const rockSoilTex = () => memo('rockSoil', () => {
+  const { c, ctx } = makeCanvas(64, 64);
+  const r = seeded(47);
+  noiseFill(ctx, ['#57535c', '#4e4a53', '#605b66'], 0, 0, 64, 64, r);
+  for (let y = 0, row = 0; y < 64; y += 8, row++) for (let x = -(row % 2) * 8; x < 64; x += 16) { px(ctx, '#423f47', x, y, 16, 1); px(ctx, '#423f47', x, y, 1, 8); }
+  noiseFill(ctx, ['#8f8b95', '#9a96a0'], 0, 0, 64, 4, r);
+  return toTexture(c, true);
+});
+
+/** Rocha vulcânica com rachaduras de lava (brilham via emissiveMap). */
+export const lavaTex = () => memo('lava', () => {
+  const { c, ctx } = makeCanvas(32, 32);
+  const r = seeded(19);
+  noiseFill(ctx, ['#3a2624', '#33211f', '#422b28', '#2c1c1a'], 0, 0, 32, 32, r);
+  for (let i = 0; i < 4; i++) {
+    let x = Math.floor(r() * 32), y = Math.floor(r() * 32);
+    for (let k = 0; k < 14; k++) { px(ctx, k % 3 ? '#ff6a1a' : '#ffd166', (x + 32) % 32, (y + 32) % 32); x += Math.floor(r() * 3) - 1; y += r() > 0.5 ? 1 : 0; }
+  }
+  return toTexture(c, true);
+});
+/** Só as rachaduras (mapa de brilho do chão de lava). */
+export const lavaGlowTex = () => memo('lavaGlow', () => {
+  const src = lavaTex().image as HTMLCanvasElement;
+  const { c, ctx } = makeCanvas(32, 32);
+  const d = src.getContext('2d')!.getImageData(0, 0, 32, 32);
+  for (let i = 0; i < d.data.length; i += 4) if (d.data[i] < 200) { d.data[i] = d.data[i + 1] = d.data[i + 2] = 0; }
+  ctx.putImageData(d, 0, 0);
+  return toTexture(c, true);
+});
+export const lavaSoilTex = () => memo('lavaSoil', () => {
+  const { c, ctx } = makeCanvas(64, 64);
+  const r = seeded(49);
+  noiseFill(ctx, ['#2a1a18', '#241614', '#311f1c'], 0, 0, 64, 64, r);
+  for (let i = 0; i < 6; i++) { let x = Math.floor(r() * 64); for (let y = 8; y < 64; y++) { if (r() > 0.6) x += r() > 0.5 ? 1 : -1; px(ctx, y % 4 ? '#c2410c' : '#fb923c', x, y); } }
+  noiseFill(ctx, ['#3a2624', '#422b28'], 0, 0, 64, 5, r);
+  return toTexture(c, true);
+});
+
+/** Cinzas/rocha escura com pó de cristal (submundo). */
+export const ashTex = () => memo('ash', () => {
+  const { c, ctx } = makeCanvas(32, 32);
+  const r = seeded(21);
+  noiseFill(ctx, ['#4a4552', '#433e4b', '#514b5a', '#3c3744'], 0, 0, 32, 32, r);
+  for (let i = 0; i < 6; i++) px(ctx, '#c4b5fd', Math.floor(r() * 32), Math.floor(r() * 32));
+  for (let i = 0; i < 10; i++) px(ctx, '#2e2a35', Math.floor(r() * 32), Math.floor(r() * 32), 2, 1);
+  return toTexture(c, true);
+});
+
+/** Nuvem (reino celeste). */
+export const cloudTex = () => memo('cloud', () => {
+  const { c, ctx } = makeCanvas(32, 32);
+  const r = seeded(23);
+  noiseFill(ctx, ['#ffffff', '#f6f9ff', '#eef4ff'], 0, 0, 32, 32, r);
+  for (let i = 0; i < 6; i++) { const x = Math.floor(r() * 28), y = Math.floor(r() * 28); px(ctx, '#e1e9fb', x, y, 4, 1); px(ctx, '#e1e9fb', x + 1, y + 1, 2, 1); }
+  return toTexture(c, true);
+});
+export const cloudSoilTex = () => memo('cloudSoil', () => {
+  const { c, ctx } = makeCanvas(64, 64);
+  const r = seeded(51);
+  noiseFill(ctx, ['#f4f7ff', '#eaf0ff', '#ffffff'], 0, 0, 64, 64, r);
+  for (let x = 0; x < 64; x += 8) { const h = 40 + Math.floor(r() * 18); px(ctx, '#d8e2f7', x, h, 8, 64 - h); px(ctx, '#c7d3ee', x + 2, h + 4, 4, 64 - h); }
+  return toTexture(c, true);
+});
+
 /** Trilha de terra: u = 2 unidades ao longo do x; v = largura inteira, bordas irregulares transparentes. */
 export const dirtPathTex = () => memo('dirtPath', () => {
   const { c, ctx } = makeCanvas(32, 64);
@@ -233,16 +329,16 @@ export const mountainsTex = (cols: readonly string[] = ['#7d5f96', '#5b4677']) =
   return toTexture(c, true);
 });
 
-export const treelineTex = () => memo('treeline', () => {
+export const treelineTex = (color = '#2c3a3a') => memo(`treeline-${color}`, () => {
   const W = 128, H = 48;
   const { c, ctx } = makeCanvas(W, H);
   const r = seeded(88);
-  px(ctx, '#2c3a3a', 0, 38, W, 10);
+  px(ctx, color, 0, 38, W, 10);
   for (let x = -6; x < W + 6; x += 5 + Math.floor(r() * 4)) {
     const h = 16 + Math.floor(r() * 18), w = 5 + Math.floor(r() * 4);
     for (let k = 0; k < h; k++) {
       const half = Math.max(1, Math.round((k / h) * w));
-      for (let dx = -half; dx <= half; dx++) px(ctx, k % 5 === 0 ? '#344646' : '#2c3a3a', ((x + dx) % W + W) % W, 44 - h + k);
+      for (let dx = -half; dx <= half; dx++) px(ctx, k % 5 === 0 ? shade(color, 0.12) : color, ((x + dx) % W + W) % W, 44 - h + k);
     }
   }
   return toTexture(c, true);

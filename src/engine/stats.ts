@@ -1,8 +1,13 @@
-import { ATTR_INFO, MAIN_ATTR_DMG_PCT } from '../data/attributes';
+import { attrInfo, MAIN_ATTR_DMG_PCT } from '../data/attributes';
 import { CLASSES } from '../data/classes';
 import { PCT_STATS, UPGRADE_STAT_BONUS } from '../data/constants';
+import { talent } from '../data/talents';
 import { ATTRIBUTES } from '../types';
 import type { Buff, ClassId, Item, PlayerSaveState, StatBlock, StatKey, Stats } from '../types';
+
+/** Teto da chance de crítico e conversão do excesso em Dano Crítico. */
+export const CRIT_CAP = 0.75;
+export const CRIT_OVERFLOW_TO_DMG = 1.5;
 
 export const STAT_KEYS: StatKey[] = ['maxHp', 'atk', 'matk', 'def', 'hpRegen', 'atkSpeed', 'critChance', 'critMult', 'moveSpeed'];
 
@@ -31,18 +36,29 @@ export function computePlayerStats(save: PlayerSaveState, buffs: Buff[] = []): S
   }
 
   const pct: StatBlock = { ...cls.passive.bonusPct };
-  // atributos distribuídos (Força, Inteligência, Destreza, Vitalidade, Agilidade, Movimento)
+  // atributos comprados com ouro: Principal, Agilidade, Vitalidade
   const attrs = save.attributes;
   if (attrs) {
     for (const a of ATTRIBUTES) {
       const n = attrs[a] ?? 0;
       if (!n) continue;
-      for (const [k, v] of Object.entries(ATTR_INFO[a].flat)) s[k as StatKey] += (v as number) * n;
-      for (const [k, v] of Object.entries(ATTR_INFO[a].pct)) pct[k as StatKey] = (pct[k as StatKey] ?? 0) + (v as number) * n;
+      const info = attrInfo(a, cls.base);
+      for (const [k, v] of Object.entries(info.flat)) s[k as StatKey] += (v as number) * n;
+      for (const [k, v] of Object.entries(info.pct)) pct[k as StatKey] = (pct[k as StatKey] ?? 0) + (v as number) * n;
     }
     const dmgStat: StatKey = cls.damageType === 'physical' ? 'atk' : 'matk';
-    pct[dmgStat] = (pct[dmgStat] ?? 0) + (attrs[cls.mainAttr] ?? 0) * MAIN_ATTR_DMG_PCT;
+    pct[dmgStat] = (pct[dmgStat] ?? 0) + (attrs.main ?? 0) * MAIN_ATTR_DMG_PCT;
   }
+  // talentos
+  const addPct = (k: StatKey, v: number) => { if (v) pct[k] = (pct[k] ?? 0) + v; };
+  const tDmg = talent(save, 'dmgPct');
+  addPct('atk', tDmg); addPct('matk', tDmg);
+  addPct('critChance', talent(save, 'critChance'));
+  addPct('atkSpeed', talent(save, 'atkSpeedPct'));
+  addPct('maxHp', talent(save, 'hpPct'));
+  addPct('def', talent(save, 'defPct'));
+  addPct('moveSpeed', talent(save, 'moveSpeedPct'));
+  s.critMult += talent(save, 'critDmg');
   for (const b of buffs) pct[b.stat] = (pct[b.stat] ?? 0) + b.pct;
   for (const k of STAT_KEYS) {
     const p = pct[k];
@@ -52,9 +68,14 @@ export function computePlayerStats(save: PlayerSaveState, buffs: Buff[] = []): S
     else s[k] *= 1 + p;
   }
 
-  s.critChance = Math.min(0.95, s.critChance);
+  // crítico: teto de 75%; cada 1% acima vira +1,5% de Dano Crítico
+  if (s.critChance > CRIT_CAP) {
+    s.critMult += (s.critChance - CRIT_CAP) * CRIT_OVERFLOW_TO_DMG;
+    s.critChance = CRIT_CAP;
+  }
   s.atkSpeed = Math.max(0.2, s.atkSpeed);
   s.maxHp = Math.round(s.maxHp);
+  s.hpRegen += s.maxHp * talent(save, 'regenPct');
   return s;
 }
 

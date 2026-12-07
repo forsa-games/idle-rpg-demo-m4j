@@ -5,7 +5,7 @@
 // =====================================================================
 
 // ---------- Raridades ----------
-export const RARITIES = ['normal', 'common', 'rare', 'epic', 'legendary'] as const;
+export const RARITIES = ['common', 'uncommon', 'rare', 'epic', 'legendary'] as const;
 export type Rarity = (typeof RARITIES)[number];
 export type Materials = Record<Rarity, number>;
 
@@ -27,7 +27,8 @@ export type Stats = Record<StatKey, number>;
 export type StatBlock = Partial<Stats>;
 
 // ---------- Atributos (pontos distribuídos pelo jogador) ----------
-export const ATTRIBUTES = ['str', 'int', 'dex', 'vit', 'agi', 'spd'] as const;
+/** 3 atributos universais: Principal (Força/Inteligência/Destreza conforme a classe), Agilidade e Vitalidade. */
+export const ATTRIBUTES = ['main', 'agi', 'vit'] as const;
 export type AttrKey = (typeof ATTRIBUTES)[number];
 export type Attributes = Record<AttrKey, number>;
 
@@ -41,11 +42,17 @@ export interface Item {
   itemLevel: number;   // escala com o progresso do ato em que caiu
   upgrade: number;     // +N (Upgrade: Gold + Material da mesma raridade)
   stats: StatBlock;    // stats base, sem o bônus de upgrade
+  /** Tier e faixa (min–max) de cada status rolado. Itens antigos não têm. */
+  rolls?: Partial<Record<StatKey, StatRoll>>;
 }
+export interface StatRoll { tier: number; min: number; max: number }
 
 // ---------- Classes & Ascensão ----------
 export type BaseClassId = 'swordsman' | 'mage' | 'archer';
-export type AscendedClassId = 'knight' | 'archmage' | 'hunter';
+export type AscendedClassId =
+  | 'knight' | 'archmage' | 'hunter'          // Nv 8
+  | 'paladin' | 'arcanist' | 'sharpshooter'   // Nv 50
+  | 'sovereign' | 'etherlord' | 'shadow';     // Nv 100
 export type ClassId = BaseClassId | AscendedClassId;
 export type DamageType = 'physical' | 'magic';
 
@@ -73,13 +80,13 @@ export interface PassiveDef {
 export interface ClassDef {
   id: ClassId;
   base: BaseClassId;
-  tier: 0 | 1;                       // 0 = base, 1 = ascensão
+  tier: 0 | 1 | 2 | 3;               // 0 = base, 1 = Nv 8, 2 = Nv 50, 3 = Nv 100
   name: string;
   role: string;
   ascendsTo?: AscendedClassId;
   ascendLevel?: number;
   damageType: DamageType;            // ataque básico
-  mainAttr: 'str' | 'int' | 'dex';   // atributo principal (bônus de dano extra)
+  mainAttr: 'str' | 'int' | 'dex';   // nome/ícone do atributo Principal desta classe
   attackRange: number;               // unidades de mundo
   ranged: boolean;
   baseStats: Stats;
@@ -95,8 +102,17 @@ export const CHECKPOINTS = [20, 40, 60, 80] as const;
 export type CheckpointPct = (typeof CHECKPOINTS)[number];
 export type StartPoint = 0 | CheckpointPct;
 
+// ---------- Cenários (biomas) — sorteados a cada run, sem ordem fixa ----------
+export const BIOMES_IDS = ['floresta', 'neve', 'deserto', 'pantano', 'esgoto', 'submundo', 'inferno', 'cidade', 'templo', 'ceu'] as const;
+export type BiomeId = (typeof BIOMES_IDS)[number];
+export type GroundKind = 'grass' | 'snow' | 'sand' | 'stone' | 'lava' | 'ash' | 'cloud';
+
 export interface ActTheme {
-  ground: 'grass' | 'snow';
+  ground: GroundKind;
+  path: 'dirt' | 'cobble';
+  town: 'village' | 'camp';
+  light: { ambient: string; sun: string; intensity: number };
+  treeline: string;
   tints: [string, string, string, string, string]; // chão por faixa de 20%
   arenaTint: string;
   pathTint: string;
@@ -115,8 +131,12 @@ export interface ActDef {
   length: number;        // unidades de mundo de 0% a 100%
   bossName: string;
   levelRange: [number, number];      // nível dos monstros de 0% a 100%
-  power: { hp: number; atk: number }; // multiplicador extra de dificuldade do ato (monstros e chefe)
+  power: { hp: number; atk: number }; // multiplicador extra de dificuldade do ato (monstros)
+  bossPower: { hp: number; atk: number; def: number; reward: number }; // escala do chefe pelo número do ato
+  goldMult: number;       // ouro dos monstros comuns/elites pelo número do ato
+  biome: BiomeId;
   monsters: MonsterDef[];
+  elites: MonsterDef[];   // monstros de elite do cenário
   boss: MonsterDef;
   drops: {
     early: Record<Rarity, number>;   // antes de lateFrom%
@@ -146,7 +166,7 @@ export interface Settings {
   autoRun: boolean;            // idle: recomeça sozinho após morrer/vencer
   autoEquipOnRestart: boolean; // auto-equipar melhores itens a cada recomeço
   /** Ponto de retorno: para onde voltar ao morrer/terminar o mapa (pago; sem ouro = Ato I início) */
-  respawn: { actId: number; start: StartPoint };
+  idle: IdleSettings;      // o que fazer sozinho ao vencer o chefe / morrer
   /** VIP: raridades que são quebradas automaticamente ao cair (viram material) */
   autoSalvage: Rarity[];
   autoSalvageKeepUpgrades: boolean; // não quebra itens melhores que os equipados
@@ -167,7 +187,11 @@ export interface PlayerSaveState {
   acts: Record<number, ActProgress>;
   currentAct: number;
   /** run em andamento (para continuar após recarregar a página) */
-  run: { startPct: StartPoint; x: number; hp: number } | null;
+  run: { startPct: StartPoint; x: number; hp: number; biome?: BiomeId } | null;
+  /** último cenário sorteado (o próximo nunca repete este) */
+  lastBiome: BiomeId | null;
+  /** talentos: id → rank */
+  talents: Record<string, number>;
   settings: Settings;
   /** skin escolhida por classe base (vale também para a ascensão) */
   skins: Partial<Record<BaseClassId, string>>;
@@ -178,7 +202,8 @@ export interface PlayerSaveState {
 }
 
 // ---------- Monstros ----------
-export type MonsterShape = 'slime' | 'goblin' | 'wolf' | 'orc' | 'skeleton' | 'bat' | 'golem' | 'boss' | 'lich';
+export type MonsterShape = 'slime' | 'goblin' | 'wolf' | 'orc' | 'skeleton' | 'bat' | 'golem' | 'boss' | 'lich'
+  | 'scorpion' | 'rat' | 'ghost' | 'imp' | 'harpy';
 
 export interface MonsterDef {
   id: string;
@@ -224,12 +249,13 @@ export interface MonsterEntity {
   specialCd: number;      // boss
   engageDist: number;     // distância que mantém do player
   isBoss: boolean;
+  isElite?: boolean;
   bornAt: number;         // p/ fúria do chefe
   lastAttackAt: number;
   lastHitAt: number;
 }
 
-export type FxKind = 'slash' | 'projectile' | 'aoe' | 'buff' | 'death' | 'text';
+export type FxKind = 'slash' | 'projectile' | 'aoe' | 'buff' | 'death' | 'text' | 'skill';
 
 export interface FxEvent {
   id: number;
@@ -242,6 +268,8 @@ export interface FxEvent {
   color: string;
   text?: string;
   size?: number;
+  /** kind 'skill': qual habilidade (o renderer escolhe animação e texturas). x/z = origem, toX/toZ = alvo. */
+  skillId?: string;
 }
 
 export interface LogEntry { id: number; text: string; color: string }
@@ -254,12 +282,28 @@ export interface RunState {
   monsters: MonsterEntity[];
   nextSpawnX: number;
   bossSpawned: boolean;
+  secondChanceUsed?: boolean; // talento Segunda Chance (1x por run)
+  biome: BiomeId;          // cenário sorteado desta run
   fx: FxEvent[];
   /** fração do passo fixo já acumulada (0..1) — o renderer interpola com ela */
   alpha: number;
 }
 
 /** Snapshot imutável que a UI React consome (~10x/s). */
+/** Idle: ao vencer o chefe avança ou farma o ato; ao morrer volta ao checkpoint ou ao início do ato. */
+export interface IdleSettings {
+  onBoss: 'advance' | 'farm';
+  onDeath: 'checkpoint' | 'actStart';
+}
+export type EndReason = 'dead' | 'boss';
+/** Próxima parada calculada pela rota (mostrada na tela de Viajar). */
+export interface AutoTarget {
+  actId: number;
+  start: StartPoint;
+  cost: number;
+  kind: 'next' | 'farm' | 'checkpoint' | 'actStart' | 'fallback';
+}
+
 export interface Snapshot {
   save: PlayerSaveState;
   status: RunStatus;
@@ -271,6 +315,9 @@ export interface Snapshot {
   xpToNext: number;
   boss: { name: string; hp: number; maxHp: number } | null;
   log: LogEntry[];
+  biome: BiomeId;          // cenário da run atual
   /** segundos até recomeçar sozinho (modo correr sem parar) ou null */
   autoRestartIn: number | null;
+  endReason: EndReason | null;
+  autoTarget: AutoTarget | null;
 }

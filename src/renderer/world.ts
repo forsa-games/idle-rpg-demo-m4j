@@ -2,11 +2,12 @@
 // arena do boss e camadas de parallax. Tudo com texturas pixel art procedurais.
 import * as THREE from 'three';
 import { CHECKPOINTS } from '../types';
-import type { ActDef, CheckpointPct, ViewMode } from '../types';
+import type { ActDef, BiomeId, CheckpointPct, GroundKind, ViewMode } from '../types';
 import { seeded, textSprite, tiledBox } from './pixel';
 import { propSprite, villagerSprite, type PropKind, type SpriteSet } from './sprites';
 import {
-  cobblePathTex, dirtPathTex, facadeTex, grassTex, mountainsTex, roofTex, snowSoilTex, snowTex, soilTex, treelineTex, wallTex,
+  ashTex, cloudSoilTex, cloudTex, cobblePathTex, dirtPathTex, facadeTex, grassTex, lavaGlowTex, lavaSoilTex, lavaTex, mountainsTex,
+  rockSoilTex, roofTex, sandSoilTex, sandTex, snowSoilTex, snowTex, soilTex, stoneTileTex, treelineTex, wallTex,
   type WallStyle,
 } from './textures';
 
@@ -14,6 +15,7 @@ import {
 export interface World {
   root: THREE.Group;
   actId: number;
+  biome: BiomeId;
   dispose: () => void;
   front: THREE.Group; // decoração à frente da trilha: só no 2.5D (no 2D taparia os personagens)
   obelisks: { pct: CheckpointPct; sprite: THREE.Sprite; on: THREE.SpriteMaterial; off: THREE.SpriteMaterial }[];
@@ -44,21 +46,33 @@ export function buildWorld(parentScene: THREE.Scene, act: ActDef): World {
   parentScene.add(scene);
   const front = new THREE.Group();
   scene.add(front);
-  const r = seeded(2024 + act.id * 7);
+  const r = seeded(2024 + act.id * 7 + act.biome.length * 131);
   const L = act.length;
   const th = act.theme;
   const snow = th.ground === 'snow';
+  // texturas do chão (topo + face frontal visível no 2D) por tipo de terreno
+  const GROUND: Record<GroundKind, { top: () => THREE.Texture; soil: () => THREE.Texture }> = {
+    grass: { top: grassTex, soil: soilTex },
+    snow: { top: snowTex, soil: snowSoilTex },
+    sand: { top: sandTex, soil: sandSoilTex },
+    stone: { top: stoneTileTex, soil: rockSoilTex },
+    lava: { top: lavaTex, soil: lavaSoilTex },
+    ash: { top: ashTex, soil: rockSoilTex },
+    cloud: { top: cloudTex, soil: cloudSoilTex },
+  };
+  const gtex = GROUND[th.ground];
 
   // ---------------- chão por biomas ----------------
-  const biomes: { a: number; b: number; tint: string; path: 'cobble' | 'dirt' }[] = [
-    { a: -75, b: 0, tint: th.tints[0], path: 'cobble' },
-    ...th.tints.map((tint, i) => ({ a: i * 0.2 * L, b: (i + 1) * 0.2 * L, tint, path: 'dirt' as const })),
-    { a: L, b: L + 70, tint: th.arenaTint, path: 'dirt' },
+  const biomes: { a: number; b: number; tint: string; path: 'cobble' | 'dirt'; town?: boolean }[] = [
+    { a: -75, b: 0, tint: th.tints[0], path: 'cobble', town: true },
+    ...th.tints.map((tint, i) => ({ a: i * 0.2 * L, b: (i + 1) * 0.2 * L, tint, path: th.path })),
+    { a: L, b: L + 70, tint: th.arenaTint, path: th.path },
   ];
   for (const bm of biomes) {
     const len = bm.b - bm.a;
-    const soil = new THREE.MeshLambertMaterial({ map: snow ? snowSoilTex() : soilTex(), color: bm.tint });
-    const top = new THREE.MeshLambertMaterial({ map: snow ? snowTex() : grassTex(), color: bm.tint });
+    const soil = new THREE.MeshLambertMaterial({ map: gtex.soil(), color: bm.tint });
+    const top = new THREE.MeshLambertMaterial({ map: gtex.top(), color: bm.tint });
+    if (th.ground === 'lava') { top.emissive.set('#ff7a2a'); top.emissiveMap = lavaGlowTex(); top.emissiveIntensity = 0.9; }
     const ground = new THREE.Mesh(tiledBox(len, 4, 32, { top: 2, front: 4, side: 4 }), [soil, soil, top, soil, soil, soil]);
     ground.position.set((bm.a + bm.b) / 2, -2, -10);
     scene.add(ground);
@@ -67,7 +81,7 @@ export function buildWorld(parentScene: THREE.Scene, act: ActDef): World {
     const uv = pathGeo.attributes.uv as THREE.BufferAttribute;
     for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * (len / 2));
     const path = new THREE.Mesh(pathGeo, new THREE.MeshLambertMaterial({
-      map: bm.path === 'cobble' ? cobblePathTex() : dirtPathTex(), alphaTest: 0.5, color: bm.path === 'cobble' ? '#ffffff' : th.pathTint,
+      map: bm.path === 'cobble' ? cobblePathTex() : dirtPathTex(), alphaTest: 0.5, color: bm.town && th.path === 'dirt' ? '#ffffff' : th.pathTint,
     }));
     path.rotation.x = -Math.PI / 2;
     path.position.set((bm.a + bm.b) / 2, 0.01, 0);
@@ -83,21 +97,24 @@ export function buildWorld(parentScene: THREE.Scene, act: ActDef): World {
     { x: -16, w: 7, h: 5.4, floors: 2, style: 'plaster', roof: '#9f3a2a', sign: 'TAVERNA' },
     { x: -6.5, w: 5, h: 3.8, floors: 1, style: 'stone', roof: '#4b5563', sign: 'FORJA' },
   ];
-  houses.forEach((hs, i) => buildHouse(scene, hs.x, -7, hs.w, hs.h, 4, hs.style, hs.roof, hs.floors, hs.sign, 100 + i));
-
-  const townProps: [PropKind, number, number][] = [
-    ['well', -31, -3.4], ['stall', -25, -3.7], ['barrel', -22.2, -3.0], ['crate', -21.2, -3.2], ['barrel', -9.4, -3.1],
-    ['crate', -3.6, -3.0], ['flowers', -35, -2.9], ['flowers', -19, -2.8], ['flowers', -44, -2.9], ['bush', -27.5, -5.2],
-  ];
-  townProps.forEach(([k, x, z]) => placeSprite(scene, propSprite(k), x, z));
-  if (act.id > 1) { // acampamento: barracas e fogueira
-    placeSprite(scene, propSprite('tent', 1.2), -35.5, -3.9);
-    placeSprite(scene, propSprite('campfire'), -33.6, -2.9);
-    placeSprite(scene, propSprite('tent', 1.1), -45, -4.0);
+  if (th.town === 'village') {
+    // vila com casas
+    houses.forEach((hs, i) => buildHouse(scene, hs.x, -7, hs.w, hs.h, 4, hs.style, hs.roof, hs.floors, hs.sign, 100 + i));
+    const townProps: [PropKind, number, number][] = [
+      ['well', -31, -3.4], ['stall', -25, -3.7], ['barrel', -22.2, -3.0], ['crate', -21.2, -3.2], ['barrel', -9.4, -3.1],
+      ['crate', -3.6, -3.0], ['flowers', -35, -2.9], ['flowers', -19, -2.8], ['flowers', -44, -2.9], ['bush', -27.5, -5.2],
+    ];
+    townProps.forEach(([k, x, z]) => placeSprite(scene, propSprite(k), x, z));
+  } else {
+    // acampamento: barracas, fogueiras e caixas + vegetação do próprio cenário
+    for (const [x, sc] of [[-62, 1.2], [-50, 1.1], [-38, 1.25], [-14, 1.15]] as [number, number][]) placeSprite(scene, propSprite('tent', sc), x, -4.2);
+    for (const x of [-56, -32, -20, -6]) placeSprite(scene, propSprite('campfire'), x, -3.0);
+    [['crate', -44, -3.2], ['barrel', -43, -3.0], ['stall', -26, -3.8], ['crate', -9, -3.1]].forEach(([k, x, z]) => placeSprite(scene, propSprite(k as PropKind), x as number, z as number));
+    for (let x = -70; x < -2; x += 6 + r() * 4) placeSprite(scene, propSprite(th.trees[0][Math.floor(r() * th.trees[0].length)] as PropKind, 1.2), x, -7.5 - r() * 3);
   }
   for (let x = -60; x <= -4; x += 8) placeSprite(scene, propSprite('lamp'), x, -2.75);
   for (let x = -56; x <= -4; x += 8) placeSprite(front, propSprite('lamp'), x, 2.75);
-  [['flowers', -26, 3.2], ['barrel', -12, 3.4], ['bush', -34, 3.6], ['crate', -47, 3.3]].forEach(([k, x, z]) =>
+  [['barrel', -12, 3.4], ['crate', -47, 3.3]].forEach(([k, x, z]) =>
     placeSprite(front, propSprite(k as PropKind), x as number, z as number));
 
   // muralha + portão (x = 0 = saída da cidade = 0% do ato)
@@ -151,7 +168,7 @@ export function buildWorld(parentScene: THREE.Scene, act: ActDef): World {
   for (let x = 2; x < L + 60; x += 1.2 + r() * 2.5) placeSprite(scene, propSprite(smallFor(x)), x, -2.55 - r() * 0.8);
   for (let x = -70; x < L + 60; x += 1.5 + r() * 3) {
     if (x > -4 && x < 4) continue;
-    placeSprite(front, propSprite(x < 0 ? (snow ? 'rock' : r() < 0.5 ? 'flowers' : 'tuft') : smallFor(x)), x, 2.7 + r() * 2.8);
+    placeSprite(front, propSprite(x < 0 ? (snow ? 'rock' : smallFor(x)) : smallFor(x)), x, 2.7 + r() * 2.8);
   }
 
   // ---------------- checkpoints (obeliscos) ----------------
@@ -187,7 +204,7 @@ export function buildWorld(parentScene: THREE.Scene, act: ActDef): World {
     return { mesh, tex: t, tileW, factor };
   };
   const mountains = layer(mountainsTex(th.mountains), 110, 0.12, -70);
-  const treeline = layer(treelineTex(), 40, 0.35, -32);
+  const treeline = layer(treelineTex(th.treeline), 40, 0.35, -32);
   const layout: Record<ViewMode, { m: [number, number, number]; t: [number, number, number] }> = {
     '2d': { m: [260, 26, -2], t: [180, 8, -1] },     // [largura, altura, base y]
     '2.5d': { m: [300, 40, -8], t: [220, 13, -1.5] },
@@ -196,6 +213,7 @@ export function buildWorld(parentScene: THREE.Scene, act: ActDef): World {
   return {
     root: scene,
     actId: act.id,
+    biome: act.biome,
     dispose() {
       parentScene.remove(scene);
       scene.traverse((o) => {

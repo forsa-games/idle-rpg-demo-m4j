@@ -1,40 +1,28 @@
-// Ferreiro estilo Diablo: abas Criar / Melhorar / Quebrar.
-// Em "Criar", uma aba por tipo de item (arma, elmo, peitoral...), escolha de raridade,
-// prévia dos atributos garantidos e custo antes de criar.
+// Ferreiro: abas Criar / Melhorar / Quebrar.
+// Em "Criar" o jogador escolhe SÓ a raridade (com custo); o tipo do item é SORTEADO
+// entre os 10 tipos (arma e mão secundária sempre da sua classe).
 import { useState } from 'react';
 import { create } from 'zustand';
-import { CRAFT_COST, inventoryCapacity, PCT_STATS, RARITY_INFO, STAT_LABEL } from '../data/constants';
+import { CRAFT_COST, inventoryCapacity, RARITY_INFO, STAT_LABEL } from '../data/constants';
 import { AFFIX_POOL, SLOT_LABEL } from '../data/items';
+import { priceMult, salvageBonus } from '../data/talents';
 import { craftItemLevel } from '../engine/GameEngine';
-import { baseStatsPreview, canUse, craftBaseFor, craftGold, salvageYield, upgradeCost } from '../engine/items';
+import { canUse, CRAFT_TYPES, craftGold, salvageYield, upgradeCost } from '../engine/items';
 import { useGame } from '../state/gameStore';
 import { RARITIES } from '../types';
-import type { Item, ItemType, Rarity, StatKey } from '../types';
-import { fmtStat, Gem, ItemIcon, ItemRow, rarityColor, SectionTitle } from './common';
+import type { Item, Rarity } from '../types';
+import { Gem, ItemIcon, ItemRow, rarityColor, SectionTitle, SLOT_ICON } from './common';
+import { scoreDelta } from './InventoryTab';
+import { ItemTip, tip } from './Tooltip';
 import { VipAutoSalvage } from './VipAutoSalvage';
 
 type Mode = 'craft' | 'upgrade' | 'salvage';
 
-const CRAFT_TABS: { type: ItemType; label: string; icon: string }[] = [
-  { type: 'mainHand', label: 'Arma', icon: '⚔️' },
-  { type: 'offHand', label: 'Secundária', icon: '🛡️' },
-  { type: 'helmet', label: 'Elmo', icon: '⛑️' },
-  { type: 'shoulders', label: 'Ombros', icon: '🎽' },
-  { type: 'armor', label: 'Peitoral', icon: '🥋' },
-  { type: 'gloves', label: 'Luvas', icon: '🧤' },
-  { type: 'pants', label: 'Calças', icon: '👖' },
-  { type: 'boots', label: 'Botas', icon: '👢' },
-  { type: 'amulet', label: 'Amuleto', icon: '📿' },
-  { type: 'ring', label: 'Anel', icon: '💍' },
-];
-
 // escolhas do ferreiro ficam lembradas enquanto a página estiver aberta
-const useForge = create<{ mode: Mode; type: ItemType; rarity: Rarity; lastId: string | null; set: (p: Partial<{ mode: Mode; type: ItemType; rarity: Rarity; lastId: string | null }>) => void }>()((set) => ({
-  mode: 'craft', type: 'mainHand', rarity: 'common', lastId: null,
+const useForge = create<{ mode: Mode; rarity: Rarity; lastId: string | null; set: (p: Partial<{ mode: Mode; rarity: Rarity; lastId: string | null }>) => void }>()((set) => ({
+  mode: 'craft', rarity: 'uncommon', lastId: null,
   set: (p) => set(p),
 }));
-
-const statLine = (k: StatKey, v: number) => `${STAT_LABEL[k]} ${PCT_STATS.includes(k) ? '+' : ''}${fmtStat(k, v)}`;
 
 export function ForgeTab() {
   const mode = useForge((s) => s.mode);
@@ -58,103 +46,100 @@ export function ForgeTab() {
 function CraftPanel() {
   const save = useGame((s) => s.snap!.save);
   const dispatch = useGame((s) => s.dispatch);
-  const { type, rarity, lastId, set } = useForge();
+  const { rarity, lastId, set } = useForge();
   const ilvl = craftItemLevel(save);
-  const base = craftBaseFor(type, save.classId);
   const r = RARITY_INFO[rarity];
-  const guaranteed = baseStatsPreview(base.id, rarity, ilvl);
-  const gold = craftGold(rarity, ilvl);
+  const gold = craftGold(rarity, ilvl, save);
+  const disc = priceMult(save) < 1;
   const mats = save.materials[rarity];
   const full = save.inventory.length >= inventoryCapacity(save.settings.vip);
-  const missing = mats < CRAFT_COST ? `Faltam ${CRAFT_COST - mats} materiais ${r.label.toLowerCase()}s` : save.gold < gold ? `Faltam ${gold - save.gold} de gold` : full ? 'Mochila cheia' : null;
+  const missing = mats < CRAFT_COST ? `Faltam ${CRAFT_COST - mats} materiais ${r.label.toLowerCase()}s` : save.gold < gold ? `Faltam ${gold - save.gold} de ouro` : full ? 'Mochila cheia' : null;
   const last = lastId ? save.inventory.find((i) => i.id === lastId) ?? null : null;
-  const tab = CRAFT_TABS.find((t) => t.type === type)!;
 
   const doCraft = () => {
-    dispatch((e) => e.craft(rarity, type));
-    const inv = useGame.getState().snap!.save.inventory;
-    set({ lastId: inv[inv.length - 1]?.id ?? null });
+    let made: Item | null = null;
+    dispatch((e) => { made = e.craft(rarity); });
+    set({ lastId: (made as Item | null)?.id ?? null });
   };
 
   return (
-    <div className="flex gap-2">
-      {/* abas de tipo (coluna, como no ferreiro do Diablo) */}
-      <div className="flex flex-col gap-1 shrink-0">
-        {CRAFT_TABS.map((t) => (
-          <button key={t.type} onClick={() => set({ type: t.type, lastId: null })} title={t.label}
-            className={`w-[62px] h-[44px] rounded-lg border-2 border-[#0d0912] flex flex-col items-center justify-center text-[10px] font-bold leading-none gap-0.5 transition-all ${
-              type === t.type ? 'bg-gradient-to-b from-[#ffe08a] to-[#d4931c] text-amber-950 translate-x-1 shadow-[0_0_10px_rgba(245,196,81,.5)]' : 'bg-gradient-to-b from-[#3b2d4a] to-[#1f1729] text-[#d8c9e8] hover:brightness-125'}`}>
-            <span className="text-[18px]" style={{ filter: 'drop-shadow(0 1px 0 #000)' }}>{t.icon}</span>{t.label}
-          </button>
-        ))}
+    <div className="flex flex-col gap-2">
+      {/* 1. raridade */}
+      <div className="g-label">1 · Escolha a raridade</div>
+      <div className="grid grid-cols-5 gap-1">
+        {RARITIES.map((q) => {
+          const have = save.materials[q];
+          const sel = rarity === q;
+          return (
+            <button key={q} onClick={() => set({ rarity: q })}
+              className="rounded-lg border-2 py-1.5 flex flex-col items-center gap-0.5 transition-all"
+              style={{
+                borderColor: sel ? RARITY_INFO[q].color : '#0d0912',
+                background: sel ? RARITY_INFO[q].color + '30' : 'rgba(10,6,14,.55)',
+                boxShadow: sel ? `0 0 10px ${RARITY_INFO[q].color}77` : 'none',
+              }}>
+              <Gem color={RARITY_INFO[q].color} size={13} />
+              <span className="text-[10px] font-bold" style={{ color: RARITY_INFO[q].color }}>{RARITY_INFO[q].label}</span>
+              <span className={`text-[10px] ${have >= CRAFT_COST ? 'text-emerald-300' : 'text-[#9d8ab3]'}`}>{have}/{CRAFT_COST}</span>
+            </button>
+          );
+        })}
       </div>
 
-      {/* receita */}
-      <div className="flex-1 min-w-0 flex flex-col gap-2">
-        <div className="g-inset p-2.5 flex items-center gap-2.5">
-          <ItemIcon item={{ id: 'p', baseId: base.id, name: base.name, type, rarity, itemLevel: ilvl, upgrade: 0, stats: {} }} size={52} />
+      {/* 2. o que pode sair */}
+      <div className="g-inset p-2.5 flex flex-col gap-2" style={{ boxShadow: `inset 0 0 0 2px ${r.color}88` }}>
+        <div className="flex items-center gap-2.5">
+          <div className="w-[52px] h-[52px] rounded-xl border-[3px] border-[#0d0912] flex items-center justify-center text-[28px] g-float"
+            style={{ background: `radial-gradient(circle, ${r.color}55, #120c18 75%)` }}>🎲</div>
           <div className="min-w-0">
-            <div className="g-label">{tab.label}</div>
-            <div className="font-bold text-[18px] g-shadow-text" style={{ color: r.color }}>{base.name}</div>
-            <div className="text-[11px] text-[#b9a6cc]">Nível do item {ilvl} · {SLOT_LABEL[type]}{base.classes && ' · da sua classe'}</div>
+            <div className="font-black text-[18px] g-shadow-text" style={{ color: r.color }}>Item {r.label} · tipo aleatório</div>
+            <div className="text-[12px] text-[#d8c9e8]">O espaço é <b className="text-amber-300">sorteado</b> ao criar. Arma e mão secundária saem sempre da sua classe.</div>
           </div>
         </div>
-
-        <div className="g-label">Raridade</div>
-        <div className="grid grid-cols-5 gap-1">
-          {RARITIES.map((q) => {
-            const have = save.materials[q];
-            return (
-              <button key={q} onClick={() => set({ rarity: q })}
-                className="rounded-lg border-2 py-1.5 flex flex-col items-center gap-0.5 transition-all"
-                style={{
-                  borderColor: rarity === q ? RARITY_INFO[q].color : '#0d0912',
-                  background: rarity === q ? RARITY_INFO[q].color + '30' : 'rgba(10,6,14,.55)',
-                  boxShadow: rarity === q ? `0 0 10px ${RARITY_INFO[q].color}77` : 'none',
-                }}>
-                <Gem color={RARITY_INFO[q].color} size={13} />
-                <span className="text-[10px] font-bold" style={{ color: RARITY_INFO[q].color }}>{RARITY_INFO[q].label}</span>
-                <span className={`text-[10px] ${have >= CRAFT_COST ? 'text-emerald-300' : 'text-[#9d8ab3]'}`}>{have}/{CRAFT_COST}</span>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* prévia */}
-        <div className="g-inset p-2.5 flex flex-col gap-1.5" style={{ boxShadow: `inset 0 0 0 2px ${r.color}88` }}>
-          <div className="g-label">Atributos garantidos</div>
-          {Object.entries(guaranteed).map(([k, v]) => (
-            <div key={k} className="text-[14px] font-bold" style={{ color: r.color }}>◆ {statLine(k as StatKey, v as number)}</div>
-          ))}
-          <div className="g-label mt-1">Atributos aleatórios</div>
-          {r.affixes > 0 ? (
-            <div className="text-[13px] text-[#e9dcf5]">
-              <b className="text-amber-300">+{r.affixes}</b> {r.affixes === 1 ? 'atributo sorteado' : 'atributos sorteados'} entre:{' '}
-              <span className="text-[#b9a6cc]">{AFFIX_POOL.map((a) => STAT_LABEL[a.stat]).join(', ')}</span>
-            </div>
-          ) : <div className="text-[13px] text-[#9d8ab3]">Nenhum (itens Normais não têm atributos extras)</div>}
-        </div>
-
-        {/* custo + criar */}
-        <div className="flex items-center gap-2">
-          <div className="flex-1 g-inset px-2.5 py-1.5 flex items-center gap-3 text-[14px] font-bold">
-            <span className="g-label">Custo</span>
-            <span className={`flex items-center gap-1 ${mats >= CRAFT_COST ? '' : 'text-red-400'}`}><Gem color={r.color} size={11} />{CRAFT_COST}</span>
-            <span className={save.gold >= gold ? 'text-amber-300' : 'text-red-400'}>🪙 {gold}</span>
+        <div>
+          <div className="g-label mb-1">Pode sair (chance igual)</div>
+          <div className="flex flex-wrap gap-1">
+            {CRAFT_TYPES.map((t) => (
+              <span key={t} className="g-chip text-[11px] pl-1.5 pr-2 py-0.5 gap-1"><span className="text-[14px]">{t === 'ring' ? '💍' : SLOT_ICON[t]}</span>{SLOT_LABEL[t]}</span>
+            ))}
           </div>
-          <button className="g-btn g-gold g-lg" disabled={!!missing} onClick={doCraft}>🔨 Criar</button>
         </div>
-        {missing && <div className="text-[12px] text-red-300 text-right -mt-1">{missing}</div>}
-
-        {last && (
-          <div className="g-anim-in">
-            <div className="g-label mb-1 text-emerald-300">✔ Criado!</div>
-            <ItemRow item={last} right={
-              <button className="g-btn g-green g-sm" disabled={!canUse(last, save.classId)} onClick={() => { dispatch((e) => e.equip(last.id)); set({ lastId: null }); }}>Equipar</button>
-            } />
-          </div>
-        )}
+        <div className="grid grid-cols-2 gap-1.5 text-[12px]">
+          <div className="g-inset px-2 py-1"><span className="g-label">Nível do item</span><div className="font-black text-[15px]">{ilvl}</div></div>
+          <div className="g-inset px-2 py-1"><span className="g-label">Atributos extras</span><div className="font-black text-[15px]" style={{ color: r.color }}>{r.affixes > 0 ? `+${r.affixes} sorteados` : 'nenhum'}</div></div>
+        </div>
+        {r.affixes > 0 && <div className="text-[11px] text-[#b9a6cc]">Extras sorteados entre: {AFFIX_POOL.map((a) => STAT_LABEL[a.stat]).join(', ')}</div>}
       </div>
+
+      {/* 3. custo + criar */}
+      <div className="flex items-center gap-2">
+        <div className="flex-1 g-inset px-2.5 py-1.5 flex items-center gap-3 text-[14px] font-bold">
+          <span className="g-label">Custo</span>
+          <span className={`flex items-center gap-1 ${mats >= CRAFT_COST ? '' : 'text-red-400'}`}><Gem color={r.color} size={11} />{CRAFT_COST}</span>
+          <span className={save.gold >= gold ? 'text-amber-300' : 'text-red-400'}>🪙 {gold}</span>
+          {disc && <span className="text-[10px] text-emerald-300">🤝 Barganha</span>}
+        </div>
+        <button className="g-btn g-gold g-lg" disabled={!!missing} onClick={doCraft}>🎲 Criar</button>
+      </div>
+      {missing && <div className="text-[12px] text-red-300 text-right -mt-1">{missing}</div>}
+
+      {/* resultado */}
+      {last && (
+        <div key={last.id} className="g-anim-in g-inset p-2.5 flex flex-col gap-2" style={{ boxShadow: `inset 0 0 0 2px ${rarityColor(last.rarity)}, 0 0 16px ${rarityColor(last.rarity)}55` }}>
+          <div className="flex items-center justify-between">
+            <span className="g-label text-emerald-300">✔ Saiu: {SLOT_LABEL[last.type]}!</span>
+            <span className="text-[10px] text-[#9d8ab3]">passe o mouse para comparar</span>
+          </div>
+          <div className="flex items-center gap-2.5">
+            <div {...tip(() => <ItemTip item={last} />)}><ItemIcon item={last} size={56} /></div>
+            <div className="flex-1 min-w-0" {...tip(() => <ItemTip item={last} />)}>
+              <div className="font-black text-[16px] g-shadow-text truncate" style={{ color: rarityColor(last.rarity) }}>{last.name}</div>
+              <div className="text-[11px] text-[#b9a6cc]">{RARITY_INFO[last.rarity].label} · {SLOT_LABEL[last.type]} · Nv {last.itemLevel}</div>
+            </div>
+            <button className="g-btn g-green g-sm" disabled={!canUse(last, save.classId)} onClick={() => { dispatch((e) => e.equip(last.id)); set({ lastId: null }); }}>Equipar</button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -175,7 +160,7 @@ function UpgradePanel() {
       </div>
       {list.length === 0 && <div className="g-inset p-4 text-center text-[#b9a6cc]">Nenhum item.</div>}
       {list.map((it) => {
-        const c = upgradeCost(it);
+        const c = upgradeCost(it, save);
         const ok = !!c && save.gold >= c.gold && save.materials[it.rarity] >= c.mats;
         return (
           <ItemRow key={it.id} item={it}
@@ -195,47 +180,85 @@ function UpgradePanel() {
 }
 
 // ---------------------------------------------------------------------
+//  Quebrar: auto-quebrar VIP + quebra em massa com filtro e prévia.
+// ---------------------------------------------------------------------
+const useSalvage = create<{ rarities: Rarity[]; protectBetter: boolean; protectUpgraded: boolean; onlyForeign: boolean; set: (p: Partial<{ rarities: Rarity[]; protectBetter: boolean; protectUpgraded: boolean; onlyForeign: boolean }>) => void }>()((set) => ({
+  rarities: ['common', 'uncommon'], protectBetter: true, protectUpgraded: true, onlyForeign: false,
+  set: (p) => set(p),
+}));
+
 function SalvagePanel() {
   const save = useGame((s) => s.snap!.save);
   const dispatch = useGame((s) => s.dispatch);
-  const [confirm, setConfirm] = useState<Rarity | null>(null);
+  const f = useSalvage();
+  const [confirm, setConfirm] = useState(false);
+  const list = save.inventory.filter((it) =>
+    f.rarities.includes(it.rarity) &&
+    !(f.protectBetter && canUse(it, save.classId) && scoreDelta(it, save) > 0) &&
+    !(f.protectUpgraded && it.upgrade > 0) &&
+    (!f.onlyForeign || !canUse(it, save.classId)));
+  const gain = RARITIES.map((r) => [r, list.filter((i) => i.rarity === r).reduce((t, i) => t + salvageYield(i), 0)] as const).filter(([, n]) => n > 0);
+  const precious = list.some((i) => i.rarity === 'rare' || i.rarity === 'epic' || i.rarity === 'legendary');
+  const toggleR = (r: Rarity) => { setConfirm(false); f.set({ rarities: f.rarities.includes(r) ? f.rarities.filter((x) => x !== r) : [...f.rarities, r] }); };
+  const opt = (on: boolean, label: string, key: 'protectBetter' | 'protectUpgraded' | 'onlyForeign') => (
+    <button onClick={() => { setConfirm(false); f.set({ [key]: !on }); }}
+      className={`flex items-center gap-1.5 text-left text-[12px] font-bold px-2 py-1.5 rounded-lg border-2 border-[#0d0912] ${on ? 'bg-emerald-900/50 text-emerald-200' : 'bg-[#1f1729] text-[#b9a6cc]'}`}>
+      <span className={`w-4 h-4 rounded border-2 border-[#0d0912] flex items-center justify-center text-[10px] ${on ? 'bg-emerald-400 text-emerald-950' : 'bg-[#2e2040]'}`}>{on ? '✔' : ''}</span>{label}
+    </button>
+  );
+  const doSalvage = () => { const ids = list.map((i) => i.id); dispatch((e) => ids.forEach((id) => e.salvage(id))); setConfirm(false); };
+
   return (
     <div className="flex flex-col gap-2">
-      <div className="g-inset p-2 text-[12px] text-[#d8c9e8]">Quebrar um item dá <b className="text-amber-300">material da mesma raridade</b> (itens com upgrade rendem mais). Itens equipados nunca são quebrados.</div>
       <VipAutoSalvage />
-      <SectionTitle>Quebrar por raridade</SectionTitle>
-      {RARITIES.map((q) => {
-        const items = save.inventory.filter((i) => i.rarity === q);
-        const foreign = items.filter((i) => !canUse(i, save.classId)).length;
-        const gain = items.reduce((s, i) => s + salvageYield(i), 0);
-        const precious = q === 'rare' || q === 'epic' || q === 'legendary';
-        return (
-          <div key={q} className="g-inset p-2 flex items-center gap-2.5" style={{ borderLeft: `4px solid ${rarityColor(q)}` }}>
-            <Gem color={RARITY_INFO[q].color} size={18} />
-            <div className="flex-1 min-w-0">
-              <div className="font-bold text-[15px]" style={{ color: RARITY_INFO[q].color }}>{RARITY_INFO[q].label}</div>
-              <div className="text-[11px] text-[#b9a6cc]">{items.length} na mochila{foreign > 0 && ` · ${foreign} de outras classes`} · rende {gain}</div>
-            </div>
-            {confirm === q ? (
-              <div className="flex gap-1">
-                <button className="g-btn g-red g-sm" onClick={() => { const ids = items.map((i) => i.id); dispatch((e) => ids.forEach((id) => e.salvage(id))); setConfirm(null); }}>Sim</button>
-                <button className="g-btn g-dark g-sm" onClick={() => setConfirm(null)}>Não</button>
-              </div>
-            ) : (
-              <button className="g-btn g-dark g-sm" disabled={items.length === 0}
-                onClick={() => (precious ? setConfirm(q) : dispatch((e) => items.forEach((i) => e.salvage(i.id))))}>
-                ♻ Quebrar todos
-              </button>
-            )}
-          </div>
-        );
-      })}
-      <div className="g-label mt-1">Seus materiais</div>
-      <div className="flex flex-wrap gap-2">
-        {RARITIES.map((q) => (
-          <span key={q} className="g-chip text-[13px] pl-2"><Gem color={RARITY_INFO[q].color} /> {save.materials[q]}</span>
-        ))}
+
+      <SectionTitle>Quebrar em massa</SectionTitle>
+      <div className="g-label -mt-1">Raridades</div>
+      <div className="grid grid-cols-5 gap-1">
+        {RARITIES.map((q) => {
+          const on = f.rarities.includes(q);
+          const n = save.inventory.filter((i) => i.rarity === q).length;
+          return (
+            <button key={q} onClick={() => toggleR(q)} className="rounded-lg border-2 py-1.5 flex flex-col items-center gap-0.5 transition-all"
+              style={{ borderColor: on ? RARITY_INFO[q].color : '#0d0912', background: on ? RARITY_INFO[q].color + '30' : 'rgba(10,6,14,.55)', opacity: n === 0 && !on ? 0.5 : 1 }}>
+              <Gem color={RARITY_INFO[q].color} size={13} />
+              <span className="text-[10px] font-bold" style={{ color: RARITY_INFO[q].color }}>{RARITY_INFO[q].label}</span>
+              <span className="text-[10px] text-white/80">{n}</span>
+            </button>
+          );
+        })}
       </div>
+      <div className="grid grid-cols-1 gap-1">
+        {opt(f.protectBetter, '▲ Proteger melhorias (itens melhores que os equipados)', 'protectBetter')}
+        {opt(f.protectUpgraded, '⬆ Proteger itens com upgrade (+N)', 'protectUpgraded')}
+        {opt(f.onlyForeign, '✖ Só itens de outras classes', 'onlyForeign')}
+      </div>
+
+      {/* prévia */}
+      <div className="g-inset p-2 flex flex-col gap-1.5">
+        <div className="flex items-center justify-between">
+          <span className="g-label">{list.length} {list.length === 1 ? 'item será quebrado' : 'itens serão quebrados'}{salvageBonus(save) > 0 && <span className="text-emerald-300 normal-case"> · +{Math.round(salvageBonus(save) * 100)}% bônus</span>}</span>
+          <span className="flex items-center gap-2 text-[13px] font-black">
+            {gain.length ? <>→ {gain.map(([r, n]) => <span key={r} className="flex items-center gap-1"><Gem color={RARITY_INFO[r].color} size={11} />+{n}</span>)}</> : <span className="text-[#9d8ab3] font-bold">nada</span>}
+          </span>
+        </div>
+        {list.length > 0 && (
+          <div className="flex flex-wrap gap-1 max-h-[132px] overflow-y-auto g-scroll">
+            {list.map((it) => <div key={it.id} {...tip(() => <ItemTip item={it} />)}><ItemIcon item={it} size={38} /></div>)}
+          </div>
+        )}
+      </div>
+
+      {confirm ? (
+        <div className="g-inset p-2.5 flex items-center gap-2 g-anim-in" style={{ boxShadow: 'inset 0 0 0 2px #b0202a' }}>
+          <span className="flex-1 text-[13px] font-bold text-red-200">Inclui itens Raros ou melhores. Quebrar mesmo assim?</span>
+          <button className="g-btn g-red g-sm" onClick={doSalvage}>Sim</button>
+          <button className="g-btn g-dark g-sm" onClick={() => setConfirm(false)}>Não</button>
+        </div>
+      ) : (
+        <button className="g-btn g-red" disabled={list.length === 0} onClick={() => (precious ? setConfirm(true) : doSalvage())}>♻ Quebrar {list.length} {list.length === 1 ? 'item' : 'itens'}</button>
+      )}
+      <div className="text-[11px] text-[#9d8ab3] text-center">Itens equipados nunca são quebrados. Cada item vira material da mesma raridade (upgrades rendem mais).</div>
     </div>
   );
 }

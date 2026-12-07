@@ -118,17 +118,25 @@ body {
 .g-slot.glow { box-shadow: inset 0 0 0 2px var(--rc), 0 0 12px var(--rc), 0 3px 0 rgba(0,0,0,.5); }
 .g-badge {
   position: absolute; top: -8px; right: -8px;
-  min-width: 22px; height: 22px; padding: 0 5px;
+  min-width: 18px; height: 18px; padding: 0 4px;
   display: flex; align-items: center; justify-content: center;
-  font-size: 12px; font-weight: 700; color: #fff;
-  background: linear-gradient(#ff6b6b, #c81e1e);
+  font-size: 10px; font-weight: 800; color: #fff; line-height: 1;
+  background: linear-gradient(#f87171, #b91c1c);
   border: 2px solid var(--ink); border-radius: 999px;
-  box-shadow: 0 2px 0 var(--ink);
-  animation: g-pop 1.4s ease-in-out infinite;
+  box-shadow: 0 1px 0 var(--ink);
 }
 @keyframes g-pop { 0%,100% { transform: scale(1); } 50% { transform: scale(1.15); } }
 
 /* dock lateral de menus */
+.g-dock-mini {
+  width: 34px; height: 34px; font-size: 17px;
+  display: flex; align-items: center; justify-content: center;
+  border: 2px solid var(--ink); border-radius: 10px;
+  background: linear-gradient(180deg, #3b2d4a, #1f1729);
+  opacity: .8; transition: all .12s;
+}
+.g-dock-mini:hover { opacity: 1; filter: brightness(1.25); }
+.g-dock-mini.active { opacity: 1; background: linear-gradient(180deg, #ffe08a, #d4931c); }
 .g-dock-btn {
   position: relative;
   width: 74px; height: 66px;

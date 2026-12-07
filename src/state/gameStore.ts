@@ -39,6 +39,9 @@ export const useGame = create<GameStore>()((set, get) => ({
   },
 }));
 
+// gancho de depuração (só no `npm run dev`): window.__game.getState().engine
+if (import.meta.env.DEV) (window as unknown as { __game: typeof useGame }).__game = useGame;
+
 // ---------- boot + loop ----------
 let started = false;
 export function bootGame() {

@@ -3,6 +3,7 @@ import { PCT_STATS, RARITY_INFO, STAT_LABEL } from '../data/constants';
 import { SLOT_LABEL } from '../data/items';
 import { itemFinalStats } from '../engine/stats';
 import type { Item, Rarity, StatKey } from '../types';
+import { ItemTip, tip } from './Tooltip';
 
 export const fmtStat = (k: StatKey, v: number) =>
   PCT_STATS.includes(k) && k !== 'moveSpeed' ? `${(v * 100).toFixed(1)}%` : k === 'moveSpeed' ? v.toFixed(2) : `${Math.round(v)}`;
@@ -66,8 +67,8 @@ export function RarityTag({ r }: { r: Rarity }) {
 export function ItemRow({ item, right, extra }: { item: Item; right?: ReactNode; extra?: ReactNode }) {
   return (
     <div className="g-inset flex items-center gap-2.5 p-2" style={{ borderLeft: `4px solid ${rarityColor(item.rarity)}` }}>
-      <ItemIcon item={item} size={44} />
-      <div className="min-w-0 flex-1">
+      <div {...tip(() => <ItemTip item={item} />)}><ItemIcon item={item} size={44} /></div>
+      <div className="min-w-0 flex-1" {...tip(() => <ItemTip item={item} />)}>
         <div className="flex items-center gap-1.5 flex-wrap">
           <span className="font-bold text-[15px] g-shadow-text truncate" style={{ color: rarityColor(item.rarity) }}>
             {item.name}{item.upgrade > 0 && <span className="text-amber-300"> +{item.upgrade}</span>}

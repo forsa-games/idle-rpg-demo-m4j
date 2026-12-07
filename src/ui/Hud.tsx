@@ -41,7 +41,7 @@ function PlayerFrame() {
       <div className="flex-1 min-w-0 flex flex-col gap-1.5">
         <div className="flex items-baseline justify-between">
           <span className="font-bold text-[18px] g-shadow-text" style={{ color: cls.color }}>{cls.name}</span>
-          <span className="g-label">{cls.tier === 1 ? 'Ascendido' : 'Classe base'}</span>
+          <span className="g-label">{cls.tier === 0 ? 'Classe base' : `Ascensão ${'I'.repeat(cls.tier)}`}</span>
         </div>
         <Bar value={snap.hp} max={snap.maxHp} from="#ff6b6b" to="#a3121c" h={22} label={`❤ ${Math.ceil(snap.hp)} / ${snap.maxHp}`} />
         <Bar value={save.xp} max={snap.xpToNext} from="#d8a6ff" to="#6d28d9" h={12} label={<span className="text-[9px]">XP {Math.floor((save.xp / snap.xpToNext) * 100)}%</span>} />
@@ -55,7 +55,7 @@ function JourneyBar() {
   const snap = useGame((s) => s.snap)!;
   const dispatch = useGame((s) => s.dispatch);
   const { save } = snap;
-  const act = actDef(save.currentAct);
+  const act = actDef(save.currentAct, snap.biome);
   const ap = actProgress(save);
   return (
     <div onClick={() => dispatch((e) => e.requestRestart())} title="Clique para viajar (escolher checkpoint) — tecla M"
@@ -117,6 +117,21 @@ function Resources() {
   );
 }
 
+/** Resumo do modo idle (clique abre a tela de Viajar). */
+function RouteLine() {
+  const settings = useGame((s) => s.snap!.save.settings);
+  const dispatch = useGame((s) => s.dispatch);
+  const idle = settings.idle ?? { onBoss: 'advance', onDeath: 'actStart' };
+  return (
+    <button onClick={() => dispatch((e) => e.requestRestart())} title="Mudar na tela de Viajar"
+      className="-mt-1 g-inset px-2 py-1 text-[12px] font-bold text-[#d8c9e8] flex items-center gap-2 whitespace-nowrap hover:brightness-125">
+      <span>👑 {idle.onBoss === 'advance' ? '♾ Avançar atos' : '🔁 Farmar ato'}</span>
+      <span className="text-[#7d6a92]">·</span>
+      <span>💀 {idle.onDeath === 'checkpoint' ? '↩ Último checkpoint' : '🏠 Início do ato'}</span>
+    </button>
+  );
+}
+
 /** Controles grandes: câmera 2D/2.5D, velocidade, VIP, reiniciar (abaixo do retrato). */
 function Controls() {
   const settings = useGame((s) => s.snap!.save.settings);
@@ -130,6 +145,7 @@ function Controls() {
         <span className={autoRun ? 'inline-block animate-spin [animation-duration:3s]' : ''}>♾</span>
         Correr sem parar: {autoRun ? 'ON' : 'OFF'}
       </button>
+      <RouteLine />
       <div className="flex items-center rounded-[11px] border-[3px] border-[#0d0912] bg-[#0b2a33] p-1 shadow-[0_3px_0_#0d0912]" title="Alternar câmera (tecla V)">
         <span className="px-2 text-[12px] font-bold text-cyan-200 uppercase tracking-wider whitespace-nowrap">🎥 Visão</span>
         {(['2d', '2.5d'] as const).map((m) => (

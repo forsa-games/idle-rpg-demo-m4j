@@ -1,7 +1,7 @@
 import type { Rarity, StatKey } from '../types';
 
 export const SAVE_KEY = 'idle-roguelike-save-v1';
-export const SAVE_VERSION = 9;
+export const SAVE_VERSION = 15;
 /** segundos (reais) até recomeçar sozinho no modo correr sem parar */
 export const AUTO_RESTART_DELAY = 2.5;
 
@@ -13,7 +13,7 @@ export const PACK_SPACING: [number, number] = [11, 16];
 export const SPAWN_AHEAD = 30;
 export const AGGRO_RANGE = 11;
 export const OUT_OF_COMBAT_REGEN = 0.06; // % da vida máx/s andando
-export const LEVEL_CAP = 50;
+export const LEVEL_CAP = 100;
 /** Mochila em abas estilo Diablo: 7x5 = 35 espaços por aba. VIP ganha abas extras. */
 export const INVENTORY_TAB_SIZE = 35;
 export const INVENTORY_TABS_FREE = 2;
@@ -27,15 +27,19 @@ export const AUTOSAVE_SECONDS = 5;
 export const RARITY_INFO: Record<Rarity, {
   label: string; color: string; statMult: number; affixes: number; costMult: number;
 }> = {
-  normal:    { label: 'Normal',   color: '#a1a1aa', statMult: 1.0, affixes: 0, costMult: 1 },
-  common:    { label: 'Comum',    color: '#f4f4f5', statMult: 1.3, affixes: 1, costMult: 1.5 },
+  common:    { label: 'Comum',    color: '#d4d4d8', statMult: 1.0, affixes: 0, costMult: 1 },
+  uncommon:  { label: 'Incomum',  color: '#22c55e', statMult: 1.3, affixes: 1, costMult: 1.5 },
   rare:      { label: 'Raro',     color: '#3b82f6', statMult: 1.8, affixes: 2, costMult: 3 },
   epic:      { label: 'Épico',    color: '#a855f7', statMult: 2.6, affixes: 3, costMult: 6 },
   legendary: { label: 'Lendário', color: '#f59e0b', statMult: 4.0, affixes: 4, costMult: 12 },
 };
 
-export const DROP_CHANCE = 0.22;
-export const BOSS_DROPS = 3;
+export const DROP_CHANCE = 0.06;
+/** Elites: chance de drop (antes era garantido). */
+export const ELITE_DROP_CHANCE = 0.5;
+/** Multiplicador global de XP dos monstros (subir de nível é lento de propósito). */
+export const XP_GAIN_MULT = 0.35;
+export const BOSS_DROPS = 1;
 /** Fúria: após X s o chefe ganha +3% de ataque por segundo (evita lutas infinitas). */
 export const BOSS_ENRAGE_AFTER = 120;
 

@@ -1,8 +1,23 @@
-// Atributos estilo RPG clássico: o jogador ganha pontos ao subir de nível e distribui.
-import type { AttrKey, BaseClassId, StatBlock } from '../types';
+// Atributos: comprados SÓ com ouro (o nível dá apenas talentos e ascensões).
+import type { AttrKey, BaseClassId, PlayerSaveState, StatBlock } from '../types';
 
-export const POINTS_PER_LEVEL = 3;
-/** +1% de dano (ATQ ou ATQ Mág da classe) por ponto no atributo principal */
+/** Total de pontos de atributo já comprados (todos somados — só para exibição). */
+export const attrBought = (save: PlayerSaveState) => Object.values(save.attributes ?? {}).reduce((a, b) => a + b, 0);
+
+/**
+ * Preço INDIVIDUAL por atributo: só sobe com os pontos comprados naquele atributo
+ * (comprar Principal não encarece a Vitalidade, e vice-versa).
+ * 1º ponto = 15 ouro · 20º ≈ 420 · 50º ≈ 1.500 · 100º ≈ 5.400 · 150º ≈ 11.700
+ */
+export const attrCostAt = (n: number) => Math.round(15 * Math.pow(1 + 0.22 * n, 1.9));
+/** Custo de comprar `k` pontos no atributo `attr` a partir do que ele já tem. */
+export function attrCost(save: PlayerSaveState, attr: AttrKey, k = 1) {
+  const n0 = save.attributes?.[attr] ?? 0;
+  let c = 0;
+  for (let i = 0; i < k; i++) c += attrCostAt(n0 + i);
+  return c;
+}
+/** +1% de dano (ATQ ou ATQ Mág da classe) por ponto no atributo Principal */
 export const MAIN_ATTR_DMG_PCT = 0.01;
 
 export interface AttrInfo {
@@ -14,18 +29,32 @@ export interface AttrInfo {
   pct: StatBlock;   // % somado por ponto
 }
 
-export const ATTR_INFO: Record<AttrKey, AttrInfo> = {
-  str: { label: 'Força', icon: '💪', color: '#f87171', desc: '+2 ATQ, +3 Vida', flat: { atk: 2, maxHp: 3 }, pct: {} },
-  int: { label: 'Inteligência', icon: '🔮', color: '#a5b4fc', desc: '+2 ATQ Mág, +0.1 Regen', flat: { matk: 2, hpRegen: 0.1 }, pct: {} },
-  dex: { label: 'Destreza', icon: '🎯', color: '#4ade80', desc: '+1 ATQ, +0.4% Crítico, +1% Dano Crít', flat: { atk: 1, critChance: 0.004, critMult: 0.01 }, pct: {} },
-  vit: { label: 'Vitalidade', icon: '❤️', color: '#f9a8d4', desc: '+15 Vida, +0.5 DEF, +0.2 Regen', flat: { maxHp: 15, def: 0.5, hpRegen: 0.2 }, pct: {} },
-  agi: { label: 'Agilidade', icon: '⚡', color: '#fde047', desc: '+1.5% Velocidade de Ataque', flat: {}, pct: { atkSpeed: 0.015 } },
-  spd: { label: 'Movimento', icon: '👟', color: '#7dd3fc', desc: '+1% Velocidade de Movimento', flat: {}, pct: { moveSpeed: 0.01 } },
+/** Nome/ícone do atributo Principal de cada linha de classe. */
+const MAIN_BY_CLASS: Record<BaseClassId, { label: string; icon: string; color: string }> = {
+  swordsman: { label: 'Força', icon: '💪', color: '#f87171' },
+  mage: { label: 'Inteligência', icon: '🔮', color: '#a5b4fc' },
+  archer: { label: 'Destreza', icon: '🎯', color: '#4ade80' },
 };
 
-/** Distribuição recomendada (pesos) usada no "Auto-distribuir". */
+/**
+ * Os 3 atributos, adaptados à classe:
+ *  Principal  → +2 ATQ (físicos) ou +2 ATQ Mág (mago) e +1% de dano
+ *  Agilidade  → +1,5% Vel. Atq e +1,5% Dano Crítico (NÃO dá chance de crítico)
+ *  Vitalidade → +15 Vida, +0,8 DEF, +0,2 Regen
+ */
+export function attrInfo(attr: AttrKey, base: BaseClassId): AttrInfo {
+  if (attr === 'main') {
+    const m = MAIN_BY_CLASS[base];
+    const magic = base === 'mage';
+    return { ...m, desc: magic ? '+2 ATQ Mág' : '+2 ATQ', flat: magic ? { matk: 2 } : { atk: 2 }, pct: {} };
+  }
+  if (attr === 'agi') return { label: 'Agilidade', icon: '⚡', color: '#fde047', desc: '+1,5% Vel. Atq, +1,5% Dano Crít', flat: { critMult: 0.015 }, pct: { atkSpeed: 0.015 } };
+  return { label: 'Vitalidade', icon: '❤️', color: '#f9a8d4', desc: '+15 Vida, +0,8 DEF, +0,2 Regen', flat: { maxHp: 15, def: 0.8, hpRegen: 0.2 }, pct: {} };
+}
+
+/** Distribuição recomendada (pesos) usada pela compra automática (simulador). */
 export const AUTO_BUILD: Record<BaseClassId, Partial<Record<AttrKey, number>>> = {
-  swordsman: { str: 5, vit: 3, agi: 2 },
-  mage: { int: 6, vit: 2, agi: 1, dex: 1 },
-  archer: { dex: 5, agi: 3, vit: 2 },
+  swordsman: { main: 5, vit: 3, agi: 2 },
+  mage: { main: 6, vit: 3, agi: 1 },
+  archer: { main: 5, agi: 3, vit: 2 },
 };

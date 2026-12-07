@@ -1,61 +1,49 @@
-// Definição dos Atos: monstros, chefe, faixa de nível, drops (anti-gamba por ato) e tema visual.
-import type { ActDef, ActProgress, CheckpointPct, PlayerSaveState, StartPoint } from '../types';
-import { ACT1_BOSS, ACT1_MONSTERS, ACT2_BOSS, ACT2_MONSTERS, ACT3_BOSS, ACT3_MONSTERS } from './monsters';
+import { priceMult } from './talents';
+// =====================================================================
+//  Atos: o NÚMERO do ato (1, 2, 3, ...) define a dificuldade e as
+//  recompensas; o CENÁRIO (bioma) é sorteado a cada run, sem ordem fixa.
+// =====================================================================
+import type { ActDef, ActProgress, BiomeId, CheckpointPct, PlayerSaveState, Rarity, StartPoint } from '../types';
+import { BIOME_BY_ID } from './biomes';
 
-export const ACTS: ActDef[] = [
-  {
-    id: 1, short: 'Ato I', name: 'Ato I — Bosque Sombrio', townName: 'Vila Aurora', length: 600,
-    bossName: ACT1_BOSS.name, boss: ACT1_BOSS, monsters: ACT1_MONSTERS, levelRange: [1, 10], power: { hp: 1, atk: 1 },
-    drops: {
-      // regra do protótipo: 0–79% só normal/common; 80%+ libera rare 5%; epic/legendary mínimos ou no boss
-      early: { normal: 70, common: 30, rare: 0, epic: 0, legendary: 0 },
-      late: { normal: 59.65, common: 35, rare: 5, epic: 0.3, legendary: 0.05 },
-      lateFrom: 80,
-      boss: { normal: 0, common: 0, rare: 70, epic: 25, legendary: 5 },
-    },
-    theme: {
-      ground: 'grass', tints: ['#ffffff', '#dcebc8', '#c2d6ab', '#aeb894', '#a39586'], arenaTint: '#8a7070', pathTint: '#ffffff',
-      trees: [['oak', 'pine'], ['pineDark', 'pineDark', 'pine'], ['deadTree', 'deadTree', 'pineDark']],
-      smalls: ['tuft', 'flowers', 'rock', 'bush', 'mushroom'],
-      sky: ['#24183f', '#6a4a8c', '#e48a72', '#ffd49a'], fog: '#c9909c', mountains: ['#7d5f96', '#5b4677'],
-    },
-  },
-  {
-    id: 2, short: 'Ato II', name: 'Ato II — Pântano Maldito', townName: 'Acampamento do Brejo', length: 600,
-    bossName: ACT2_BOSS.name, boss: ACT2_BOSS, monsters: ACT2_MONSTERS, levelRange: [11, 20], power: { hp: 2.8, atk: 2.0 },
-    drops: {
-      early: { normal: 35, common: 55, rare: 9.5, epic: 0.5, legendary: 0 },
-      late: { normal: 0, common: 60, rare: 35, epic: 4.5, legendary: 0.5 },
-      lateFrom: 80,
-      boss: { normal: 0, common: 0, rare: 30, epic: 55, legendary: 15 },
-    },
-    theme: {
-      ground: 'grass', tints: ['#a9c08f', '#93ab80', '#7f9772', '#6f8466', '#5f6e5c'], arenaTint: '#4a3f55', pathTint: '#8a8a66',
-      trees: [['swampTree', 'deadTree'], ['swampTree', 'deadTree', 'deadTree'], ['deadTree', 'swampTree']],
-      smalls: ['reeds', 'reeds', 'mushroom', 'rock', 'tuft'],
-      sky: ['#121a26', '#2f3d4f', '#5f7a6a', '#b4cf9e'], fog: '#7d9a86', mountains: ['#41566a', '#2c3b4a'],
-    },
-  },
-  {
-    id: 3, short: 'Ato III', name: 'Ato III — Picos Gélidos', townName: 'Forte Glacial', length: 600,
-    bossName: ACT3_BOSS.name, boss: ACT3_BOSS, monsters: ACT3_MONSTERS, levelRange: [21, 32], power: { hp: 4.5, atk: 3 },
-    drops: {
-      early: { normal: 0, common: 55, rare: 38, epic: 6.5, legendary: 0.5 },
-      late: { normal: 0, common: 30, rare: 50, epic: 17, legendary: 3 },
-      lateFrom: 80,
-      boss: { normal: 0, common: 0, rare: 0, epic: 65, legendary: 35 },
-    },
-    theme: {
-      ground: 'snow', tints: ['#ffffff', '#f1f5ff', '#e4ecfb', '#d6e1f5', '#c6d2ea'], arenaTint: '#9fb2cf', pathTint: '#b9c6d8',
-      trees: [['snowPine', 'snowPine', 'pineDark'], ['snowPine'], ['snowPine', 'deadTree']],
-      smalls: ['iceCrystal', 'rock', 'iceCrystal', 'tuft'],
-      sky: ['#13223f', '#3d5a8a', '#9cc3e6', '#eef6ff'], fog: '#c3d6ea', mountains: ['#8fa8cc', '#6b84aa'],
-    },
-  },
-];
+const ROMAN: [number, string][] = [[10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']];
+export function roman(n: number) {
+  let out = '';
+  for (const [v, s] of ROMAN) while (n >= v) { out += s; n -= v; }
+  return out;
+}
+export const actShort = (n: number) => `Ato ${roman(n)}`;
 
-export const ACT_BY_ID = Object.fromEntries(ACTS.map((a) => [a.id, a])) as Record<number, ActDef>;
-export const actDef = (id: number) => ACT_BY_ID[id] ?? ACTS[0];
+type DropTable = Record<Rarity, number>;
+/** Tabelas rígidas por número do ato (anti-gamba: sem fusão, raridade só por drop/craft). */
+function dropsFor(n: number): ActDef['drops'] {
+  const T = (common: number, uncommon: number, rare: number, epic: number, legendary: number): DropTable => ({ common, uncommon, rare, epic, legendary });
+  // Raro/Épico/Lendário são raros de verdade: a forja é o caminho garantido.
+  if (n <= 1) return { early: T(88, 12, 0, 0, 0), late: T(80, 19, 0.97, 0.03, 0), lateFrom: 80, boss: T(10, 52, 35, 3, 0) };
+  if (n === 2) return { early: T(70, 28.5, 1.5, 0, 0), late: T(45, 48, 6.5, 0.45, 0.05), lateFrom: 80, boss: T(0, 35, 55, 9, 1) };
+  if (n <= 5) return { early: T(40, 52, 7.5, 0.5, 0), late: T(15, 62, 20, 2.7, 0.3), lateFrom: 80, boss: T(0, 15, 60, 22, 3) };
+  return { early: T(10, 62, 24, 3.6, 0.4), late: T(0, 50, 40, 8.5, 1.5), lateFrom: 80, boss: T(0, 0, 45, 45, 10) };
+}
+
+const cache = new Map<string, ActDef>();
+/** Monta o Ato `n` com o cenário sorteado `biome`. */
+export function actDef(n: number, biome: BiomeId = 'floresta'): ActDef {
+  const key = `${n}|${biome}`;
+  let a = cache.get(key);
+  if (a) return a;
+  const b = BIOME_BY_ID[biome] ?? BIOME_BY_ID.floresta;
+  a = {
+    id: n, short: actShort(n), name: `${actShort(n)} — ${b.name}`, townName: b.townName, length: 600,
+    bossName: b.boss.name, boss: b.boss, monsters: b.monsters, elites: b.elites, biome: b.id, theme: b.theme,
+    levelRange: [1 + (n - 1) * 10, 10 + (n - 1) * 10],
+    power: { hp: 1 + (n - 1) * 1.8, atk: 1 + (n - 1) * 1.05 },
+    bossPower: { hp: Math.pow(n, 3.3), atk: Math.pow(n, 2.5), def: 1 + (n - 1) * 1.2, reward: Math.pow(n, 2.6) },
+    goldMult: 1 + (n - 1) * 0.5, // avançar de ato dá um salto real de ouro/minuto
+    drops: dropsFor(n),
+  };
+  cache.set(key, a);
+  return a;
+}
 
 /** nível do monstro conforme o progresso dentro do ato */
 export const actLevelAt = (act: ActDef, pct: number) =>
@@ -69,18 +57,24 @@ export function actProgress(save: PlayerSaveState, actId = save.currentAct): Act
   return save.acts[actId] ?? (save.acts[actId] = emptyProgress(actId));
 }
 
-export const isActUnlocked = (save: PlayerSaveState, actId: number) =>
-  actId === 1 || (save.acts[actId - 1]?.clears ?? 0) > 0;
+/** Maior ato liberado: o seguinte ao último chefe vencido em sequência. */
+export function maxUnlockedAct(save: PlayerSaveState) {
+  let n = 1;
+  while ((save.acts[n]?.clears ?? 0) > 0) n++;
+  return n;
+}
+export const isActUnlocked = (save: PlayerSaveState, actId: number) => actId >= 1 && actId <= maxUnlockedAct(save);
 
 /**
  * Preço em ouro para recomeçar num ponto da jornada. Só o início do Ato I é grátis.
- * O preço cresce com a distância total percorrida: Ato I 20% < ... < Ato II início < ... < Ato III 80%.
+ * O preço cresce com a distância total percorrida (Ato I 20% < ... < Ato II início < ...).
  */
-export const CHECKPOINT_COST_K = 0.4;
-export function checkpointCost(act: ActDef, start: StartPoint | CheckpointPct): number {
-  const g = (act.id - 1) * 100 + start; // posição global na jornada (0..300)
+export const CHECKPOINT_COST_K = 0.2; // mais barato: o ouro agora também compra atributos
+export function checkpointCost(act: ActDef | number, start: StartPoint | CheckpointPct, save?: PlayerSaveState): number {
+  const n = typeof act === 'number' ? act : act.id;
+  const g = (n - 1) * 100 + start; // posição global na jornada
   if (g === 0) return 0;
-  return Math.round(CHECKPOINT_COST_K * Math.pow(g, 1.6));
+  return Math.round(CHECKPOINT_COST_K * Math.pow(g, 1.6) * priceMult(save));
 }
 
 /** Um ponto de partida está liberado? (ato liberado + checkpoint alcançado; início do ato sempre) */

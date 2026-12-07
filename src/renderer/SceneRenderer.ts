@@ -11,9 +11,10 @@ import { actDef, actProgress } from '../data/acts';
 import { SIM_STEP } from '../data/constants';
 import { DEFAULT_SKIN } from '../data/skins';
 import { activeCosmetic } from '../engine/GameEngine';
-import type { FxEvent, MonsterEntity, PlayerSaveState, RunState, ViewMode } from '../types';
+import type { BiomeId, FxEvent, MonsterEntity, PlayerSaveState, RunState, ViewMode } from '../types';
 import { textSprite } from './pixel';
 import { AURA_FRAMES, auraSprite, CHAR_HEAD_Y, characterSprite, fxTexture, monsterSprite, type SpriteSet } from './sprites';
+import { buildSkillFx } from './skillFx';
 import { skyTex } from './textures';
 import { buildWorld, type World } from './world';
 
@@ -48,11 +49,14 @@ export class SceneRenderer {
   private aura: THREE.Sprite;
   private auraSet: SpriteSet | null = null;
   private camDir = new THREE.Vector3();
+  private ambient!: THREE.AmbientLight;
+  private sun!: THREE.DirectionalLight;
   private monsters = new Map<number, EntityView>();
   private fx = new Map<number, THREE.Object3D>();
 
   private hpBgMat = new THREE.SpriteMaterial({ color: '#1a1020', depthTest: false, fog: false });
   private hpRedMat = new THREE.SpriteMaterial({ color: '#ef4444', depthTest: false, fog: false });
+  private hpGoldMat = new THREE.SpriteMaterial({ color: '#fbbf24', depthTest: false, fog: false });
   private hpGreenMat = new THREE.SpriteMaterial({ color: '#4ade80', depthTest: false, fog: false });
   private shadowMat = new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.28, depthWrite: false });
   private geo = {
@@ -68,8 +72,10 @@ export class SceneRenderer {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     container.appendChild(this.renderer.domElement);
     this.scene.background = skyTex(actDef(1).theme.sky);
-    this.scene.add(new THREE.AmbientLight('#ffffff', 1.5));
+    this.ambient = new THREE.AmbientLight('#ffffff', 1.5);
+    this.scene.add(this.ambient);
     const sun = new THREE.DirectionalLight('#ffe2c4', 1.7);
+    this.sun = sun;
     sun.position.set(-6, 14, 10);
     this.scene.add(sun);
     this.world = buildWorld(this.scene, actDef(1));
@@ -111,16 +117,19 @@ export class SceneRenderer {
     return s;
   }
 
-  /** Troca o cenário quando o jogador muda de ato. */
-  private ensureAct(actId: number) {
-    if (this.world.actId === actId) return;
-    const act = actDef(actId);
+  /** Troca o cenário quando muda o ato ou o cenário sorteado. */
+  private ensureAct(actId: number, biome: BiomeId) {
+    if (this.world.actId === actId && this.world.biome === biome) return;
+    const act = actDef(actId, biome);
     this.world.dispose();
     for (const v of this.monsters.values()) { this.scene.remove(v.group); v.mat.dispose(); }
     this.monsters.clear();
     this.world = buildWorld(this.scene, act);
     this.scene.background = skyTex(act.theme.sky);
     this.fog.color.set(act.theme.fog);
+    const l = act.theme.light;
+    this.ambient.color.set(l.ambient); this.ambient.intensity = 1.5 * l.intensity;
+    this.sun.color.set(l.sun); this.sun.intensity = 1.7 * l.intensity;
     if (this.mode) this.world.setViewMode(this.mode);
   }
 
@@ -144,7 +153,7 @@ export class SceneRenderer {
 
   // ------------------------------------------------------------------
   render(run: RunState, save: PlayerSaveState) {
-    this.ensureAct(save.currentAct);
+    this.ensureAct(save.currentAct, run.biome);
     if (save.settings.viewMode !== this.mode) this.setViewMode(save.settings.viewMode);
     // tempo e posições interpolados entre passos fixos -> movimento liso em qualquer taxa de quadros
     const t = run.time + run.alpha * SIM_STEP;
@@ -220,7 +229,7 @@ export class SceneRenderer {
       let v = this.monsters.get(m.id);
       if (!v) {
         const set = monsterSprite(m.def);
-        v = this.createEntity(set, m.isBoss ? 3.2 : 1.1, this.hpRedMat, m.isBoss ? 1.6 : 0.5, m.def.fly ? set.h + m.def.fly + 0.3 : undefined);
+        v = this.createEntity(set, m.isBoss ? 3.2 : m.isElite ? 1.7 : 1.1, m.isElite ? this.hpGoldMat : this.hpRedMat, m.isBoss ? 1.6 : m.isElite ? 0.8 : 0.5, m.def.fly ? set.h + m.def.fly + 0.3 : undefined);
         v.lastX = m.x;
         this.monsters.set(m.id, v);
       }
@@ -293,6 +302,13 @@ export class SceneRenderer {
         m.rotation.x = Math.PI / 2;
         return m;
       }
+      case 'skill': {
+        // animação própria da habilidade (renderer/skillFx.ts)
+        const fx = buildSkillFx(f);
+        fx.obj.userData.update = fx.update;
+        fx.update(0);
+        return fx.obj;
+      }
     }
   }
 
@@ -341,6 +357,9 @@ function animateFx(o: THREE.Object3D, f: FxEvent, u: number) {
       fade(o.children[1], 0.28 * (1 - u));
       break;
     }
+    case 'skill':
+      (o.userData.update as ((u: number) => void) | undefined)?.(u);
+      break;
     case 'buff':
       o.position.set(f.x, 0.2 + u * 1.8, f.z);
       o.scale.setScalar(size * (0.8 + u * 0.4));

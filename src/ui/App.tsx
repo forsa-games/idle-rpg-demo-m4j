@@ -4,6 +4,7 @@ import { GameCanvas } from './GameCanvas';
 import { BossBar, Hud, LootLog, SkillBar } from './Hud';
 import { RunModal } from './RunModal';
 import { SidePanel } from './SidePanel';
+import { TooltipLayer } from './Tooltip';
 
 export function App() {
   const hasGame = useGame((s) => !!s.engine);
@@ -17,6 +18,7 @@ export function App() {
       <SkillBar />
       <LootLog />
       <RunModal />
+      <TooltipLayer />
     </div>
   );
 }

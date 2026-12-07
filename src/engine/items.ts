@@ -1,7 +1,9 @@
 import { MAX_UPGRADE, PCT_STATS, RARITY_INFO } from '../data/constants';
 import { CLASSES } from '../data/classes';
 import { AFFIX_POOL, ITEM_BASE_BY_ID, ITEM_BASES } from '../data/items';
-import type { ActDef, BaseClassId, ClassId, Item, ItemType, Rarity, StatBlock } from '../types';
+import type { ActDef, BaseClassId, ClassId, Item, ItemType, PlayerSaveState, Rarity, StatBlock, StatKey, StatRoll } from '../types';
+import { RARITIES } from '../types';
+import { priceMult } from '../data/talents';
 import { actLevelAt } from '../data/acts';
 import { pick, rand, uid, weighted } from './rng';
 
@@ -23,43 +25,88 @@ export function canUse(item: Item, classId: ClassId) {
 /** Classes que podem usar o item (undefined = todas). */
 export const itemClasses = (item: Item) => ITEM_BASE_BY_ID[item.baseId]?.classes;
 
+// ---------------------------------------------------------------------
+//  Tiers dos status (T1–T5)
+//  - o NÍVEL do item libera os tiers: T1 Nv 1+, T2 Nv 15+, T3 Nv 30+, T4 Nv 50+, T5 Nv 75+
+//  - a RARIDADE dá mais afixos, multiplica os status base e pesa a favor de tiers altos
+//  - cada tier tem uma faixa (min–max) mostrada no tooltip
+// ---------------------------------------------------------------------
+export const TIER_MIN_LEVEL = [1, 15, 30, 50, 75];
+// T1 fica em torno do valor-base antigo (~0,95x); cada tier acima soma ~15%
+export const TIER_RANGE: [number, number][] = [[0.85, 1.05], [1.0, 1.2], [1.15, 1.35], [1.3, 1.5], [1.45, 1.7]];
+const TIER_WEIGHT = [50, 30, 15, 4, 1];
+export const maxTierFor = (itemLevel: number) => TIER_MIN_LEVEL.filter((l) => itemLevel >= l).length;
+
+export function rollTier(rarity: Rarity, itemLevel: number): number {
+  const r = RARITIES.indexOf(rarity);
+  const avail = maxTierFor(itemLevel);
+  const w = Array.from({ length: avail }, (_, i) => TIER_WEIGHT[i] * Math.pow(1 + r * 0.6, i));
+  let x = Math.random() * w.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < avail; i++) { x -= w[i]; if (x <= 0) return i + 1; }
+  return avail;
+}
+
+/** Valor final de um status: escala por nível do item, raridade e o multiplicador do tier. */
+export function scaleStat(k: StatKey, v: number, rarity: Rarity, itemLevel: number, m = 1) {
+  const r = RARITY_INFO[rarity];
+  if (PCT_STATS.includes(k)) return +(v * Math.sqrt(r.statMult) * m).toFixed(3);
+  return Math.max(1, Math.round(v * (1 + (itemLevel - 1) * 0.25) * r.statMult * m));
+}
+
+/** Rola um status num tier: devolve o valor e a faixa do tier. */
+function rollStat(k: StatKey, base: number, rarity: Rarity, itemLevel: number): { value: number; roll: StatRoll } {
+  const tier = rollTier(rarity, itemLevel);
+  const [lo, hi] = TIER_RANGE[tier - 1];
+  const min = scaleStat(k, base, rarity, itemLevel, lo);
+  const max = scaleStat(k, base, rarity, itemLevel, hi);
+  const value = Math.min(max, Math.max(min, scaleStat(k, base, rarity, itemLevel, rand(lo, hi))));
+  return { value, roll: { tier, min, max } };
+}
+
+/** Sem atributo morto: classes físicas nunca têm ATQ Mág, o mago nunca tem ATQ físico. */
+export function classStat(k: StatKey, cls: BaseClassId): StatKey {
+  const magic = CLASSES[cls].damageType === 'magic';
+  if (!magic && k === 'matk') return 'atk';
+  if (magic && k === 'atk') return 'matk';
+  return k;
+}
+const deadStat = (cls: BaseClassId): StatKey => (CLASSES[cls].damageType === 'magic' ? 'atk' : 'matk');
+
+/** Bases que a classe pode usar (armas e mão secundária só da classe). */
+export const basesFor = (cls: BaseClassId, type?: ItemType) =>
+  ITEM_BASES.filter((b) => (!b.classes || b.classes.includes(cls)) && (!type || b.type === type));
+
 /**
- * Gera um item aleatório. `favor`: quando sai arma/mão secundária de outra classe,
- * 60% de chance de trocar por uma da classe do jogador (menos drop inútil).
+ * Gera um item SEMPRE útil para a classe `cls`: base compatível, status convertidos
+ * (sem ATQ Mág em físico / ATQ em mago), afixos sem repetir os status da base, e Tiers T1–T5.
  */
-export function generateItem(rarity: Rarity, itemLevel: number, type?: ItemType, favor?: BaseClassId, baseId?: string): Item {
-  const pool = type ? ITEM_BASES.filter((b) => b.type === type) : ITEM_BASES;
-  let base = baseId ? ITEM_BASE_BY_ID[baseId] : pick(pool);
-  if (!baseId && favor && base.classes && !base.classes.includes(favor) && Math.random() < 0.6) {
-    base = ITEM_BASES.find((b) => b.type === base.type && b.classes?.includes(favor)) ?? base;
-  }
-  const r = RARITY_INFO[rarity];
+export function generateItem(rarity: Rarity, itemLevel: number, cls: BaseClassId, opts: { type?: ItemType; baseId?: string } = {}): Item {
+  const base = opts.baseId ? ITEM_BASE_BY_ID[opts.baseId] : pick(basesFor(cls, opts.type));
   const stats: StatBlock = {};
-  const add = (k: keyof StatBlock, v: number) => {
-    stats[k] = (stats[k] ?? 0) + scaleStat(k, v, rarity, itemLevel);
+  const rolls: Partial<Record<StatKey, StatRoll>> = {};
+  // status base convertidos para a classe e somados (ex.: anel ATQ + ATQ Mág → ATQ)
+  const baseVals: Partial<Record<StatKey, number>> = {};
+  for (const [k, v] of Object.entries(base.stats)) {
+    const ck = classStat(k as StatKey, cls);
+    baseVals[ck] = (baseVals[ck] ?? 0) + (v as number);
+  }
+  const put = (k: StatKey, v: number) => {
+    const { value, roll } = rollStat(k, v, rarity, itemLevel);
+    stats[k] = value;
+    rolls[k] = roll;
   };
+  for (const [k, v] of Object.entries(baseVals)) put(k as StatKey, v as number);
+  // afixos: quantidade pela raridade, sem status morto e sem repetir os da base
+  const dead = deadStat(cls);
+  const pool = AFFIX_POOL.filter((a) => a.stat !== dead && stats[a.stat] === undefined);
+  const affixes = [...pool].sort(() => Math.random() - 0.5).slice(0, RARITY_INFO[rarity].affixes);
+  for (const a of affixes) put(a.stat, a.base);
 
-  for (const [k, v] of Object.entries(base.stats)) add(k as keyof StatBlock, v as number);
-
-  const affixes = [...AFFIX_POOL].sort(() => Math.random() - 0.5).slice(0, r.affixes);
-  for (const a of affixes) add(a.stat, a.base * rand(0.6, 1.2));
-
-  return { id: uid(), baseId: base.id, name: base.name, type: base.type, rarity, itemLevel, upgrade: 0, stats };
+  return { id: uid(), baseId: base.id, name: base.name, type: base.type, rarity, itemLevel, upgrade: 0, stats, rolls };
 }
 
-/** Escala um valor de atributo pela raridade e nível do item (mesma fórmula do drop). */
-export function scaleStat(k: keyof StatBlock, v: number, rarity: Rarity, itemLevel: number) {
-  const r = RARITY_INFO[rarity];
-  if (PCT_STATS.includes(k)) return +(v * Math.sqrt(r.statMult)).toFixed(3);
-  return Math.max(1, Math.round(v * (1 + (itemLevel - 1) * 0.25) * r.statMult));
-}
-
-/** Atributos garantidos (base) de um item criado: usado na prévia da forja. */
-export function baseStatsPreview(baseId: string, rarity: Rarity, itemLevel: number): StatBlock {
-  const out: StatBlock = {};
-  for (const [k, v] of Object.entries(ITEM_BASE_BY_ID[baseId].stats)) out[k as keyof StatBlock] = scaleStat(k as keyof StatBlock, v as number, rarity, itemLevel);
-  return out;
-}
+/** Tipos que a forja pode sortear (anel conta uma vez). */
+export const CRAFT_TYPES: ItemType[] = ['mainHand', 'offHand', 'helmet', 'shoulders', 'armor', 'gloves', 'pants', 'boots', 'amulet', 'ring'];
 
 /** Base de item que a forja cria para esse tipo e classe (arma/mão secundária = da classe). */
 export function craftBaseFor(type: ItemType, classId: ClassId) {
@@ -68,18 +115,24 @@ export function craftBaseFor(type: ItemType, classId: ClassId) {
 }
 
 /** Custo em gold do craft (além de CRAFT_COST materiais da raridade). */
-export const craftGold = (rarity: Rarity, itemLevel: number) =>
-  Math.round(40 * RARITY_INFO[rarity].costMult * (1 + itemLevel * 0.15));
+export const craftGold = (rarity: Rarity, itemLevel: number, save?: PlayerSaveState) =>
+  Math.round(40 * RARITY_INFO[rarity].costMult * (1 + itemLevel * 0.15) * priceMult(save));
 
 /** Salvage: item vira material da MESMA raridade. */
 export const salvageYield = (item: Item) => 1 + Math.floor(item.upgrade / 2);
+/** Quebra com bônus (Reciclagem / Ascensão Suprema): a parte fracionária vira chance de +1. */
+export function salvageRoll(item: Item, bonus = 0) {
+  const v = salvageYield(item) * (1 + bonus);
+  const n = Math.floor(v);
+  return n + (Math.random() < v - n ? 1 : 0);
+}
 
 /** Upgrade (+1): Gold + Material da mesma raridade. */
-export function upgradeCost(item: Item): { gold: number; mats: number } | null {
+export function upgradeCost(item: Item, save?: PlayerSaveState): { gold: number; mats: number } | null {
   if (item.upgrade >= MAX_UPGRADE) return null;
   const m = RARITY_INFO[item.rarity].costMult;
   return {
-    gold: Math.round(25 * (item.upgrade + 1) * m * (1 + item.itemLevel * 0.1)),
+    gold: Math.round(25 * (item.upgrade + 1) * m * (1 + item.itemLevel * 0.1) * priceMult(save)),
     mats: 1 + Math.floor(item.upgrade / 2),
   };
 }
