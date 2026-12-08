@@ -2,8 +2,8 @@
 // e estados bloqueado / disponível / em progresso / completo.
 import { useState } from 'react';
 import {
-  branchPoints, BRANCHES, freeTalentPoints, hasSupreme, reqRank, SUPREME, SUPREME_LEVEL, supremeAvailable, TALENT_BY_ID,
-  talentPointsEarned, talentPointsSpent, talentRank, talentState, TALENTS, TREE_MAX_LEVEL, TREE_POINTS,
+  branchPoints, BRANCHES, freeTalentPoints, hasSupreme, isInfinite, reqRank, SUPREME, SUPREME_LEVEL, supremeAvailable, TALENT_BY_ID,
+  talentPointsEarned, talentPointsSpent, talentRank, talentState, TALENTS, TREE_POINTS,
 } from '../data/talents';
 import type { TalentDef, TalentState } from '../data/talents';
 import { useGame } from '../state/gameStore';
@@ -14,7 +14,7 @@ const W = 138;               // largura de um ramo
 const COL_X = [24, 69, 114]; // centro de cada coluna
 const ROW_Y = (tier: number) => 26 + tier * 62;
 const NODE = 40;
-const H = ROW_Y(4) + 36;
+const H = ROW_Y(5) + 36;
 
 function TalentTip({ t }: { t: TalentDef }) {
   const save = useGame((s) => s.snap!.save);
@@ -22,25 +22,26 @@ function TalentTip({ t }: { t: TalentDef }) {
   const st = talentState(save, t);
   const br = BRANCHES.find((b) => b.id === t.branch)!;
   const parent = t.req ? TALENT_BY_ID[t.req] : null;
+  const inf = isInfinite(t);
   return (
     <TipBox color={t.keystone ? '#f5c451' : br.color} width={250}>
       <div className="flex items-center gap-2">
         <span className="text-[22px]">{t.icon}</span>
         <div>
           <div className="font-black text-[16px] leading-tight">{t.name}</div>
-          <div className="text-[11px] font-bold" style={{ color: br.color }}>{br.name}{t.keystone ? ' · ★ Keystone' : ''} · {r}/{t.max}</div>
+          <div className="text-[11px] font-bold" style={{ color: br.color }}>{br.name}{t.keystone ? ' · ★ Keystone' : ''}{inf ? ' · ♾ Maestria' : ''} · {r}/{inf ? '∞' : t.max}</div>
         </div>
       </div>
       <div className="h-px bg-white/10" />
       <div className="text-[12px]"><span className="g-label">Atual: </span>{r > 0 ? <b className="text-emerald-300">{t.desc(r * t.per)}</b> : <span className="text-[#9d8ab3]">nenhum</span>}</div>
       {r < t.max && <div className="text-[12px]"><span className="g-label">Próximo: </span><b className="text-amber-200">{t.desc((r + 1) * t.per)}</b></div>}
-      {t.max > 1 && r + 1 < t.max && <div className="text-[12px]"><span className="g-label">No máximo ({t.max}/{t.max}): </span><b className="text-[#e9dcf5]">{t.desc(t.max * t.per)}</b></div>}
+      {!inf && t.max > 1 && r + 1 < t.max && <div className="text-[12px]"><span className="g-label">No máximo ({t.max}/{t.max}): </span><b className="text-[#e9dcf5]">{t.desc(t.max * t.per)}</b></div>}
       {st === 'locked' && parent && (
-        <div className="text-[12px] font-black text-red-300">🔒 Requer {parent.name} {reqRank(t)}/{parent.max}</div>
+        <div className="text-[12px] font-black text-red-300">🔒 Requer {parent.name} {reqRank(t)}/{parent.max}{inf ? ' (keystone do ramo)' : ''}</div>
       )}
       {st === 'maxed' && <div className="text-[12px] font-black text-amber-300">★ Completo</div>}
       {st !== 'locked' && st !== 'maxed' && (
-        <div className="text-[10px] text-[#9d8ab3]">{freeTalentPoints(save) > 0 ? 'Clique para aprender +1' : 'Sem pontos livres'}</div>
+        <div className="text-[10px] text-[#9d8ab3]">{freeTalentPoints(save) > 0 ? (inf ? 'Clique: +1 · Shift+clique: +10 · Ctrl+clique: todos os pontos livres' : 'Clique para aprender +1') : 'Sem pontos livres'}</div>
       )}
     </TipBox>
   );
@@ -57,11 +58,12 @@ function Branch({ save, branch }: { save: PlayerSaveState; branch: (typeof BRANC
   const dispatch = useGame((s) => s.dispatch);
   const nodes = TALENTS.filter((t) => t.branch === branch.id);
   const free = freeTalentPoints(save);
-  const spent = nodes.reduce((a, t) => a + talentRank(save, t.id), 0);
+  const spent = nodes.filter((t) => !isInfinite(t)).reduce((a, t) => a + talentRank(save, t.id), 0);
+  const mastery = nodes.filter(isInfinite).reduce((a, t) => a + talentRank(save, t.id), 0);
   return (
     <div className="g-inset flex flex-col items-center pt-1.5" style={{ width: W, boxShadow: `inset 0 3px 0 ${branch.color}` }}>
       <div className="font-black text-[13px] flex items-center gap-1" style={{ color: branch.color }}>{branch.icon} {branch.name}</div>
-      <div className="text-[10px] text-[#9d8ab3] font-bold">{spent}/{branchPoints(branch.id)} pontos</div>
+      <div className="text-[10px] text-[#9d8ab3] font-bold">{spent}/{branchPoints(branch.id)} pontos{mastery > 0 ? ` · ♾ ${mastery}` : ''}</div>
       <div className="relative" style={{ width: W, height: H }}>
         {/* linhas de pré-requisito */}
         <svg className="absolute inset-0" width={W} height={H}>
@@ -81,7 +83,7 @@ function Branch({ save, branch }: { save: PlayerSaveState; branch: (typeof BRANC
           const size = t.keystone ? NODE + 6 : NODE;
           return (
             <button key={t.id} aria-disabled={!canBuy}
-              onClick={() => { if (canBuy) dispatch((e) => e.learnTalent(t.id)); }}
+              onClick={(ev) => { if (canBuy) dispatch((e) => e.learnTalent(t.id, isInfinite(t) ? (ev.ctrlKey || ev.metaKey ? Infinity : ev.shiftKey ? 10 : 1) : 1)); }}
               {...tip(() => <TalentTip t={t} />)}
               className={`absolute flex items-center justify-center border-[3px] transition-transform ${canBuy ? 'hover:scale-110 cursor-pointer' : 'cursor-default'}`}
               style={{
@@ -96,7 +98,7 @@ function Branch({ save, branch }: { save: PlayerSaveState; branch: (typeof BRANC
                   transform: t.keystone ? 'rotate(-45deg)' : undefined,
                   background: st === 'maxed' ? '#fbbf24' : r > 0 ? branch.color : '#2e2040', color: st === 'maxed' || r > 0 ? '#1a1005' : '#b9a6cc',
                 }}>
-                {r}/{t.max}
+                {isInfinite(t) ? r : `${r}/${t.max}`}
               </span>
             </button>
           );
@@ -163,6 +165,7 @@ export function TalentsTab() {
   const [confirm, setConfirm] = useState(false);
   const free = freeTalentPoints(save);
   const spent = talentPointsSpent(save);
+  const treeSpent = TALENTS.filter((t) => !isInfinite(t)).reduce((a, t) => a + talentRank(save, t.id), 0);
   const active = TALENTS.filter((t) => talentRank(save, t.id) > 0);
 
   return (
@@ -174,7 +177,7 @@ export function TalentsTab() {
         </div>
         <div className="flex-1 min-w-0">
           <div className="font-bold text-[15px]">{free > 0 ? 'Pontos de talento livres!' : 'Nenhum ponto livre'}</div>
-          <div className="text-[11px] text-[#b9a6cc]">1 ponto por nível até o {TREE_MAX_LEVEL}: {talentPointsEarned(save)}/{TREE_POINTS} · {spent} gastos · nível {SUPREME_LEVEL} = 👑 Ponto Supremo</div>
+          <div className="text-[11px] text-[#b9a6cc]">1 ponto por nível · {talentPointsEarned(save)} ganhos · {spent} gastos · árvore {Math.min(treeSpent, TREE_POINTS)}/{TREE_POINTS} · nível {SUPREME_LEVEL} = 👑 Ponto Supremo · depois, ♾ Maestrias sem limite</div>
         </div>
         {confirm ? (
           <div className="flex flex-col gap-1 items-end">
@@ -196,7 +199,7 @@ export function TalentsTab() {
       </div>
 
       <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] text-[#9d8ab3] justify-center">
-        <span>🔒 bloqueado</span><span className="text-amber-300">◻ disponível</span><span>▣ em progresso</span><span className="text-amber-300">★ completo</span><span>◆ keystone</span>
+        <span>♾ maestria (sem limite)</span><span>🔒 bloqueado</span><span className="text-amber-300">◻ disponível</span><span>▣ em progresso</span><span className="text-amber-300">★ completo</span><span>◆ keystone</span>
       </div>
 
 

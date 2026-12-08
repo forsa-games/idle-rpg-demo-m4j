@@ -41,7 +41,7 @@ function PlayerFrame() {
       <div className="flex-1 min-w-0 flex flex-col gap-1.5">
         <div className="flex items-baseline justify-between">
           <span className="font-bold text-[18px] g-shadow-text" style={{ color: cls.color }}>{cls.name}</span>
-          <span className="g-label">{cls.tier === 0 ? 'Classe base' : `Ascensão ${'I'.repeat(cls.tier)}`}</span>
+          <span className="g-label">{save.mode === 'fast' && <span className="text-amber-300" title="Modo Rápido (15x XP/ouro)">⚡ </span>}{cls.tier === 0 ? 'Classe base' : `Ascensão ${['', 'I', 'II', 'III', 'IV', 'V'][cls.tier]}`}</span>
         </div>
         <Bar value={snap.hp} max={snap.maxHp} from="#ff6b6b" to="#a3121c" h={22} label={`❤ ${Math.ceil(snap.hp)} / ${snap.maxHp}`} />
         <Bar value={save.xp} max={snap.xpToNext} from="#d8a6ff" to="#6d28d9" h={12} label={<span className="text-[9px]">XP {Math.floor((save.xp / snap.xpToNext) * 100)}%</span>} />
@@ -136,7 +136,7 @@ function RouteLine() {
 function Controls() {
   const settings = useGame((s) => s.snap!.save.settings);
   const dispatch = useGame((s) => s.dispatch);
-  const { speed, vip, viewMode, autoRun } = settings;
+  const { speed, vip, viewMode, autoRun, autoEquipAlways = false } = settings;
   return (
     <div className="absolute left-3 top-[122px] g-panel p-2.5 flex flex-col gap-2 g-anim-in" style={{ width: 330 }}>
       <button className={`g-btn g-lg flex items-center justify-center gap-2 ${autoRun ? 'g-green' : 'g-dark'}`}
@@ -144,6 +144,11 @@ function Controls() {
         onClick={() => dispatch((e) => e.setSettings({ autoRun: !autoRun }))}>
         <span className={autoRun ? 'inline-block animate-spin [animation-duration:3s]' : ''}>♾</span>
         Correr sem parar: {autoRun ? 'ON' : 'OFF'}
+      </button>
+      <button className={`g-btn flex items-center justify-center gap-2 ${autoEquipAlways ? 'g-green' : 'g-dark'}`}
+        title="Sempre que aparecer um item melhor (drop, craft, upgrade), equipa na hora"
+        onClick={() => dispatch((e) => e.setSettings({ autoEquipAlways: !autoEquipAlways }))}>
+        🛡 Auto-equipar melhores: {autoEquipAlways ? 'ON' : 'OFF'}
       </button>
       <RouteLine />
       <div className="flex items-center rounded-[11px] border-[3px] border-[#0d0912] bg-[#0b2a33] p-1 shadow-[0_3px_0_#0d0912]" title="Alternar câmera (tecla V)">

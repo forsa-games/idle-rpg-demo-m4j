@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { actDef, maxUnlockedAct } from '../data/acts';
 import { BASE_CLASSES, CLASSES } from '../data/classes';
+import { GAME_MODES, MODES } from '../data/modes';
 import { useGame } from '../state/gameStore';
 import { SectionTitle } from './common';
 
@@ -8,6 +9,8 @@ export function SettingsTab() {
   const save = useGame((s) => s.snap!.save);
   const dispatch = useGame((s) => s.dispatch);
   const wipe = useGame((s) => s.wipeSave);
+  const mode = useGame((s) => s.mode);
+  const switchMode = useGame((s) => s.switchMode);
   const { viewMode } = save.settings;
   const [confirmWipe, setConfirmWipe] = useState(false); // confirmação na própria página (confirm() é bloqueado em iframes)
 
@@ -24,10 +27,23 @@ export function SettingsTab() {
       </div>
       <p className="text-[12px] text-[#b9a6cc]">Atalhos: <b>V</b> câmera · <b>M</b> viajar · <b>E P I F C K O</b> menus · <b>Esc</b> fecha.</p>
 
+      <SectionTitle>Modo de jogo</SectionTitle>
+      <div className="grid grid-cols-2 gap-2">
+        {GAME_MODES.map((m) => (
+          <button key={m} className={`g-btn ${mode === m ? 'g-gold' : 'g-dark'} flex flex-col items-center leading-tight`}
+            onClick={() => mode !== m && switchMode(m)}>
+            <span>{MODES[m].icon} {MODES[m].name}{mode === m ? ' ✔' : ''}</span>
+            <span className="text-[10px] font-normal opacity-80">{MODES[m].xpMult}x XP/ouro · Nv máx {Number.isFinite(MODES[m].levelCap) ? MODES[m].levelCap : '∞'}</span>
+          </button>
+        ))}
+      </div>
+      <p className="text-[11px] text-[#9d8ab3]">Cada modo tem o seu próprio save: trocar não apaga nada, só guarda este e abre o outro.</p>
+
       <SectionTitle>Modo idle (correr sem parar)</SectionTitle>
       {([
         ['autoRun', '♾ Correr sem parar (segue a rota automática)'],
         ['autoEquipOnRestart', '✨ Auto-equipar melhores itens a cada volta'],
+        ['autoEquipAlways', '🛡 Sempre auto-equipar (na hora em que um item melhor aparece)'],
       ] as const).map(([k, label]) => (
         <button key={k} className="g-inset flex items-center justify-between px-3 py-2 text-left text-[14px] hover:brightness-125"
           onClick={() => dispatch((e) => e.setSettings({ [k]: !save.settings[k] }))}>
@@ -67,7 +83,7 @@ export function SettingsTab() {
             <button className="g-btn g-dark flex-1" onClick={() => setConfirmWipe(false)}>Cancelar</button>
           </div>
         ) : (
-          <button className="g-btn g-red w-full" onClick={() => setConfirmWipe(true)}>🗑 Apagar save</button>
+          <button className="g-btn g-red w-full" onClick={() => setConfirmWipe(true)}>🗑 Apagar save do modo {MODES[mode].name}</button>
         )}
       </div>
     </div>

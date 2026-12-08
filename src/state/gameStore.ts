@@ -5,23 +5,28 @@
 import { create } from 'zustand';
 import { AUTOSAVE_SECONDS } from '../data/constants';
 import { GameEngine } from '../engine/GameEngine';
-import { clearSave, createNewSave, loadSave, writeSave } from '../engine/save';
-import type { BaseClassId, Snapshot } from '../types';
+import { clearSave, createNewSave, getActiveMode, loadSave, setActiveMode, writeSave } from '../engine/save';
+import type { BaseClassId, GameMode, Snapshot } from '../types';
 
 interface GameStore {
   engine: GameEngine | null;
   snap: Snapshot | null;
+  /** modo de jogo ativo (cada modo tem o seu save) */
+  mode: GameMode;
   newGame: (cls: BaseClassId) => void;
   /** Executa uma ação na engine e sincroniza UI + save. */
   dispatch: (fn: (e: GameEngine) => void) => void;
+  /** Troca de modo: guarda o save atual e carrega o do outro modo (ou abre a escolha de classe). */
+  switchMode: (mode: GameMode) => void;
   wipeSave: () => void;
 }
 
 export const useGame = create<GameStore>()((set, get) => ({
   engine: null,
   snap: null,
+  mode: getActiveMode(),
   newGame: (cls) => {
-    const engine = new GameEngine(createNewSave(cls));
+    const engine = new GameEngine(createNewSave(cls, get().mode));
     engine.startRun(0);
     writeSave(engine.save);
     set({ engine, snap: engine.snapshot() });
@@ -33,8 +38,16 @@ export const useGame = create<GameStore>()((set, get) => ({
     writeSave(e.save);
     set({ snap: e.snapshot() });
   },
+  switchMode: (mode) => {
+    const cur = get().engine;
+    if (cur) writeSave(cur.save);
+    setActiveMode(mode);
+    const save = loadSave(mode);
+    const engine = save ? new GameEngine(save) : null;
+    set({ mode, engine, snap: engine ? engine.snapshot() : null });
+  },
   wipeSave: () => {
-    clearSave();
+    clearSave(get().mode);
     set({ engine: null, snap: null });
   },
 }));

@@ -3,6 +3,8 @@
 //  EXATAMENTE 33 pontos cada = 99 pontos.
 //  Pontos: 1 por nível do 1 ao 99 (99 pontos, nunca sobra nem falta).
 //  Nível 100: 1 Ponto Supremo para o nó especial "Ascensão Suprema".
+//  Nível 101+: 1 ponto por nível para as Maestrias (6 nós sem limite de ranks,
+//  2 por ramo, liberados pelo keystone do ramo). O nível não tem teto.
 //  Pré-requisito: o nó de cima precisa ter `reqRank` pontos.
 // =====================================================================
 import type { PlayerSaveState } from '../types';
@@ -21,11 +23,11 @@ export type TalentEffect =
 export interface TalentDef {
   id: string;
   branch: TalentBranch;
-  tier: 0 | 1 | 2 | 3 | 4;
+  tier: 0 | 1 | 2 | 3 | 4 | 5;   // 5 = Maestrias
   col: 0 | 1 | 2;          // posição na grade do ramo (0 = esquerda, 1 = centro, 2 = direita)
   name: string;
   icon: string;
-  max: number;             // ranks
+  max: number;             // ranks (Infinity = Maestria sem limite)
   effect: TalentEffect;
   per: number;             // valor por rank
   desc: (v: number) => string;
@@ -73,18 +75,32 @@ export const TALENTS: TalentDef[] = [
   { id: 'bounty', branch: 'util', tier: 3, col: 0, name: 'Recompensa', icon: '💎', max: 2, effect: 'eliteGold', per: 0.15, desc: (v) => `+${pct(v)} de ouro de elites e chefes`, req: 'bargain' },
   { id: 'chest', branch: 'util', tier: 3, col: 2, name: 'Baú do Chefe', icon: '🧰', max: 2, effect: 'bossExtraDrop', per: 0.15, desc: (v) => `${pct(v)} de chance do chefe dar 1 item a mais`, req: 'scavenger' },
   { id: 'luck', branch: 'util', tier: 4, col: 1, name: 'Sorte Grande', icon: '🍀', max: 1, effect: 'luck', per: 0.25, keystone: true, desc: (v) => `${pct(v)} de chance de rolar a raridade 2x e ficar com a melhor (mesma tabela do ato)`, req: 'chest' },
+
+  // ---------------- Maestrias (sem limite de ranks) ----------------
+  // Liberadas pelo keystone de cada ramo. Depois do Nv 100 cada nível dá 1 ponto,
+  // então o personagem sempre tem onde gastar. Só efeitos SEM teto natural
+  // (dano, dano crítico, vida, defesa, ouro, XP) e valores pequenos por rank,
+  // para crescer de forma linear e não disparar como os atributos.
+  { id: 'm_blade', branch: 'off', tier: 5, col: 0, name: 'Maestria da Lâmina', icon: '⚔️', max: Infinity, effect: 'dmgPct', per: 0.01, desc: (v) => `+${pct(v)} de dano`, req: 'execute' },
+  { id: 'm_crit', branch: 'off', tier: 5, col: 2, name: 'Maestria Letal', icon: '🩸', max: Infinity, effect: 'critDmg', per: 0.02, desc: (v) => `+${pct(v)} de dano crítico`, req: 'execute' },
+  { id: 'm_vigor', branch: 'def', tier: 5, col: 0, name: 'Maestria do Vigor', icon: '💗', max: Infinity, effect: 'hpPct', per: 0.015, desc: (v) => `+${pct(v)} de vida máxima`, req: 'second' },
+  { id: 'm_guard', branch: 'def', tier: 5, col: 2, name: 'Maestria da Guarda', icon: '🪨', max: Infinity, effect: 'defPct', per: 0.015, desc: (v) => `+${pct(v)} de defesa`, req: 'second' },
+  { id: 'm_fortune', branch: 'util', tier: 5, col: 0, name: 'Maestria da Fortuna', icon: '💰', max: Infinity, effect: 'goldPct', per: 0.02, desc: (v) => `+${pct(v)} de ouro`, req: 'luck' },
+  { id: 'm_wisdom', branch: 'util', tier: 5, col: 2, name: 'Maestria do Saber', icon: '📚', max: Infinity, effect: 'xpPct', per: 0.005, desc: (v) => `+${pct(v)} de experiência`, req: 'luck' },
 ];
+export const isInfinite = (t: TalentDef) => !Number.isFinite(t.max);
 
 export const TALENT_BY_ID: Record<string, TalentDef> = Object.fromEntries(TALENTS.map((t) => [t.id, t]));
 
-/** Pontos de cada ramo e da árvore inteira (33 x 3 = 99). */
-export const branchPoints = (b: TalentBranch) => TALENTS.filter((t) => t.branch === b).reduce((a, t) => a + t.max, 0);
-export const TREE_POINTS = TALENTS.reduce((a, t) => a + t.max, 0);
+/** Pontos de cada ramo e da árvore inteira (33 x 3 = 99), sem contar as Maestrias. */
+export const branchPoints = (b: TalentBranch) => TALENTS.filter((t) => t.branch === b && !isInfinite(t)).reduce((a, t) => a + t.max, 0);
+export const TREE_POINTS = TALENTS.filter((t) => !isInfinite(t)).reduce((a, t) => a + t.max, 0);
 
-/** Pontos exigidos no nó de cima para liberar este. */
+/** Pontos exigidos no nó de cima para liberar este (antes 3: o 2º nível da árvore demorava a abrir). */
+export const REQ_RANK = 2;
 export const reqRank = (t: TalentDef) => {
   const parent = t.req ? TALENT_BY_ID[t.req] : null;
-  return parent ? Math.min(3, parent.max) : 0;
+  return parent ? Math.min(REQ_RANK, parent.max) : 0;
 };
 
 export const talentRank = (save: PlayerSaveState, id: string) => save.talents?.[id] ?? 0;
@@ -100,8 +116,12 @@ export function talent(save: PlayerSaveState, effect: TalentEffect) {
 export const TREE_MAX_LEVEL = 99;
 export const SUPREME_LEVEL = 100;
 
-/** Pontos da árvore: 1 por nível do 1 ao 99 (nível 99 = 99 pontos = árvore completa). */
-export const talentPointsEarned = (save: PlayerSaveState) => Math.min(save.level, TREE_MAX_LEVEL);
+/**
+ * Pontos de talento: 1 por nível, menos o nível 100 (que dá o Ponto Supremo).
+ * Nv 99 = 99 pontos = árvore completa; do Nv 101 em diante, +1 por nível para as Maestrias.
+ */
+export const levelGivesTalentPoint = (level: number) => level !== SUPREME_LEVEL;
+export const talentPointsEarned = (save: PlayerSaveState) => save.level - (save.level >= SUPREME_LEVEL ? 1 : 0);
 export const talentPointsSpent = (save: PlayerSaveState) => TALENTS.reduce((a, t) => a + talentRank(save, t.id), 0);
 export const freeTalentPoints = (save: PlayerSaveState) => talentPointsEarned(save) - talentPointsSpent(save);
 

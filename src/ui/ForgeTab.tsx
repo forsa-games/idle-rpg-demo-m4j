@@ -3,7 +3,7 @@
 // entre os 10 tipos (arma e mão secundária sempre da sua classe).
 import { useState } from 'react';
 import { create } from 'zustand';
-import { CRAFT_COST, inventoryCapacity, RARITY_INFO, STAT_LABEL } from '../data/constants';
+import { CRAFT_COST, CRAFT_RARITY_UP_CHANCE, inventoryCapacity, RARITY_INFO, STAT_LABEL } from '../data/constants';
 import { AFFIX_POOL, SLOT_LABEL } from '../data/items';
 import { priceMult, salvageBonus } from '../data/talents';
 import { craftItemLevel } from '../engine/GameEngine';
@@ -34,7 +34,7 @@ export function ForgeTab() {
           <button key={m} className={`g-btn ${mode === m ? 'g-gold' : 'g-dark'}`} onClick={() => set({ mode: m })}>{label}</button>
         ))}
       </div>
-      <div className="text-[11px] text-rose-300 font-bold text-center">⚠ Sem fusão: a raridade de um item nunca muda.</div>
+      <div className="text-[11px] text-rose-300 font-bold text-center">⚠ Sem fusão: a raridade de um item já pronto nunca muda.</div>
       {mode === 'craft' && <CraftPanel />}
       {mode === 'upgrade' && <UpgradePanel />}
       {mode === 'salvage' && <SalvagePanel />}
@@ -56,10 +56,23 @@ function CraftPanel() {
   const missing = mats < CRAFT_COST ? `Faltam ${CRAFT_COST - mats} materiais ${r.label.toLowerCase()}s` : save.gold < gold ? `Faltam ${gold - save.gold} de ouro` : full ? 'Mochila cheia' : null;
   const last = lastId ? save.inventory.find((i) => i.id === lastId) ?? null : null;
 
+  const freeSlots = Math.max(0, inventoryCapacity(save.settings.vip) - save.inventory.length);
+  const canMake = Math.min(Math.floor(mats / CRAFT_COST), gold > 0 ? Math.floor(save.gold / gold) : Infinity, freeSlots);
+  const [batch, setBatch] = useState<Item[] | null>(null);
+
   const doCraft = () => {
     let made: Item | null = null;
     dispatch((e) => { made = e.craft(rarity); });
     set({ lastId: (made as Item | null)?.id ?? null });
+    setBatch(null);
+  };
+  const doCraftAll = () => {
+    let made: Item[] = [];
+    dispatch((e) => { made = e.craftAll(rarity); });
+    // mostra o melhor item do lote no painel de resultado
+    const best = [...made].sort((a, b) => scoreDelta(b, save) - scoreDelta(a, save))[0];
+    set({ lastId: best?.id ?? null });
+    setBatch(made);
   };
 
   return (
@@ -109,6 +122,10 @@ function CraftPanel() {
           <div className="g-inset px-2 py-1"><span className="g-label">Atributos extras</span><div className="font-black text-[15px]" style={{ color: r.color }}>{r.affixes > 0 ? `+${r.affixes} sorteados` : 'nenhum'}</div></div>
         </div>
         {r.affixes > 0 && <div className="text-[11px] text-[#b9a6cc]">Extras sorteados entre: {AFFIX_POOL.map((a) => STAT_LABEL[a.stat]).join(', ')}</div>}
+        {rarity !== 'legendary' && (() => {
+          const up = RARITY_INFO[RARITIES[RARITIES.indexOf(rarity) + 1]];
+          return <div className="text-[12px] font-bold text-amber-200">✨ Sorte do ferreiro: {Math.round(CRAFT_RARITY_UP_CHANCE * 100)}% de chance de sair <span style={{ color: up.color }}>{up.label}</span></div>;
+        })()}
       </div>
 
       {/* 3. custo + criar */}
@@ -121,7 +138,20 @@ function CraftPanel() {
         </div>
         <button className="g-btn g-gold g-lg" disabled={!!missing} onClick={doCraft}>🎲 Criar</button>
       </div>
+      <button className="g-btn g-green" disabled={!!missing || canMake < 2} onClick={doCraftAll}
+        title="Cria itens desta raridade até acabar o material, o ouro ou o espaço na mochila">
+        🔨 Forjar todos {canMake >= 2 ? `(×${canMake} · 🪙 ${(gold * canMake).toLocaleString('pt-BR')})` : ''}
+      </button>
       {missing && <div className="text-[12px] text-red-300 text-right -mt-1">{missing}</div>}
+      {batch && batch.length > 0 && (
+        <div className="g-inset px-2.5 py-1.5 text-[12px] flex flex-wrap gap-x-3 gap-y-0.5 items-center">
+          <span className="font-black text-emerald-300">✔ Forjados {batch.length}:</span>
+          {RARITIES.filter((q) => batch.some((i) => i.rarity === q)).map((q) => (
+            <span key={q} className="font-bold" style={{ color: RARITY_INFO[q].color }}>{batch.filter((i) => i.rarity === q).length} {RARITY_INFO[q].label}</span>
+          ))}
+          {save.settings.autoEquipAlways && <span className="text-[#9d8ab3]">· os melhores já foram equipados</span>}
+        </div>
+      )}
 
       {/* resultado */}
       {last && (

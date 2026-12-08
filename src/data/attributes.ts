@@ -7,15 +7,30 @@ export const attrBought = (save: PlayerSaveState) => Object.values(save.attribut
 /**
  * Preço INDIVIDUAL por atributo: só sobe com os pontos comprados naquele atributo
  * (comprar Principal não encarece a Vitalidade, e vice-versa).
- * 1º ponto = 15 ouro · 20º ≈ 420 · 50º ≈ 1.500 · 100º ≈ 5.400 · 150º ≈ 11.700
+ * Antes: 15·(1 + 0,22n)^1,9 → 1º = 15 · 10º ≈ 140 · 20º ≈ 420 · 50º ≈ 1.500 · 100º ≈ 5.400.
+ * Agora: ATTR_COST_BASE·(1 + 0,18n)^ATTR_COST_EXP → 1º = 10 · 10º ≈ 120 · 20º ≈ 390 · 50º ≈ 2.500 · 100º ≈ 11.700.
+ * Mais barato nos primeiros ~25 pontos de cada atributo e mais caro depois: cada ponto de Principal/Agilidade
+ * soma +1%/+1,5% sem teto, e com o ouro crescendo ~n³ por ato o dano chegava a 12x só de atributos no Ato XII.
  */
-export const attrCostAt = (n: number) => Math.round(15 * Math.pow(1 + 0.22 * n, 1.9));
+export const ATTR_COST_BASE = 10;
+export const ATTR_COST_EXP = 2.4;
+export const attrCostAt = (n: number) => Math.round(ATTR_COST_BASE * Math.pow(1 + 0.18 * n, ATTR_COST_EXP));
 /** Custo de comprar `k` pontos no atributo `attr` a partir do que ele já tem. */
 export function attrCost(save: PlayerSaveState, attr: AttrKey, k = 1) {
   const n0 = save.attributes?.[attr] ?? 0;
   let c = 0;
   for (let i = 0; i < k; i++) c += attrCostAt(n0 + i);
   return c;
+}
+/** Quantos pontos o ouro atual compra nesse atributo (botão "Máx") e quanto custam. */
+export function attrMaxAffordable(save: PlayerSaveState, attr: AttrKey) {
+  let n = save.attributes?.[attr] ?? 0, gold = save.gold, k = 0, cost = 0;
+  while (k < 10000) {
+    const c = attrCostAt(n);
+    if (c > gold) break;
+    gold -= c; cost += c; n++; k++;
+  }
+  return { k, cost };
 }
 /** +1% de dano (ATQ ou ATQ Mág da classe) por ponto no atributo Principal */
 export const MAIN_ATTR_DMG_PCT = 0.01;
