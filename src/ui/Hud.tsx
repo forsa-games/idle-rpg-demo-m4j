@@ -1,5 +1,7 @@
+import { OFFLINE_STAMINA_CAP } from '../data/constants';
+import { fmtDur } from './OfflineModal';
 import { CLASSES } from '../data/classes';
-import { actDef, actProgress } from '../data/acts';
+import { actDef, actProgress, shownRange } from '../data/acts';
 import { RARITY_INFO } from '../data/constants';
 import { DEFAULT_SKIN } from '../data/skins';
 import { activeCosmetic } from '../engine/GameEngine';
@@ -84,7 +86,7 @@ function JourneyBar() {
         </div>
       </div>
       <div className="flex justify-between text-[11px] text-[#b9a6cc] mt-2 px-1">
-        <span>Nv. monstros {act.levelRange[0]}–{act.levelRange[1]} · Recorde {ap.bestProgress}%</span>
+        <span>Nv. monstros {shownRange(act)[0]}–{shownRange(act)[1]} · Recorde {ap.bestProgress}%</span>
         {ap.cleared ? <span className="text-amber-300 font-bold">✔ Concluído ×{ap.clears}</span> : <span>Derrote o Boss em 100%</span>}
       </div>
     </div>
@@ -113,6 +115,31 @@ function Resources() {
           <Gem color={RARITY_INFO[r].color} /> {save.materials[r]}
         </span>
       ))}
+    </div>
+  );
+}
+
+/** Aviso enquanto o jogo recupera o tempo em que a aba ficou em segundo plano. */
+function CatchUpLine() {
+  const left = useGame((s) => s.catchUp);
+  if (left <= 0) return null;
+  return (
+    <div className="-mt-1 g-inset px-2 py-1 text-[12px] font-bold text-emerald-300 whitespace-nowrap">
+      ⏩ Recuperando o tempo em segundo plano… faltam {fmtDur(left)}
+    </div>
+  );
+}
+
+/** Stamina offline: cada hora com o jogo aberto guarda 1 h de progresso para quando sair (máx. 12 h). */
+function StaminaLine() {
+  const st = useGame((s) => s.snap!.save.offline?.stamina ?? 0);
+  const pct = (st / OFFLINE_STAMINA_CAP) * 100;
+  return (
+    <div className="-mt-1 g-inset px-2 py-1 flex items-center gap-2 text-[12px] font-bold text-[#d8c9e8] whitespace-nowrap"
+      title="Stamina offline: cada hora com o jogo aberto guarda 1 hora de progresso para quando você fechar (máx. 12 h)">
+      <span>🔋 Offline</span>
+      <div className="g-bar h-2 flex-1 min-w-[60px]"><div className="g-fill" style={{ width: `${pct}%`, background: 'linear-gradient(#7dd3fc,#0369a1)', transition: 'none' }} /></div>
+      <span className="text-sky-200">{fmtDur(st)}</span>
     </div>
   );
 }
@@ -146,6 +173,8 @@ function Controls() {
         Correr sem parar: {autoRun ? 'ON' : 'OFF'}
       </button>
       <RouteLine />
+      <StaminaLine />
+      <CatchUpLine />
       <div className="flex items-center rounded-[11px] border-[3px] border-[#0d0912] bg-[#0b2a33] p-1 shadow-[0_3px_0_#0d0912]" title="Alternar câmera (tecla V)">
         <span className="px-2 text-[12px] font-bold text-cyan-200 uppercase tracking-wider whitespace-nowrap">🎥 Visão</span>
         {(['2d', '2.5d'] as const).map((m) => (

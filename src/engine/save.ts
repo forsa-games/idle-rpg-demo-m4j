@@ -64,6 +64,7 @@ export function createNewSave(classId: BaseClassId): PlayerSaveState {
     run: null,
     lastBiome: null,
     talents: {},
+    offline: { stamina: 0, lastSeen: Date.now(), rate: { secs: 0, gold: 0, xp: 0, kills: 0, drops: 0 } },
     settings: { viewMode: '2.5d', speed: 1, vip: false, autoRun: false, autoEquipOnRestart: true, idle: { onBoss: 'advance', onDeath: 'actStart' }, autoSalvage: [], autoSalvageKeepUpgrades: true },
     skins: {},
     wings: null,
@@ -119,6 +120,7 @@ export function loadSave(): PlayerSaveState | null {
       data.version = 14;
     }
     if (data.version === 14) { migrateV15(data); data.version = 15; }
+    if (data.version === 15) { data.offline = { stamina: 0, lastSeen: Date.now(), rate: { secs: 0, gold: 0, xp: 0, kills: 0, drops: 0 } }; data.version = 16; }
     if (data.version !== SAVE_VERSION) return null;
     return data;
   } catch {

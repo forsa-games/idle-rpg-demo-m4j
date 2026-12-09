@@ -1,12 +1,12 @@
 import { priceMult } from './talents';
 // =====================================================================
 //  Atos: o NÚMERO do ato (1, 2, 3, ...) define a dificuldade e as
-//  recompensas; o CENÁRIO (bioma) é sorteado a cada run, sem ordem fixa.
+//  recompensas; cada ato tem um CENÁRIO fixo (biomeForAct), em ordem.
 // =====================================================================
 import type { ActDef, ActProgress, BiomeId, CheckpointPct, PlayerSaveState, Rarity, StartPoint } from '../types';
-import { BIOME_BY_ID } from './biomes';
+import { BIOME_BY_ID, biomeForAct } from './biomes';
 
-const ROMAN: [number, string][] = [[10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']];
+const ROMAN: [number, string][] = [[100, 'C'], [90, 'XC'], [50, 'L'], [40, 'XL'], [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']];
 export function roman(n: number) {
   let out = '';
   for (const [v, s] of ROMAN) while (n >= v) { out += s; n -= v; }
@@ -27,7 +27,7 @@ function dropsFor(n: number): ActDef['drops'] {
 
 const cache = new Map<string, ActDef>();
 /** Monta o Ato `n` com o cenário sorteado `biome`. */
-export function actDef(n: number, biome: BiomeId = 'floresta'): ActDef {
+export function actDef(n: number, biome: BiomeId = biomeForAct(n)): ActDef {
   const key = `${n}|${biome}`;
   let a = cache.get(key);
   if (a) return a;
@@ -37,7 +37,7 @@ export function actDef(n: number, biome: BiomeId = 'floresta'): ActDef {
     bossName: b.boss.name, boss: b.boss, monsters: b.monsters, elites: b.elites, biome: b.id, theme: b.theme,
     levelRange: [1 + (n - 1) * 10, 10 + (n - 1) * 10],
     power: { hp: 1 + (n - 1) * 1.8, atk: 1 + (n - 1) * 1.05 },
-    bossPower: { hp: Math.pow(n, 3.3), atk: Math.pow(n, 2.5), def: 1 + (n - 1) * 1.2, reward: Math.pow(n, 2.6) },
+    bossPower: { hp: Math.pow(n, 3.3), atk: Math.pow(n, 2.5), def: 1 + (n - 1) * 1.2, reward: Math.pow(n, 1.5) }, // recompensa do chefe: antes n^2,6 (Ato 4 = ×37), agora n^1,5 (Ato 4 = ×8)
     goldMult: 1 + (n - 1) * 0.5, // avançar de ato dá um salto real de ouro/minuto
     drops: dropsFor(n),
   };
@@ -45,9 +45,19 @@ export function actDef(n: number, biome: BiomeId = 'floresta'): ActDef {
   return a;
 }
 
-/** nível do monstro conforme o progresso dentro do ato */
+/**
+ * Nível de PODER do monstro/item (escala interna: +10 por ato). É o que define força,
+ * recompensas e nível do item. Para o jogador, mostramos o nível alinhado (shownLevel).
+ */
 export const actLevelAt = (act: ActDef, pct: number) =>
   act.levelRange[0] + (Math.min(100, Math.max(0, pct)) / 100) * (act.levelRange[1] - act.levelRange[0]);
+
+/**
+ * Nível exibido, alinhado com o ritmo do personagem (+5 por ato):
+ * Ato 1 = Nv 1–5, Ato 10 = Nv 46–50, Ato 20 = Nv 96–100. Vale para monstros e itens.
+ */
+export const shownLevel = (power: number) => Math.max(1, Math.ceil(power / 2));
+export const shownRange = (act: ActDef): [number, number] => [shownLevel(act.levelRange[0]), shownLevel(act.levelRange[1])];
 
 export const emptyProgress = (actId: number): ActProgress =>
   ({ actId, checkpointsUnlocked: [], bestProgress: 0, cleared: false, clears: 0 });

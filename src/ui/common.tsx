@@ -1,3 +1,4 @@
+import { shownLevel } from '../data/acts';
 import type { ReactNode } from 'react';
 import { PCT_STATS, RARITY_INFO, STAT_LABEL } from '../data/constants';
 import { SLOT_LABEL } from '../data/items';
@@ -76,7 +77,7 @@ export function ItemRow({ item, right, extra }: { item: Item; right?: ReactNode;
           {extra}
         </div>
         <div className="flex items-center gap-1.5 text-[11px] text-[#b9a6cc]">
-          <RarityTag r={item.rarity} /> {SLOT_LABEL[item.type]} · Nv {item.itemLevel}
+          <RarityTag r={item.rarity} /> {SLOT_LABEL[item.type]} · Nv {shownLevel(item.itemLevel)}
         </div>
         <div className="text-[12px] text-[#e9dcf5] truncate mt-0.5">{itemStatsText(item)}</div>
       </div>

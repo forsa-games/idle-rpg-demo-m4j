@@ -1,3 +1,4 @@
+import { shownLevel } from '../data/acts';
 // =====================================================================
 //  Tooltip global: um único balão fixo na tela, que segue o mouse,
 //  nunca sai da viewport (mede o próprio tamanho) e não bloqueia cliques.
@@ -117,7 +118,7 @@ export function ItemTip({ item: given, hint }: { item: Item; hint?: string }) {
       </div>
       <div className="text-[12px] font-bold" style={{ color: c }}>{RARITY_INFO[item.rarity].label}</div>
       <div className="flex justify-between text-[11px] text-[#b9a6cc] font-bold">
-        <span>{SLOT_LABEL[item.type]} · Nível {item.itemLevel}</span>
+        <span>{SLOT_LABEL[item.type]} · Nível {shownLevel(item.itemLevel)}</span>
         <span className="text-amber-200">⚡ Poder {power}</span>
       </div>
       <div className="h-px bg-white/10" />

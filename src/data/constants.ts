@@ -1,7 +1,7 @@
 import type { Rarity, StatKey } from '../types';
 
 export const SAVE_KEY = 'idle-roguelike-save-v1';
-export const SAVE_VERSION = 15;
+export const SAVE_VERSION = 16;
 /** segundos (reais) até recomeçar sozinho no modo correr sem parar */
 export const AUTO_RESTART_DELAY = 2.5;
 
@@ -39,11 +39,25 @@ export const DROP_CHANCE = 0.06;
 export const ELITE_DROP_CHANCE = 0.5;
 /** Multiplicador global de XP dos monstros (subir de nível é lento de propósito). */
 export const XP_GAIN_MULT = 0.35;
+/** Stamina offline máxima (s): 12 h jogando = até 12 h de progresso com o jogo fechado. */
+export const OFFLINE_STAMINA_CAP = 12 * 3600;
+/** Tempo fora mínimo (s) para contar como offline. */
+export const OFFLINE_MIN_AWAY = 60;
+/** Janela (s de jogo) usada para medir o ritmo de ganhos. */
+export const OFFLINE_RATE_WINDOW = 3600;
+/** XP máximo do chefe, em fração do nível atual do jogador (nunca sobe vários níveis de uma vez). */
+export const BOSS_XP_CAP_LEVELS = 0.9;
 export const BOSS_DROPS = 1;
+/** Recarga (s) da Investida do chefe. */
+export const BOSS_CHARGE_CD = 7;
 /** Fúria: após X s o chefe ganha +3% de ataque por segundo (evita lutas infinitas). */
-export const BOSS_ENRAGE_AFTER = 120;
+/** Fúria do chefe: depois de X s de luta, todo dano dele cresce +ENRAGE_RAMP por segundo (luta vira teste de dano). */
+export const BOSS_ENRAGE_AFTER = 75;
+export const BOSS_ENRAGE_RAMP = 0.06;
 
-export const CRAFT_COST = 5;      // materiais da raridade X -> item aleatório raridade X
+export const CRAFT_COST = 5;
+/** Chance de a forja entregar 1 raridade acima da escolhida. */
+export const CRAFT_RARITY_UP_CHANCE = 0.05;      // materiais da raridade X -> item aleatório raridade X
 export const MAX_UPGRADE = 10;
 export const UPGRADE_STAT_BONUS = 0.1; // +10% stats por +1
 

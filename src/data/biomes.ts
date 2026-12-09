@@ -48,7 +48,7 @@ function boss(id: string, name: string, shape: MonsterShape, color: string, spri
   return {
     id, name, shape, color, height: h, spriteScale: spriteScale === 1 ? undefined : spriteScale,
     fly: shape === 'ghost' || shape === 'harpy' ? 0.6 : undefined,
-    hp: 5000, atk: 44, def: 22, atkSpeed: 0.7, speed: 1.5, xp: 400, gold: 300, minPct: 100, maxPct: 100,
+    hp: 5000, atk: 38, def: 22, atkSpeed: 0.7, speed: 1.5, xp: 400, gold: 300, minPct: 100, maxPct: 100,
   };
 }
 const tints = (a: string, b: string, c: string, d: string, e: string): ActTheme['tints'] => [a, b, c, d, e];
@@ -209,7 +209,11 @@ export const BIOMES: BiomeDef[] = [
 export const BIOME_BY_ID = Object.fromEntries(BIOMES.map((b) => [b.id, b])) as Record<BiomeId, BiomeDef>;
 
 /** Sorteia um cenário aleatório, nunca repetindo o anterior em sequência. */
-export function rollBiome(exclude?: BiomeId | null): BiomeId {
-  const pool = BIOMES.filter((b) => b.id !== exclude);
-  return pool[Math.floor(Math.random() * pool.length)].id;
+/**
+ * Cenário FIXO de cada ato, na ordem de BIOMES (Ato 1 = Floresta, Ato 2 = Neve, ...).
+ * Depois do Ato 10 a ordem recomeça (Ato 11 = Floresta de novo, mais difícil).
+ */
+export function biomeForAct(actId: number): BiomeId {
+  const n = Math.max(1, Math.floor(actId));
+  return BIOMES[(n - 1) % BIOMES.length].id;
 }

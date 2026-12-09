@@ -4,10 +4,10 @@
 // =====================================================================
 import { CLASSES } from '../data/classes';
 import { actDef, actLevelAt, actProgress, checkpointCost, isPointUnlocked, maxUnlockedAct } from '../data/acts';
-import { BIOME_BY_ID, rollBiome } from '../data/biomes';
+import { BIOME_BY_ID, biomeForAct } from '../data/biomes';
 import { attrCost, AUTO_BUILD } from '../data/attributes';
 import {
-  AGGRO_RANGE, AUTO_RESTART_DELAY, BOSS_DROPS, BOSS_ENRAGE_AFTER, CRAFT_COST, DROP_CHANCE, ELITE_DROP_CHANCE, XP_GAIN_MULT, inventoryCapacity, LEVEL_CAP,
+  AGGRO_RANGE, AUTO_RESTART_DELAY, BOSS_DROPS, BOSS_ENRAGE_AFTER, BOSS_ENRAGE_RAMP, CRAFT_COST, CRAFT_RARITY_UP_CHANCE, DROP_CHANCE, BOSS_CHARGE_CD, OFFLINE_MIN_AWAY, OFFLINE_RATE_WINDOW, OFFLINE_STAMINA_CAP, BOSS_XP_CAP_LEVELS, ELITE_DROP_CHANCE, XP_GAIN_MULT, inventoryCapacity, LEVEL_CAP,
   OUT_OF_COMBAT_REGEN, PACK_SPACING, RARITY_INFO, SIM_STEP, SPAWN_AHEAD, TOWN, VIP_BONUS,
 } from '../data/constants';
 import { COSMETIC_BY_ID, isUnlocked } from '../data/cosmetics';
@@ -17,7 +17,7 @@ import { SKIN_BY_ID } from '../data/skins';
 import { ATK_SCALE_PER_LEVEL, HP_SCALE_PER_LEVEL } from '../data/monsters';
 import { CHECKPOINTS, RARITIES } from '../types';
 import type {
-  ActDef, AttrKey, AutoTarget, IdleSettings, BaseClassId, EndReason, BiomeId, EquipSlot, ItemType, FxEvent, Item, LogEntry, MonsterDef, MonsterEntity, PlayerSaveState,
+  ActDef, AttrKey, AutoTarget, IdleSettings, OfflineReport, BaseClassId, EndReason, BiomeId, EquipSlot, ItemType, FxEvent, Item, LogEntry, MonsterDef, MonsterEntity, PlayerSaveState,
   Rarity, RunState, SkillDef, Snapshot, StartPoint, Stats,
 } from '../types';
 import { canUse, CRAFT_TYPES, craftBaseFor, craftGold, generateItem, itemLevelAt, rollRarity, salvageRoll, upgradeCost } from './items';
@@ -63,6 +63,8 @@ export class GameEngine {
   private enraged = false;
   private autoT = 0;
   private nextId = 1;
+  /** durante o cálculo offline: sem log nem medição de ritmo */
+  private quiet = false;
   /** como a última run terminou e onde (para a rota automática) */
   endReason: EndReason | null = null;
   private endAt = { actId: 1, pct: 0 };
@@ -71,7 +73,7 @@ export class GameEngine {
     this.save = save;
     this.stats = computePlayerStats(save);
     if (save.run) {
-      this.run = this.createRun(save.run.startPct, save.run.x, save.run.hp, save.run.biome ?? save.lastBiome ?? rollBiome());
+      this.run = this.createRun(save.run.startPct, save.run.x, save.run.hp, biomeForAct(save.currentAct));
     } else {
       this.run = this.createRun(0);
       this.run.status = 'choosing'; // pede ao jogador de onde começar
@@ -102,14 +104,14 @@ export class GameEngine {
 
   /** Ato atual = número do ato + cenário sorteado desta run */
   get act(): ActDef {
-    return actDef(this.save.currentAct, this.run?.biome);
+    return actDef(this.save.currentAct);
   }
 
   get progress() {
     return Math.max(0, Math.min(100, (this.run.player.x / this.act.length) * 100));
   }
 
-  private createRun(startPct: StartPoint, x?: number, hp?: number, biome: BiomeId = rollBiome(this.save.lastBiome)): RunState {
+  private createRun(startPct: StartPoint, x?: number, hp?: number, biome: BiomeId = biomeForAct(this.save.currentAct)): RunState {
     this.enraged = false;
     // 0% começa dentro da cidade; checkpoints começam na posição exata
     const startX = x ?? (startPct === 0 ? TOWN.startX : (startPct / 100) * actDef(this.save.currentAct, biome).length);
@@ -135,6 +137,7 @@ export class GameEngine {
     const p = run.player;
     run.time += dt;
     p.prevX = p.x; p.prevZ = p.z;
+    if (run.status === 'running') this.trackRate('secs', dt);
     for (const m of run.monsters) { m.prevX = m.x; m.prevZ = m.z; }
 
     p.buffs = p.buffs.filter((b) => b.until > run.time);
@@ -148,6 +151,7 @@ export class GameEngine {
     for (const m of run.monsters) {
       m.attackCd -= dt;
       m.specialCd -= dt;
+      if (m.chargeCd !== undefined) m.chargeCd -= dt;
       const dist = m.x - p.x;
       if (Math.abs(dist) > AGGRO_RANGE + (m.isBoss ? 4 : 0)) continue;
       m.z += (m.laneZ * 0.4 - m.z) * Math.min(1, dt * 2);
@@ -155,8 +159,13 @@ export class GameEngine {
       // e nunca atacava classes de longa distância (mago/arqueiro)
       const REACH_EPS = 0.05;
       if (dist > m.engageDist + REACH_EPS) {
+        // chefe: Investida — salta até quem está longe (ninguém mata o chefe só de longe)
+        if (m.isBoss && (m.chargeCd ?? 0) <= 0 && dist > m.engageDist + 1.5 && dist <= AGGRO_RANGE + 4) {
+          this.bossCharge(m, st);
+          continue;
+        }
         m.x -= Math.min(m.def.speed * dt, dist - m.engageDist);
-        // chefe: onda de choque à distância (classes de longe também precisam aguentar o chefe)
+        // chefe: onda de choque à distância
         if (m.isBoss && m.specialCd <= 0 && dist <= 9) this.bossShockwave(m, st);
       } else if (m.attackCd <= 0) {
         this.monsterAttack(m, st);
@@ -281,7 +290,7 @@ export class GameEngine {
     this.run.monsters.push({
       id: this.nextId++, def, level, x, z: laneZ, laneZ, prevX: x, prevZ: laneZ,
       hp: def.hp * hpMul, maxHp: def.hp * hpMul, atk: def.atk * atkMul, armor: def.def * defMul,
-      attackCd: rand(0.3, 1), specialCd: 5, engageDist: isBoss ? 2.2 : isElite ? 1.4 : rand(0.9, 1.9),
+      attackCd: rand(0.3, 1), specialCd: 5, chargeCd: isBoss ? 2 : undefined, engageDist: isBoss ? 2.2 : isElite ? 1.4 : rand(0.9, 1.9),
       isBoss, isElite, bornAt: this.run.time, lastAttackAt: -9, lastHitAt: -9,
     });
   }
@@ -299,15 +308,24 @@ export class GameEngine {
       this.fx({ kind: 'text', x: m.x, z: 0, y: 4.2, ttl: 1.2, color: '#fb7185', text: 'GOLPE SÍSMICO!', size: 1.4 });
     }
     if (m.isBoss) {
-      const over = this.run.time - m.bornAt - BOSS_ENRAGE_AFTER;
-      if (over > 0) {
-        mult *= 1 + over * 0.03;
-        if (!this.enraged) { this.enraged = true; this.addLog(`${m.def.name} está ENFURECIDO!`, '#ef4444'); }
-      }
+
     }
     m.lastAttackAt = this.run.time;
     m.attackCd = 1 / m.def.atkSpeed;
     this.takeHit(m, m.atk * mult, st);
+  }
+
+  /** Investida do chefe: aterrissa colado no jogador e causa um golpe. */
+  private bossCharge(m: MonsterEntity, st: Stats) {
+    const p = this.run.player;
+    m.chargeCd = BOSS_CHARGE_CD;
+    m.prevX = m.x;
+    m.x = p.x + m.engageDist;
+    m.lastAttackAt = this.run.time;
+    m.attackCd = Math.max(m.attackCd, 0.8);
+    this.fx({ kind: 'aoe', x: m.x, z: m.z, radius: 2.4, ttl: 0.5, color: '#f97316' });
+    this.fx({ kind: 'text', x: m.x, z: 0, y: 4.4, ttl: 1.2, color: '#fdba74', text: 'INVESTIDA!', size: 1.4 });
+    this.takeHit(m, m.atk * 1.2, st);
   }
 
   private bossShockwave(m: MonsterEntity, st: Stats) {
@@ -327,6 +345,7 @@ export class GameEngine {
       this.fx({ kind: 'text', x: p.x, z: p.z, y: 2.3, ttl: 0.8, color: '#93c5fd', text: 'BLOQUEIO' });
       return;
     }
+    if (m.isBoss) raw *= this.bossEnrage(m);
     let dmg = raw * mitigation(st.def) * rand(0.9, 1.1);
     dmg *= 1 - talent(s, 'dmgReduction');
     if (m.isBoss) dmg *= 1 - talent(s, 'bossGuard');
@@ -344,6 +363,18 @@ export class GameEngine {
       this.fx({ kind: 'text', x: p.x, z: 0, y: 3.2, ttl: 1.6, color: '#fde68a', text: 'SEGUNDA CHANCE!', size: 1.5 });
       this.addLog('✨ Segunda Chance salvou você!', '#fde68a');
     }
+  }
+
+  /** Fúria do chefe: vale para golpe, onda de choque e investida. */
+  private bossEnrage(m: MonsterEntity) {
+    const over = this.run.time - m.bornAt - BOSS_ENRAGE_AFTER;
+    if (over <= 0) return 1;
+    if (!this.enraged) {
+      this.enraged = true;
+      this.addLog(`${m.def.name} está ENFURECIDO!`, '#ef4444');
+      this.fx({ kind: 'text', x: m.x, z: 0, y: 4.6, ttl: 1.6, color: '#ef4444', text: 'ENFURECIDO!', size: 1.6 });
+    }
+    return 1 + over * BOSS_ENRAGE_RAMP;
   }
 
   /** Regeneração por segundo (Resiliência: +50% abaixo de 40% de vida). */
@@ -395,10 +426,12 @@ export class GameEngine {
 
     const reward = m.isBoss ? this.act.bossPower.reward : 1;
     const actGold = m.isBoss ? 1 : this.act.goldMult;
-    const xp = Math.round(m.def.xp * (1 + (m.level - 1) * 0.3) * reward * vip * (1 + talent(s, 'xpPct')) * XP_GAIN_MULT);
+    let xp = Math.round(m.def.xp * (1 + (m.level - 1) * 0.3) * reward * vip * (1 + talent(s, 'xpPct')) * XP_GAIN_MULT);
+    if (m.isBoss) xp = Math.min(xp, Math.round(xpToNext(s.level) * BOSS_XP_CAP_LEVELS));
     const gold = Math.round(m.def.gold * (1 + (m.level - 1) * 0.3) * rand(0.8, 1.2) * reward * actGold * vip * (1 + talent(s, 'goldPct') + (m.isBoss || m.isElite ? talent(s, 'eliteGold') : 0) + (hasSupreme(s) ? SUPREME.goldBonus : 0)));
     s.gold += gold;
     this.gainXp(xp);
+    this.trackRate('gold', gold); this.trackRate('xp', xp); this.trackRate('kills', 1);
 
     const pct = this.progress;
     const act = this.act;
@@ -434,7 +467,7 @@ export class GameEngine {
       this.endAt = { actId: act.id, pct: 100 };
       this.addLog(`${act.bossName} derrotado! ${act.short} concluído!`, '#fbbf24');
       if (firstClear) {
-        this.addLog(`${actDef(act.id + 1).short} desbloqueado! (cenário sorteado ao entrar)`, '#c084fc');
+        { const nb = BIOME_BY_ID[biomeForAct(act.id + 1)]; this.addLog(`${actDef(act.id + 1).short} desbloqueado: ${nb.icon} ${nb.name}!`, '#c084fc'); }
       }
     }
   }
@@ -476,6 +509,7 @@ export class GameEngine {
 
   private lootItem(item: Item) {
     const s = this.save;
+    if (!this.quiet) this.trackRate('drops', 1);
     const color = RARITY_INFO[item.rarity].color;
     s.stats.itemsLooted++;
     // VIP: auto-quebrar as raridades escolhidas (opcionalmente guardando o que for melhoria)
@@ -501,6 +535,7 @@ export class GameEngine {
   }
 
   private addLog(text: string, color: string) {
+    if (this.quiet) return;
     this.log = [...this.log.slice(-7), { id: this.nextId++, text, color }];
   }
 
@@ -518,7 +553,8 @@ export class GameEngine {
     this.endReason = null;
     this.stats = computePlayerStats(this.save);
     // cenário sorteado a cada run, nunca igual ao anterior
-    const biome = rollBiome(this.save.lastBiome);
+    // cenário fixo do ato: morrer e recomeçar o mesmo ato mantém o mesmo cenário
+    const biome = biomeForAct(actId);
     this.save.lastBiome = biome;
     this.run = this.createRun(startPct, undefined, undefined, biome);
     this.save.run = { startPct, x: this.run.player.x, hp: this.run.player.hp, biome };
@@ -614,9 +650,17 @@ export class GameEngine {
     s.materials[rarity] -= CRAFT_COST;
     s.gold -= gold;
     const type = forceType ?? pick(CRAFT_TYPES);
-    const item = generateItem(rarity, ilvl, CLASSES[s.classId].base, { type, baseId: craftBaseFor(type, s.classId).id });
+    // 5% de chance de sair 1 raridade acima (Lendário é o teto)
+    const upgraded = rarity !== 'legendary' && chance(CRAFT_RARITY_UP_CHANCE);
+    const finalRarity = upgraded ? RARITIES[RARITIES.indexOf(rarity) + 1] : rarity;
+    const item = generateItem(finalRarity, ilvl, CLASSES[s.classId].base, { type, baseId: craftBaseFor(type, s.classId).id });
     s.inventory.push(item);
-    this.addLog(`Craft: ${item.name} [${RARITY_INFO[rarity].label}]`, RARITY_INFO[rarity].color);
+    if (upgraded) {
+      this.addLog(`✨ SORTE NA FORJA! ${RARITY_INFO[rarity].label} virou ${RARITY_INFO[finalRarity].label}: ${item.name}`, RARITY_INFO[finalRarity].color);
+      this.fx({ kind: 'text', x: this.run.player.x, z: 0, y: 3.4, ttl: 1.8, color: RARITY_INFO[finalRarity].color, text: `✨ ${RARITY_INFO[finalRarity].label.toUpperCase()}!`, size: 1.5 });
+    } else {
+      this.addLog(`Craft: ${item.name} [${RARITY_INFO[finalRarity].label}]`, RARITY_INFO[finalRarity].color);
+    }
     return item;
   }
 
@@ -690,6 +734,86 @@ export class GameEngine {
       if (!best || attrCost(this.save, best, 1) > this.save.gold - Math.max(0, reserve)) break;
       if (!this.buyAttribute(best, 1)) break;
     }
+  }
+
+  // ---------- progresso offline (stamina) ----------
+  private trackRate(k: keyof PlayerSaveState['offline']['rate'], v: number) {
+    if (this.quiet) return;
+    const r = this.save.offline.rate;
+    r[k] += v;
+    if (r.secs > OFFLINE_RATE_WINDOW) {
+      // janela deslizante: mantém só ~a última hora de jogo
+      const f = OFFLINE_RATE_WINDOW / r.secs;
+      r.secs *= f; r.gold *= f; r.xp *= f; r.kills *= f; r.drops *= f;
+    }
+  }
+
+  /** Tempo real com o jogo aberto: acumula stamina (máx. 12 h) e marca a última presença. */
+  tickOnline(realDt: number) {
+    const o = this.save.offline;
+    o.stamina = Math.min(OFFLINE_STAMINA_CAP, o.stamina + realDt);
+    o.lastSeen = Date.now();
+  }
+
+  /**
+   * Aba aberta mas em segundo plano (o navegador pausa o jogo): joga de verdade o tempo
+   * perdido, em alta velocidade. Não gasta stamina — conta como tempo online.
+   */
+  advance(realSecs: number) {
+    const STEP = 0.25; // mesmo limite por chamada do update normal
+    let left = realSecs;
+    while (left > 0) {
+      const d = Math.min(STEP, left);
+      this.update(d);
+      left -= d;
+    }
+    this.tickOnline(realSecs);
+  }
+
+  /**
+   * Converte tempo fora (aba FECHADA) em ganhos, pagando com stamina. Usa o ritmo da última hora de jogo
+   * (ouro, XP, abates e drops por segundo) no ato atual. Devolve o relatório para a tela de boas-vindas.
+   */
+  applyOffline(awaySecs: number): OfflineReport | null {
+    const s = this.save;
+    const o = s.offline;
+    o.lastSeen = Date.now();
+    if (awaySecs < OFFLINE_MIN_AWAY) return null;
+    const used = Math.min(awaySecs, o.stamina);
+    const rep: OfflineReport = { away: awaySecs, used: 0, staminaLeft: o.stamina, gold: 0, xp: 0, levels: 0, kills: 0, items: {}, salvaged: 0, noRate: o.rate.secs < 60 };
+    if (used < 1 || rep.noRate) return rep;
+    o.stamina -= used;
+    const k = used / o.rate.secs;
+    const whole = (x: number) => Math.floor(x) + (Math.random() < x - Math.floor(x) ? 1 : 0);
+    this.quiet = true;
+    try {
+      rep.gold = Math.round(o.rate.gold * k);
+      rep.xp = Math.round(o.rate.xp * k);
+      rep.kills = Math.round(o.rate.kills * k);
+      s.gold += rep.gold;
+      s.stats.kills += rep.kills;
+      const lv0 = s.level;
+      this.gainXp(rep.xp);
+      rep.levels = s.level - lv0;
+      // itens: mesmo ritmo de drops, sorteados nas tabelas do ato atual (mochila cheia → material)
+      const act = this.act;
+      const drops = Math.min(400, whole(o.rate.drops * k));
+      const bag0 = s.inventory.length;
+      for (let i = 0; i < drops; i++) {
+        const pct = rand(0, 100);
+        const r = rollRarity(act, pct, false);
+        rep.items[r] = (rep.items[r] ?? 0) + 1;
+        this.lootItem(generateItem(r, itemLevelAt(act, pct), CLASSES[s.classId].base));
+      }
+      rep.salvaged = drops - (s.inventory.length - bag0);
+    } finally {
+      this.quiet = false;
+    }
+    rep.used = used;
+    rep.staminaLeft = o.stamina;
+    this.refreshStats();
+    this.addLog(`🌙 Offline: ${Math.round(used / 60)} min → +${rep.gold.toLocaleString('pt-BR')} ouro, +${rep.levels} nível(is)`, '#93c5fd');
+    return rep;
   }
 
   // ---------- talentos ----------

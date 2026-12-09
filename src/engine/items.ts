@@ -33,24 +33,36 @@ export const itemClasses = (item: Item) => ITEM_BASE_BY_ID[item.baseId]?.classes
 // ---------------------------------------------------------------------
 export const TIER_MIN_LEVEL = [1, 15, 30, 50, 75];
 // T1 fica em torno do valor-base antigo (~0,95x); cada tier acima soma ~15%
-export const TIER_RANGE: [number, number][] = [[0.85, 1.05], [1.0, 1.2], [1.15, 1.35], [1.3, 1.5], [1.45, 1.7]];
-const TIER_WEIGHT = [50, 30, 15, 4, 1];
+// faixas mais próximas: o tier refina o item, quem manda é a raridade
+export const TIER_RANGE: [number, number][] = [[0.9, 1.05], [1.0, 1.15], [1.1, 1.25], [1.2, 1.35], [1.3, 1.45]];
+// T5 é raríssimo (peso 0,2): ~1% em Incomum, ~3% em Raro, ~7% em Épico, ~11% em Lendário
+const TIER_WEIGHT = [50, 30, 15, 4, 0.2];
+/** Tier mínimo garantido por raridade (limitado ao que o nível do item libera). */
+const MIN_TIER: Record<Rarity, number> = { common: 1, uncommon: 1, rare: 1, epic: 2, legendary: 3 };
 export const maxTierFor = (itemLevel: number) => TIER_MIN_LEVEL.filter((l) => itemLevel >= l).length;
 
 export function rollTier(rarity: Rarity, itemLevel: number): number {
   const r = RARITIES.indexOf(rarity);
   const avail = maxTierFor(itemLevel);
-  const w = Array.from({ length: avail }, (_, i) => TIER_WEIGHT[i] * Math.pow(1 + r * 0.6, i));
+  const lo = Math.min(avail, MIN_TIER[rarity]);
+  const w = Array.from({ length: avail }, (_, i) => (i + 1 < lo ? 0 : TIER_WEIGHT[i] * Math.pow(1 + r * 0.9, i)));
   let x = Math.random() * w.reduce((a, b) => a + b, 0);
   for (let i = 0; i < avail; i++) { x -= w[i]; if (x <= 0) return i + 1; }
   return avail;
 }
 
+/**
+ * Peso do nível do item nos status fixos. Antes era 1 + 0,25/nível, o que fazia um
+ * Incomum ~17 níveis acima empatar com um Épico. Agora a base é maior e a inclinação
+ * menor: a raridade passa a valer mais que poucos níveis de diferença.
+ */
+export const levelFactor = (itemLevel: number) => 2 * (1 + (itemLevel - 1) * 0.08);
+
 /** Valor final de um status: escala por nível do item, raridade e o multiplicador do tier. */
 export function scaleStat(k: StatKey, v: number, rarity: Rarity, itemLevel: number, m = 1) {
   const r = RARITY_INFO[rarity];
   if (PCT_STATS.includes(k)) return +(v * Math.sqrt(r.statMult) * m).toFixed(3);
-  return Math.max(1, Math.round(v * (1 + (itemLevel - 1) * 0.25) * r.statMult * m));
+  return Math.max(1, Math.round(v * levelFactor(itemLevel) * r.statMult * m));
 }
 
 /** Rola um status num tier: devolve o valor e a faixa do tier. */

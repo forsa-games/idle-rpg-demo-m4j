@@ -1,9 +1,11 @@
+import { shownLevel } from '../data/acts';
 // Ferreiro: abas Criar / Melhorar / Quebrar.
 // Em "Criar" o jogador escolhe SÓ a raridade (com custo); o tipo do item é SORTEADO
 // entre os 10 tipos (arma e mão secundária sempre da sua classe).
 import { useState } from 'react';
 import { create } from 'zustand';
-import { CRAFT_COST, inventoryCapacity, RARITY_INFO, STAT_LABEL } from '../data/constants';
+import { CRAFT_COST, CRAFT_RARITY_UP_CHANCE, inventoryCapacity, RARITY_INFO, STAT_LABEL } from '../data/constants';
+import { CLASSES } from '../data/classes';
 import { AFFIX_POOL, SLOT_LABEL } from '../data/items';
 import { priceMult, salvageBonus } from '../data/talents';
 import { craftItemLevel } from '../engine/GameEngine';
@@ -19,8 +21,8 @@ import { VipAutoSalvage } from './VipAutoSalvage';
 type Mode = 'craft' | 'upgrade' | 'salvage';
 
 // escolhas do ferreiro ficam lembradas enquanto a página estiver aberta
-const useForge = create<{ mode: Mode; rarity: Rarity; lastId: string | null; set: (p: Partial<{ mode: Mode; rarity: Rarity; lastId: string | null }>) => void }>()((set) => ({
-  mode: 'craft', rarity: 'uncommon', lastId: null,
+const useForge = create<{ mode: Mode; rarity: Rarity; lastId: string | null; lucky: boolean; set: (p: Partial<{ mode: Mode; rarity: Rarity; lastId: string | null; lucky: boolean }>) => void }>()((set) => ({
+  mode: 'craft', rarity: 'uncommon', lastId: null, lucky: false,
   set: (p) => set(p),
 }));
 
@@ -46,7 +48,7 @@ export function ForgeTab() {
 function CraftPanel() {
   const save = useGame((s) => s.snap!.save);
   const dispatch = useGame((s) => s.dispatch);
-  const { rarity, lastId, set } = useForge();
+  const { rarity, lastId, lucky, set } = useForge();
   const ilvl = craftItemLevel(save);
   const r = RARITY_INFO[rarity];
   const gold = craftGold(rarity, ilvl, save);
@@ -59,7 +61,8 @@ function CraftPanel() {
   const doCraft = () => {
     let made: Item | null = null;
     dispatch((e) => { made = e.craft(rarity); });
-    set({ lastId: (made as Item | null)?.id ?? null });
+    const it = made as Item | null;
+    set({ lastId: it?.id ?? null, lucky: !!it && it.rarity !== rarity });
   };
 
   return (
@@ -93,7 +96,7 @@ function CraftPanel() {
             style={{ background: `radial-gradient(circle, ${r.color}55, #120c18 75%)` }}>🎲</div>
           <div className="min-w-0">
             <div className="font-black text-[18px] g-shadow-text" style={{ color: r.color }}>Item {r.label} · tipo aleatório</div>
-            <div className="text-[12px] text-[#d8c9e8]">O espaço é <b className="text-amber-300">sorteado</b> ao criar. Arma e mão secundária saem sempre da sua classe.</div>
+            <div className="text-[12px] text-[#d8c9e8]">O espaço é <b className="text-amber-300">sorteado</b> ao criar. Arma e mão secundária saem sempre da sua classe.{rarity !== 'legendary' && <> <b className="text-amber-300">{Math.round(CRAFT_RARITY_UP_CHANCE * 100)}%</b> de chance de sair 1 raridade acima.</>}</div>
           </div>
         </div>
         <div>
@@ -105,10 +108,10 @@ function CraftPanel() {
           </div>
         </div>
         <div className="grid grid-cols-2 gap-1.5 text-[12px]">
-          <div className="g-inset px-2 py-1"><span className="g-label">Nível do item</span><div className="font-black text-[15px]">{ilvl}</div></div>
+          <div className="g-inset px-2 py-1"><span className="g-label">Nível do item</span><div className="font-black text-[15px]">{shownLevel(ilvl)}</div></div>
           <div className="g-inset px-2 py-1"><span className="g-label">Atributos extras</span><div className="font-black text-[15px]" style={{ color: r.color }}>{r.affixes > 0 ? `+${r.affixes} sorteados` : 'nenhum'}</div></div>
         </div>
-        {r.affixes > 0 && <div className="text-[11px] text-[#b9a6cc]">Extras sorteados entre: {AFFIX_POOL.map((a) => STAT_LABEL[a.stat]).join(', ')}</div>}
+        {r.affixes > 0 && <div className="text-[11px] text-[#b9a6cc]">Extras sorteados entre: {AFFIX_POOL.filter((a) => a.stat !== (CLASSES[save.classId].damageType === 'magic' ? 'atk' : 'matk')).map((a) => STAT_LABEL[a.stat]).join(', ')}</div>}
       </div>
 
       {/* 3. custo + criar */}
@@ -125,16 +128,18 @@ function CraftPanel() {
 
       {/* resultado */}
       {last && (
-        <div key={last.id} className="g-anim-in g-inset p-2.5 flex flex-col gap-2" style={{ boxShadow: `inset 0 0 0 2px ${rarityColor(last.rarity)}, 0 0 16px ${rarityColor(last.rarity)}55` }}>
+        <div key={last.id} className="g-anim-in g-inset p-2.5 flex flex-col gap-2" style={{ boxShadow: `inset 0 0 0 ${lucky ? 3 : 2}px ${rarityColor(last.rarity)}, 0 0 ${lucky ? 28 : 16}px ${rarityColor(last.rarity)}${lucky ? 'aa' : '55'}` }}>
           <div className="flex items-center justify-between">
-            <span className="g-label text-emerald-300">✔ Saiu: {SLOT_LABEL[last.type]}!</span>
+            {lucky
+              ? <span className="g-label font-black" style={{ color: rarityColor(last.rarity) }}>✨ SORTE NA FORJA! Saiu {RARITY_INFO[last.rarity].label} · {SLOT_LABEL[last.type]}</span>
+              : <span className="g-label text-emerald-300">✔ Saiu: {SLOT_LABEL[last.type]}!</span>}
             <span className="text-[10px] text-[#9d8ab3]">passe o mouse para comparar</span>
           </div>
           <div className="flex items-center gap-2.5">
             <div {...tip(() => <ItemTip item={last} />)}><ItemIcon item={last} size={56} /></div>
             <div className="flex-1 min-w-0" {...tip(() => <ItemTip item={last} />)}>
               <div className="font-black text-[16px] g-shadow-text truncate" style={{ color: rarityColor(last.rarity) }}>{last.name}</div>
-              <div className="text-[11px] text-[#b9a6cc]">{RARITY_INFO[last.rarity].label} · {SLOT_LABEL[last.type]} · Nv {last.itemLevel}</div>
+              <div className="text-[11px] text-[#b9a6cc]">{RARITY_INFO[last.rarity].label} · {SLOT_LABEL[last.type]} · Nv {shownLevel(last.itemLevel)}</div>
             </div>
             <button className="g-btn g-green g-sm" disabled={!canUse(last, save.classId)} onClick={() => { dispatch((e) => e.equip(last.id)); set({ lastId: null }); }}>Equipar</button>
           </div>

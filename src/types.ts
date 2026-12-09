@@ -172,6 +172,29 @@ export interface Settings {
   autoSalvageKeepUpgrades: boolean; // não quebra itens melhores que os equipados
 }
 
+/**
+ * Progresso offline com "stamina": cada segundo com o jogo aberto vira 1 segundo de
+ * stamina (máx. 12 h). Ao voltar, o tempo fora é pago com stamina e convertido em
+ * ganhos usando o ritmo medido na última hora de jogo.
+ */
+export interface OfflineState {
+  stamina: number;   // segundos guardados (≤ OFFLINE_STAMINA_CAP)
+  lastSeen: number;  // Date.now() da última vez que o jogo estava aberto
+  rate: { secs: number; gold: number; xp: number; kills: number; drops: number }; // ganhos recentes por tempo de jogo
+}
+export interface OfflineReport {
+  away: number;      // segundos fora
+  used: number;      // stamina gasta (segundos convertidos em ganhos)
+  staminaLeft: number;
+  gold: number;
+  xp: number;
+  levels: number;
+  kills: number;
+  items: Partial<Record<Rarity, number>>;
+  salvaged: number;  // itens que viraram material (mochila cheia / auto-quebrar)
+  noRate: boolean;   // ainda não há ritmo medido (jogou pouco)
+}
+
 export interface PlayerSaveState {
   version: number;
   updatedAt: number;
@@ -192,6 +215,7 @@ export interface PlayerSaveState {
   lastBiome: BiomeId | null;
   /** talentos: id → rank */
   talents: Record<string, number>;
+  offline: OfflineState;
   settings: Settings;
   /** skin escolhida por classe base (vale também para a ascensão) */
   skins: Partial<Record<BaseClassId, string>>;
@@ -247,6 +271,7 @@ export interface MonsterEntity {
   atk: number; armor: number;
   attackCd: number;
   specialCd: number;      // boss
+  chargeCd?: number;      // boss: recarga da Investida
   engageDist: number;     // distância que mantém do player
   isBoss: boolean;
   isElite?: boolean;
@@ -283,7 +308,7 @@ export interface RunState {
   nextSpawnX: number;
   bossSpawned: boolean;
   secondChanceUsed?: boolean; // talento Segunda Chance (1x por run)
-  biome: BiomeId;          // cenário sorteado desta run
+  biome: BiomeId;          // cenário fixo do ato desta run
   fx: FxEvent[];
   /** fração do passo fixo já acumulada (0..1) — o renderer interpola com ela */
   alpha: number;

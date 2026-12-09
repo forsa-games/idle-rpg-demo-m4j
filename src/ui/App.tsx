@@ -4,6 +4,7 @@ import { GameCanvas } from './GameCanvas';
 import { BossBar, Hud, LootLog, SkillBar } from './Hud';
 import { RunModal } from './RunModal';
 import { SidePanel } from './SidePanel';
+import { OfflineModal } from './OfflineModal';
 import { TooltipLayer } from './Tooltip';
 
 export function App() {
@@ -18,6 +19,7 @@ export function App() {
       <SkillBar />
       <LootLog />
       <RunModal />
+      <OfflineModal />
       <TooltipLayer />
     </div>
   );

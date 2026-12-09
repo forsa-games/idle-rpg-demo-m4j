@@ -39,7 +39,7 @@ const MAIN_BY_CLASS: Record<BaseClassId, { label: string; icon: string; color: s
 /**
  * Os 3 atributos, adaptados à classe:
  *  Principal  → +2 ATQ (físicos) ou +2 ATQ Mág (mago) e +1% de dano
- *  Agilidade  → +1,5% Vel. Atq e +1,5% Dano Crítico (NÃO dá chance de crítico)
+ *  Agilidade  → +1,5% Vel. Atq e +1% Dano Crítico (NÃO dá chance de crítico)
  *  Vitalidade → +15 Vida, +0,8 DEF, +0,2 Regen
  */
 export function attrInfo(attr: AttrKey, base: BaseClassId): AttrInfo {
@@ -48,7 +48,7 @@ export function attrInfo(attr: AttrKey, base: BaseClassId): AttrInfo {
     const magic = base === 'mage';
     return { ...m, desc: magic ? '+2 ATQ Mág' : '+2 ATQ', flat: magic ? { matk: 2 } : { atk: 2 }, pct: {} };
   }
-  if (attr === 'agi') return { label: 'Agilidade', icon: '⚡', color: '#fde047', desc: '+1,5% Vel. Atq, +1,5% Dano Crít', flat: { critMult: 0.015 }, pct: { atkSpeed: 0.015 } };
+  if (attr === 'agi') return { label: 'Agilidade', icon: '⚡', color: '#fde047', desc: '+1,5% Vel. Atq, +1% Dano Crít', flat: { critMult: 0.01 }, pct: { atkSpeed: 0.015 } };
   return { label: 'Vitalidade', icon: '❤️', color: '#f9a8d4', desc: '+15 Vida, +0,8 DEF, +0,2 Regen', flat: { maxHp: 15, def: 0.8, hpRegen: 0.2 }, pct: {} };
 }
 

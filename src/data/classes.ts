@@ -19,7 +19,7 @@ const knight: ClassDef = {
   ...swordsman, id: 'knight', tier: 1, name: 'Cavaleiro', role: 'Tanque / AoE pesado',
   ascendsTo: 'paladin', ascendLevel: 50,
   baseStats: { ...swordsman.baseStats, maxHp: 200, def: 14, atk: 16 },
-  growth: { maxHp: 34, atk: 4.5, def: 2.7, hpRegen: 0.8 },
+  growth: { maxHp: 34, atk: 5.0, def: 2.7, hpRegen: 0.8 },
   skills: [
     { id: 'holy', name: 'Impacto Sagrado', description: '360% ATQ em um alvo.', kind: 'strike', damageType: 'physical', multiplier: 3.6, cooldown: 4, color: '#fde68a' },
     { id: 'quake', name: 'Terremoto', description: '220% ATQ em área (raio 3.5).', kind: 'aoe', damageType: 'physical', multiplier: 2.2, cooldown: 6, radius: 3.5, color: '#f97316' },
@@ -46,13 +46,13 @@ const mage: ClassDef = {
 const archmage: ClassDef = {
   ...mage, id: 'archmage', tier: 1, name: 'Arquimago', role: 'Explosão em área',
   ascendsTo: 'arcanist', ascendLevel: 50,
-  baseStats: { ...mage.baseStats, maxHp: 135, matk: 22, def: 7 },
-  growth: { maxHp: 24, matk: 4.6, def: 1.6, hpRegen: 0.5 },
+  baseStats: { ...mage.baseStats, maxHp: 135, matk: 22, def: 7, atkSpeed: 1.25 },
+  growth: { maxHp: 34, matk: 7.8, def: 2.8, hpRegen: 0.8 },
   skills: [
     { id: 'meteor', name: 'Meteoro', description: '350% ATQ Mág em área (raio 3).', kind: 'aoe', damageType: 'magic', multiplier: 3.5, cooldown: 6, radius: 3, color: '#ef4444' },
     { id: 'storm', name: 'Tempestade Arcana', description: '200% ATQ Mág em área (raio 4.5).', kind: 'aoe', damageType: 'magic', multiplier: 2.0, cooldown: 8, radius: 4.5, color: '#c084fc' },
   ],
-  passive: { id: 'archmind', name: 'Sabedoria Ancestral', description: '+50% ATQ Mág, +10% Crítico, +30% Vida, +30% DEF.', bonusPct: { matk: 0.5, critChance: 0.1, maxHp: 0.3, def: 0.3 } },
+  passive: { id: 'archmind', name: 'Sabedoria Ancestral', description: '+90% ATQ Mág, +12% Crítico, +50% Vida, +50% DEF.', bonusPct: { matk: 0.9, critChance: 0.12, maxHp: 0.5, def: 0.5 } },
   color: '#4f46e5',
 };
 
@@ -74,13 +74,13 @@ const archer: ClassDef = {
 const hunter: ClassDef = {
   ...archer, id: 'hunter', tier: 1, name: 'Caçador', role: 'Crítico extremo',
   ascendsTo: 'sharpshooter', ascendLevel: 50,
-  baseStats: { ...archer.baseStats, maxHp: 140, atk: 14, def: 7, atkSpeed: 1.3, critChance: 0.15 },
-  growth: { maxHp: 18, atk: 2.7, def: 1.3, hpRegen: 0.3 },
+  baseStats: { ...archer.baseStats, maxHp: 140, atk: 12, def: 7, atkSpeed: 1.1, critChance: 0.09 },
+  growth: { maxHp: 18, atk: 1.8, def: 1.3, hpRegen: 0.3 },
   skills: [
     { id: 'snipe', name: 'Tiro Certeiro', description: '250% ATQ, sempre crítico.', kind: 'strike', damageType: 'physical', multiplier: 2.5, cooldown: 3, guaranteedCrit: true, color: '#facc15' },
     { id: 'frenzy', name: 'Rajada', description: '+40% Vel. Atq por 4s.', kind: 'buff', damageType: 'physical', multiplier: 0, cooldown: 10, buff: { stat: 'atkSpeed', pct: 0.4, duration: 4 }, color: '#fb7185' },
   ],
-  passive: { id: 'predator', name: 'Predador', description: '+15% Crítico, +20% Dano Crít, +20% Vel. Atq.', bonusPct: { critChance: 0.15, critMult: 0.2, atkSpeed: 0.2 } },
+  passive: { id: 'predator', name: 'Predador', description: '+12% Crítico, +12% Vel. Atq.', bonusPct: { critChance: 0.12, atkSpeed: 0.12 } },
   color: '#16a34a',
 };
 
