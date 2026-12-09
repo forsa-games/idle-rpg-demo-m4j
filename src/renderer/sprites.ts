@@ -180,6 +180,24 @@ function drawHumanoid(pal: SkinPalette, weapon: Weapon, pose: Pose, tier: number
 function drawTierMarks(ctx: CanvasRenderingContext2D, tier: number, dy: number) {
   if (tier <= 0) return;
   const y = OY - 2 + dy;
+  if (tier >= 4) {
+    //  tier 4 (Nv 150) coroa imperial negra com rubi + ombreiras de platina
+    //  tier 5 (Nv 250) coroa imperial dourada com diamante + auréola + ombreiras douradas
+    const metal = tier === 5 ? '#fde047' : '#1f2937';
+    const gem = tier === 5 ? '#f0f9ff' : '#ef4444';
+    if (tier === 5) px(ctx, '#fef9c3', OX + 5, y - 4, 8, 1); // auréola
+    px(ctx, metal, OX + 5, y + 1, 8, 1);
+    px(ctx, metal, OX + 5, y - 1, 1, 2); px(ctx, metal, OX + 12, y - 1, 1, 2);
+    px(ctx, metal, OX + 7, y - 1, 1, 2); px(ctx, metal, OX + 10, y - 1, 1, 2);
+    px(ctx, metal, OX + 8, y - 2, 2, 3);
+    px(ctx, gem, OX + 8, y, 2, 1);
+    px(ctx, gem, OX + 6, y + 1); px(ctx, gem, OX + 11, y + 1);
+    const sh = tier === 5 ? '#fbbf24' : '#e5e7eb';
+    const sy = OY + 11 + dy;
+    px(ctx, sh, OX, sy, 4, 2); px(ctx, sh, OX + 12, sy, 4, 2);
+    px(ctx, shade(sh, -0.3), OX, sy + 1, 4, 1); px(ctx, shade(sh, -0.3), OX + 12, sy + 1, 4, 1);
+    return;
+  }
   const metal = tier === 3 ? '#e5e7eb' : '#facc15';
   const gem = tier === 1 ? '#ef4444' : tier === 2 ? '#3b82f6' : '#a855f7';
   if (tier === 3) {

@@ -102,7 +102,7 @@ const paladin: ClassDef = {
 };
 const sovereign: ClassDef = {
   ...paladin, id: 'sovereign', tier: 3, name: 'Soberano', role: 'Rei da linha de frente',
-  ascendsTo: undefined, ascendLevel: undefined,
+  ascendsTo: 'warlord', ascendLevel: 150,
   growth: { maxHp: 46, atk: 5.8, def: 3.4, hpRegen: 1.2 },
   skills: [
     { id: 'judgment', name: 'Julgamento do Rei', description: '600% ATQ em um alvo, sempre crítico.', kind: 'strike', damageType: 'physical', multiplier: 6, cooldown: 4, guaranteedCrit: true, color: '#fbbf24' },
@@ -125,7 +125,7 @@ const arcanist: ClassDef = {
 };
 const etherlord: ClassDef = {
   ...arcanist, id: 'etherlord', tier: 3, name: 'Senhor do Éter', role: 'Domínio do éter',
-  ascendsTo: undefined, ascendLevel: undefined,
+  ascendsTo: 'primordial', ascendLevel: 150,
   growth: { maxHp: 30, matk: 5.9, def: 2.0, hpRegen: 0.7 },
   skills: [
     { id: 'starfall', name: 'Colapso Estelar', description: '560% ATQ Mág em área (raio 4).', kind: 'aoe', damageType: 'magic', multiplier: 5.6, cooldown: 6, radius: 4, color: '#a78bfa' },
@@ -148,7 +148,7 @@ const sharpshooter: ClassDef = {
 };
 const shadow: ClassDef = {
   ...sharpshooter, id: 'shadow', tier: 3, name: 'Sombra Letal', role: 'Assassino à distância',
-  ascendsTo: undefined, ascendLevel: undefined,
+  ascendsTo: 'reaper', ascendLevel: 150,
   growth: { maxHp: 24, atk: 3.5, def: 1.7, hpRegen: 0.5 },
   skills: [
     { id: 'deathmark', name: 'Marca da Morte', description: '420% ATQ, sempre crítico.', kind: 'strike', damageType: 'physical', multiplier: 4.2, cooldown: 3, guaranteedCrit: true, color: '#f43f5e' },
@@ -158,13 +158,91 @@ const shadow: ClassDef = {
   color: '#4c1d95',
 };
 
-export const CLASSES: Record<ClassId, ClassDef> = {
-  swordsman, knight, paladin, sovereign,
-  mage, archmage, arcanist, etherlord,
-  archer, hunter, sharpshooter, shadow,
+// ---------------------------------------------------------------------
+//  Ascensões de Nv 150 (tier 4) e Nv 250 (tier 5) — para depois do Nv 100,
+//  agora que o nível não tem teto. Mesmo padrão das anteriores: crescimento
+//  por nível ~+12%, habilidades ~+25% e passiva maior a cada passo. O Arqueiro
+//  (já a classe mais forte) ganha um pouco menos de dano por passo.
+// ---------------------------------------------------------------------
+const warlord: ClassDef = {
+  ...sovereign, id: 'warlord', tier: 4, name: 'Imperador da Guerra', role: 'Conquistador imparável',
+  ascendsTo: 'wargod', ascendLevel: 250,
+  growth: { maxHp: 52, atk: 6.5, def: 3.8, hpRegen: 1.4 },
+  skills: [
+    { id: 'conquest', name: 'Golpe do Conquistador', description: '750% ATQ em um alvo, sempre crítico.', kind: 'strike', damageType: 'physical', multiplier: 7.5, cooldown: 4, guaranteedCrit: true, color: '#fb923c' },
+    { id: 'warcry', name: 'Rugido de Guerra', description: '420% ATQ em área (raio 5).', kind: 'aoe', damageType: 'physical', multiplier: 4.2, cooldown: 6, radius: 5, color: '#ef4444' },
+  ],
+  passive: { id: 'empire', name: 'Império', description: '+70% Vida, +60% DEF, +80% ATQ, +12% Crítico, +20% Dano Crít.', bonusPct: { maxHp: 0.7, def: 0.6, atk: 0.8, critChance: 0.12, critMult: 0.2 } },
+  color: '#ea580c',
+};
+const wargod: ClassDef = {
+  ...warlord, id: 'wargod', tier: 5, name: 'Deus da Guerra', role: 'Lenda viva do campo de batalha',
+  ascendsTo: undefined, ascendLevel: undefined,
+  growth: { maxHp: 60, atk: 7.4, def: 4.3, hpRegen: 1.6 },
+  skills: [
+    { id: 'divinewrath', name: 'Ira Divina', description: '950% ATQ em um alvo, sempre crítico.', kind: 'strike', damageType: 'physical', multiplier: 9.5, cooldown: 4, guaranteedCrit: true, color: '#fde047' },
+    { id: 'ragnarok', name: 'Ragnarok', description: '520% ATQ em área (raio 5.5).', kind: 'aoe', damageType: 'physical', multiplier: 5.2, cooldown: 6, radius: 5.5, color: '#f43f5e' },
+  ],
+  passive: { id: 'godhood', name: 'Divindade', description: '+85% Vida, +70% DEF, +100% ATQ, +15% Crítico, +30% Dano Crít.', bonusPct: { maxHp: 0.85, def: 0.7, atk: 1.0, critChance: 0.15, critMult: 0.3 } },
+  color: '#b91c1c',
 };
 
-/** Linha de evolução completa de uma classe base (base → Nv 8 → Nv 50 → Nv 100). */
+const primordial: ClassDef = {
+  ...etherlord, id: 'primordial', tier: 4, name: 'Arcano Primordial', role: 'Magia da origem',
+  ascendsTo: 'cosmic', ascendLevel: 250,
+  growth: { maxHp: 34, matk: 6.6, def: 2.3, hpRegen: 0.8 },
+  skills: [
+    { id: 'genesis', name: 'Gênese', description: '700% ATQ Mág em área (raio 4.5).', kind: 'aoe', damageType: 'magic', multiplier: 7.0, cooldown: 6, radius: 4.5, color: '#2dd4bf' },
+    { id: 'voidstorm', name: 'Tempestade do Vazio', description: '400% ATQ Mág em área (raio 6).', kind: 'aoe', damageType: 'magic', multiplier: 4.0, cooldown: 7, radius: 6, color: '#818cf8' },
+  ],
+  passive: { id: 'origin', name: 'Origem', description: '+100% ATQ Mág, +17% Crítico, +25% Dano Crít, +50% Vida, +45% DEF.', bonusPct: { matk: 1.0, critChance: 0.17, critMult: 0.25, maxHp: 0.5, def: 0.45 } },
+  color: '#14b8a6',
+};
+const cosmic: ClassDef = {
+  ...primordial, id: 'cosmic', tier: 5, name: 'Avatar Cósmico', role: 'O universo em pessoa',
+  ascendsTo: undefined, ascendLevel: undefined,
+  growth: { maxHp: 38, matk: 7.5, def: 2.6, hpRegen: 0.9 },
+  skills: [
+    { id: 'supernova', name: 'Supernova', description: '880% ATQ Mág em área (raio 5).', kind: 'aoe', damageType: 'magic', multiplier: 8.8, cooldown: 6, radius: 5, color: '#fbbf24' },
+    { id: 'blackhole', name: 'Buraco Negro', description: '500% ATQ Mág em área (raio 6.5).', kind: 'aoe', damageType: 'magic', multiplier: 5.0, cooldown: 7, radius: 6.5, color: '#6d28d9' },
+  ],
+  passive: { id: 'cosmos', name: 'Cosmos', description: '+125% ATQ Mág, +20% Crítico, +35% Dano Crít, +60% Vida, +50% DEF.', bonusPct: { matk: 1.25, critChance: 0.2, critMult: 0.35, maxHp: 0.6, def: 0.5 } },
+  color: '#60a5fa',
+};
+
+const reaper: ClassDef = {
+  ...shadow, id: 'reaper', tier: 4, name: 'Ceifador Fantasma', role: 'Morte silenciosa',
+  ascendsTo: 'eclipse', ascendLevel: 250,
+  growth: { maxHp: 27, atk: 3.9, def: 1.9, hpRegen: 0.55 },
+  skills: [
+    { id: 'soulreap', name: 'Ceifar Almas', description: '520% ATQ, sempre crítico.', kind: 'strike', damageType: 'physical', multiplier: 5.2, cooldown: 3, guaranteedCrit: true, color: '#94a3b8' },
+    { id: 'phantomvolley', name: 'Saraivada Fantasma', description: '300% ATQ em área (raio 4).', kind: 'aoe', damageType: 'physical', multiplier: 3.0, cooldown: 6, radius: 4, color: '#a78bfa' },
+  ],
+  passive: { id: 'phantom', name: 'Fantasma', description: '+22% Crítico, +45% Dano Crít, +28% Vel. Atq, +30% Vida, +10% ATQ.', bonusPct: { critChance: 0.22, critMult: 0.45, atkSpeed: 0.28, maxHp: 0.3, atk: 0.1 } },
+  color: '#94a3b8',
+};
+const eclipse: ClassDef = {
+  ...reaper, id: 'eclipse', tier: 5, name: 'Eclipse', role: 'A flecha que apaga o sol',
+  ascendsTo: undefined, ascendLevel: undefined,
+  growth: { maxHp: 31, atk: 4.4, def: 2.1, hpRegen: 0.6 },
+  skills: [
+    { id: 'eclipseshot', name: 'Tiro do Eclipse', description: '650% ATQ, sempre crítico.', kind: 'strike', damageType: 'physical', multiplier: 6.5, cooldown: 3, guaranteedCrit: true, color: '#fcd34d' },
+    { id: 'darksun', name: 'Sol Negro', description: '380% ATQ em área (raio 4.5).', kind: 'aoe', damageType: 'physical', multiplier: 3.8, cooldown: 6, radius: 4.5, color: '#1e1b4b' },
+  ],
+  passive: { id: 'totality', name: 'Totalidade', description: '+25% Crítico, +60% Dano Crít, +30% Vel. Atq, +40% Vida, +20% ATQ.', bonusPct: { critChance: 0.25, critMult: 0.6, atkSpeed: 0.3, maxHp: 0.4, atk: 0.2 } },
+  color: '#e2e8f0',
+};
+
+export const CLASSES: Record<ClassId, ClassDef> = {
+  swordsman, knight, paladin, sovereign, warlord, wargod,
+  mage, archmage, arcanist, etherlord, primordial, cosmic,
+  archer, hunter, sharpshooter, shadow, reaper, eclipse,
+};
+
+/** Nível de cada ascensão por tier (0 = classe base). */
+export const TIER_LEVEL = [0, 8, 50, 100, 150, 250] as const;
+
+/** Linha de evolução completa de uma classe base (base → Nv 8 → 50 → 100 → 150 → 250). */
 export function classLine(base: BaseClassId): ClassDef[] {
   const out: ClassDef[] = [];
   let c: ClassDef | undefined = CLASSES[base];

@@ -1,10 +1,13 @@
 import { BASE_CLASSES, CLASSES } from '../data/classes';
+import { GAME_MODES, MODES } from '../data/modes';
 import { DEFAULT_SKIN } from '../data/skins';
 import { characterPreviewURL } from '../renderer/sprites';
 import { useGame } from '../state/gameStore';
 
 export function ClassSelect() {
   const newGame = useGame((s) => s.newGame);
+  const mode = useGame((s) => s.mode);
+  const switchMode = useGame((s) => s.switchMode);
   return (
     <div className="h-full overflow-y-auto flex flex-col items-center justify-center gap-6 p-6"
       style={{ background: 'linear-gradient(180deg, #24183f 0%, #6a4a8c 55%, #e48a72 85%, #ffd49a 100%)' }}>
@@ -13,6 +16,17 @@ export function ClassSelect() {
           IDLE ROGUELIKE
         </h1>
         <div className="text-[18px] font-bold text-white g-shadow-text mt-2">Protótipo · Ato I — Bosque Sombrio</div>
+      </div>
+      <div className="flex flex-col items-center gap-1.5">
+        <div className="g-panel px-5 py-2 text-[18px] font-bold text-amber-200">Modo de jogo</div>
+        <div className="flex gap-2">
+          {GAME_MODES.map((m) => (
+            <button key={m} className={`g-btn ${mode === m ? 'g-gold' : 'g-dark'} flex flex-col items-center leading-tight px-4 py-2`} onClick={() => switchMode(m)}>
+              <span className="text-[16px]">{MODES[m].icon} {MODES[m].name}</span>
+              <span className="text-[11px] font-normal opacity-85 max-w-[230px]">{MODES[m].desc}</span>
+            </button>
+          ))}
+        </div>
       </div>
       <div className="g-panel px-5 py-2 text-[18px] font-bold text-amber-200">Escolha sua classe</div>
       <div className="flex gap-5 flex-wrap justify-center">

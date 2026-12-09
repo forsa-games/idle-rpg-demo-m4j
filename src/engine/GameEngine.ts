@@ -4,15 +4,16 @@
 // =====================================================================
 import { CLASSES } from '../data/classes';
 import { actDef, actLevelAt, actProgress, checkpointCost, isPointUnlocked, maxUnlockedAct } from '../data/acts';
-import { BIOME_BY_ID, rollBiome } from '../data/biomes';
+import { BIOME_BY_ID, biomeForAct } from '../data/biomes';
 import { attrCost, AUTO_BUILD } from '../data/attributes';
 import {
-  AGGRO_RANGE, AUTO_RESTART_DELAY, BOSS_DROPS, BOSS_ENRAGE_AFTER, CRAFT_COST, DROP_CHANCE, ELITE_DROP_CHANCE, XP_GAIN_MULT, inventoryCapacity, LEVEL_CAP,
+  AGGRO_RANGE, AUTO_RESTART_DELAY, BOSS_DROPS, BOSS_ENRAGE_AFTER, CRAFT_COST, CRAFT_RARITY_UP_CHANCE, DROP_CHANCE, ELITE_DROP_CHANCE, XP_GAIN_MULT, inventoryCapacity,
   OUT_OF_COMBAT_REGEN, PACK_SPACING, RARITY_INFO, SIM_STEP, SPAWN_AHEAD, TOWN, VIP_BONUS,
 } from '../data/constants';
 import { COSMETIC_BY_ID, isUnlocked } from '../data/cosmetics';
 import { SKILL_FX_TTL } from '../data/skillFx';
-import { freeTalentPoints, hasSupreme, reqRank, salvageBonus, SUPREME, SUPREME_ID, supremeAvailable, talent, TALENT_BY_ID, talentRank, TREE_MAX_LEVEL } from '../data/talents';
+import { modeOf } from '../data/modes';
+import { freeTalentPoints, hasSupreme, reqRank, salvageBonus, SUPREME, SUPREME_ID, supremeAvailable, talent, TALENT_BY_ID, talentRank, levelGivesTalentPoint } from '../data/talents';
 import { SKIN_BY_ID } from '../data/skins';
 import { ATK_SCALE_PER_LEVEL, HP_SCALE_PER_LEVEL } from '../data/monsters';
 import { CHECKPOINTS, RARITIES } from '../types';
@@ -50,9 +51,8 @@ export function craftItemLevel(save: PlayerSaveState) {
   return Math.max(1, ...Object.values(save.acts).map((p) => itemLevelAt(actDef(p.actId), p.bestProgress)));
 }
 
-/** XP para o próximo nível: cresce rápido (Nv 50 e 100 são marcos difíceis). */
-/** Nv 1→2 = 100 XP (antes 40) · Nv 10 ≈ 4.500 · Nv 50 ≈ 122 mil · Nv 99 ≈ 500 mil */
-export const xpToNext = (level: number) => Math.floor(60 + 40 * Math.pow(level, 2.05));
+/** XP para o próximo nível — a curva depende do modo de jogo (data/modes.ts). */
+export const xpToNext = (level: number, save?: Pick<PlayerSaveState, 'mode'>) => modeOf(save ?? {}).xpToNext(level);
 
 export class GameEngine {
   save: PlayerSaveState;
@@ -71,7 +71,7 @@ export class GameEngine {
     this.save = save;
     this.stats = computePlayerStats(save);
     if (save.run) {
-      this.run = this.createRun(save.run.startPct, save.run.x, save.run.hp, save.run.biome ?? save.lastBiome ?? rollBiome());
+      this.run = this.createRun(save.run.startPct, save.run.x, save.run.hp);
     } else {
       this.run = this.createRun(0);
       this.run.status = 'choosing'; // pede ao jogador de onde começar
@@ -100,16 +100,16 @@ export class GameEngine {
     this.run.alpha = Math.min(1, this.acc / SIM_STEP);
   }
 
-  /** Ato atual = número do ato + cenário sorteado desta run */
+  /** Ato atual = número do ato + o cenário fixo dele */
   get act(): ActDef {
-    return actDef(this.save.currentAct, this.run?.biome);
+    return actDef(this.save.currentAct);
   }
 
   get progress() {
     return Math.max(0, Math.min(100, (this.run.player.x / this.act.length) * 100));
   }
 
-  private createRun(startPct: StartPoint, x?: number, hp?: number, biome: BiomeId = rollBiome(this.save.lastBiome)): RunState {
+  private createRun(startPct: StartPoint, x?: number, hp?: number, biome: BiomeId = biomeForAct(this.save.currentAct)): RunState {
     this.enraged = false;
     // 0% começa dentro da cidade; checkpoints começam na posição exata
     const startX = x ?? (startPct === 0 ? TOWN.startX : (startPct / 100) * actDef(this.save.currentAct, biome).length);
@@ -393,10 +393,13 @@ export class GameEngine {
     s.stats.kills++;
     this.fx({ kind: 'death', x: m.x, z: m.z, y: m.def.height / 2, ttl: 0.4, color: m.def.color, size: m.isBoss ? 3 : 1 });
 
+    const mode = modeOf(s);
     const reward = m.isBoss ? this.act.bossPower.reward : 1;
+    // chefe: XP escala menos que o ouro com o número do ato (antes o chefe do Ato IV dava ~4 níveis)
+    const xpReward = m.isBoss ? this.act.bossPower.xpReward : 1;
     const actGold = m.isBoss ? 1 : this.act.goldMult;
-    const xp = Math.round(m.def.xp * (1 + (m.level - 1) * 0.3) * reward * vip * (1 + talent(s, 'xpPct')) * XP_GAIN_MULT);
-    const gold = Math.round(m.def.gold * (1 + (m.level - 1) * 0.3) * rand(0.8, 1.2) * reward * actGold * vip * (1 + talent(s, 'goldPct') + (m.isBoss || m.isElite ? talent(s, 'eliteGold') : 0) + (hasSupreme(s) ? SUPREME.goldBonus : 0)));
+    const xp = Math.round(m.def.xp * (1 + (m.level - 1) * 0.3) * xpReward * vip * (1 + talent(s, 'xpPct')) * XP_GAIN_MULT * mode.xpMult);
+    const gold = Math.round(m.def.gold * (1 + (m.level - 1) * 0.3) * rand(0.8, 1.2) * reward * actGold * vip * mode.goldMult * (1 + talent(s, 'goldPct') + (m.isBoss || m.isElite ? talent(s, 'eliteGold') : 0) + (hasSupreme(s) ? SUPREME.goldBonus : 0)));
     s.gold += gold;
     this.gainXp(xp);
 
@@ -434,24 +437,26 @@ export class GameEngine {
       this.endAt = { actId: act.id, pct: 100 };
       this.addLog(`${act.bossName} derrotado! ${act.short} concluído!`, '#fbbf24');
       if (firstClear) {
-        this.addLog(`${actDef(act.id + 1).short} desbloqueado! (cenário sorteado ao entrar)`, '#c084fc');
+        const next = actDef(act.id + 1);
+        this.addLog(`${next.short} desbloqueado: ${BIOME_BY_ID[next.biome].icon} ${BIOME_BY_ID[next.biome].name}!`, '#c084fc');
       }
     }
   }
 
   private gainXp(amount: number) {
     const s = this.save;
-    if (s.level >= LEVEL_CAP) return;
+    const cap = modeOf(s).levelCap;
+    if (s.level >= cap) return;
     s.xp += amount;
-    while (s.level < LEVEL_CAP && s.xp >= xpToNext(s.level)) {
-      s.xp -= xpToNext(s.level);
+    while (s.level < cap && s.xp >= xpToNext(s.level, s)) {
+      s.xp -= xpToNext(s.level, s);
       s.level++;
       const p = this.run.player;
       this.stats = computePlayerStats(s, p.buffs);
       p.maxHp = this.stats.maxHp;
       p.hp = this.stats.maxHp;
       this.fx({ kind: 'text', x: p.x, z: 0, y: 3, ttl: 1.4, color: '#fbbf24', text: `NÍVEL ${s.level}!`, size: 1.6 });
-      this.addLog(`Subiu para o nível ${s.level}!${s.level <= TREE_MAX_LEVEL ? ' +1 ponto de talento' : ''}`, '#fbbf24');
+      this.addLog(`Subiu para o nível ${s.level}!${levelGivesTalentPoint(s.level) ? ' +1 ponto de talento' : ''}`, '#fbbf24');
       if (s.level === 100) this.addLog('👑 NÍVEL 100! Ponto Supremo liberado (Personagem › Talentos)', '#fde047');
       const asc = CLASSES[s.classId];
       if (asc.ascendLevel && s.level === asc.ascendLevel) this.addLog('Ascensão disponível! (Personagem › Classe)', '#c084fc');
@@ -493,6 +498,7 @@ export class GameEngine {
     }
     s.inventory.push(item);
     this.addLog(`Drop: ${item.name} [${RARITY_INFO[item.rarity].label}]`, color);
+    this.autoEquipIfOn();
   }
 
   private fx(e: Omit<FxEvent, 'id' | 't'>) {
@@ -517,8 +523,8 @@ export class GameEngine {
     this.autoT = 0;
     this.endReason = null;
     this.stats = computePlayerStats(this.save);
-    // cenário sorteado a cada run, nunca igual ao anterior
-    const biome = rollBiome(this.save.lastBiome);
+    // cenário fixo do ato: só muda quando você passa de ato (morrer não troca o cenário)
+    const biome = biomeForAct(actId);
     this.save.lastBiome = biome;
     this.run = this.createRun(startPct, undefined, undefined, biome);
     this.save.run = { startPct, x: this.run.player.x, hp: this.run.player.hp, biome };
@@ -574,15 +580,27 @@ export class GameEngine {
     this.refreshStats();
   }
 
-  autoEquip() {
+  /** Equipa os melhores itens da mochila. Retorna os itens que entraram no equipamento. */
+  autoEquip(): Item[] {
     const s = this.save;
+    const equipped: Item[] = [];
     const sorted = s.inventory.filter((it) => canUse(it, s.classId)).sort((a, b) => itemScore(b, s.classId) - itemScore(a, s.classId));
     for (const it of sorted) {
       if (!s.inventory.includes(it)) continue;
       const slots: EquipSlot[] = it.type === 'ring' ? ['ring1', 'ring2'] : [it.type];
       const weakest = slots.reduce((w, sl) => (itemScore(s.equipment[sl], s.classId) < itemScore(s.equipment[w], s.classId) ? sl : w), slots[0]);
-      if (itemScore(it, s.classId) > itemScore(s.equipment[weakest], s.classId)) this.equip(it.id, weakest);
+      if (itemScore(it, s.classId) > itemScore(s.equipment[weakest], s.classId)) {
+        this.equip(it.id, weakest);
+        equipped.push(it);
+      }
     }
+    return equipped;
+  }
+
+  /** "Sempre auto-equipar" ligado: equipa na hora o que for melhor (drop, craft, upgrade, ascensão). */
+  private autoEquipIfOn() {
+    if (!this.save.settings.autoEquipAlways) return;
+    for (const it of this.autoEquip()) this.addLog(`🛡 Auto-equipado: ${it.name}`, RARITY_INFO[it.rarity].color);
   }
 
   salvage(itemId: string) {
@@ -614,10 +632,30 @@ export class GameEngine {
     s.materials[rarity] -= CRAFT_COST;
     s.gold -= gold;
     const type = forceType ?? pick(CRAFT_TYPES);
-    const item = generateItem(rarity, ilvl, CLASSES[s.classId].base, { type, baseId: craftBaseFor(type, s.classId).id });
+    // sorte do ferreiro: 5% de chance de o item sair 1 raridade acima (Lendário não sobe)
+    const lucky = rarity !== 'legendary' && chance(CRAFT_RARITY_UP_CHANCE);
+    const outRarity = lucky ? RARITIES[RARITIES.indexOf(rarity) + 1] : rarity;
+    const item = generateItem(outRarity, ilvl, CLASSES[s.classId].base, { type, baseId: craftBaseFor(type, s.classId).id });
     s.inventory.push(item);
-    this.addLog(`Craft: ${item.name} [${RARITY_INFO[rarity].label}]`, RARITY_INFO[rarity].color);
+    const info = RARITY_INFO[outRarity];
+    if (lucky) {
+      this.addLog(`✨ Sorte do ferreiro! ${item.name} saiu ${info.label}!`, info.color);
+      this.fx({ kind: 'text', x: this.run.player.x, z: 0, y: 3.2, ttl: 1.6, color: info.color, text: `CRAFT ${info.label.toUpperCase()}!`, size: 1.5 });
+    } else this.addLog(`Craft: ${item.name} [${info.label}]`, info.color);
+    this.autoEquipIfOn();
     return item;
+  }
+
+  /** Forja em lote: cria itens da raridade até acabar material, ouro ou espaço na mochila. */
+  craftAll(rarity: Rarity): Item[] {
+    const made: Item[] = [];
+    for (let guard = 0; guard < 1000; guard++) {
+      const it = this.craft(rarity);
+      if (!it) break;
+      made.push(it);
+    }
+    if (made.length > 1) this.addLog(`🔨 Forjados ${made.length} itens ${RARITY_INFO[rarity].label}`, RARITY_INFO[rarity].color);
+    return made;
   }
 
   upgrade(itemId: string) {
@@ -630,6 +668,7 @@ export class GameEngine {
     s.materials[found.item.rarity] -= cost.mats;
     found.item.upgrade++;
     this.refreshStats();
+    if (!found.slot) this.autoEquipIfOn();
   }
 
   ascend() {
@@ -638,6 +677,7 @@ export class GameEngine {
     if (!cls.ascendsTo || !cls.ascendLevel || s.level < cls.ascendLevel) return;
     s.classId = cls.ascendsTo;
     this.refreshStats(true);
+    this.autoEquipIfOn();
     this.addLog(`Ascensão: agora você é ${CLASSES[s.classId].name}!`, '#c084fc');
     this.fx({ kind: 'buff', x: this.run.player.x, z: 0, ttl: 1.2, color: '#c084fc', size: 2 });
   }
@@ -650,6 +690,7 @@ export class GameEngine {
 
   setSettings(patch: Partial<PlayerSaveState['settings']>) {
     Object.assign(this.save.settings, patch);
+    if (patch.autoEquipAlways) this.autoEquipIfOn(); // ao ligar, já equipa o melhor da mochila
   }
 
   setSkin(skinId: string) {
@@ -693,14 +734,15 @@ export class GameEngine {
   }
 
   // ---------- talentos ----------
-  learnTalent(id: string) {
+  /** Aprende `n` ranks (limitado aos pontos livres e ao máximo do nó). */
+  learnTalent(id: string, n = 1) {
     const t = TALENT_BY_ID[id];
     const s = this.save;
     if (!t || freeTalentPoints(s) <= 0) return;
     const r = talentRank(s, id);
     if (r >= t.max) return;
     if (t.req && talentRank(s, t.req) < reqRank(t)) return;
-    s.talents[id] = r + 1;
+    s.talents[id] = r + Math.max(1, Math.min(n, freeTalentPoints(s), t.max - r));
     this.refreshStats();
   }
 
@@ -800,7 +842,7 @@ export class GameEngine {
     this.save.settings.idle = { ...(this.save.settings.idle ?? { onBoss: 'advance', onDeath: 'actStart' }), ...patch };
   }
   debugLevelUp() {
-    this.gainXp(xpToNext(this.save.level) - this.save.xp);
+    this.gainXp(xpToNext(this.save.level, this.save) - this.save.xp);
   }
   debugResources() {
     this.save.gold += 1000;
@@ -827,7 +869,7 @@ export class GameEngine {
       progress: this.progress,
       stats: { ...this.stats },
       skillCds: [...this.run.player.skillCds] as [number, number],
-      xpToNext: xpToNext(this.save.level),
+      xpToNext: xpToNext(this.save.level, this.save),
       boss: boss ? { name: boss.def.name, hp: boss.hp, maxHp: boss.maxHp } : null,
       log: this.log,
       biome: this.run.biome,

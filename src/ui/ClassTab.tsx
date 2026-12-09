@@ -1,12 +1,12 @@
 // Aba Classe: linha de evolução completa (base → Nv 8 → Nv 50 → Nv 100).
-import { classLine, CLASSES } from '../data/classes';
+import { classLine, CLASSES, TIER_LEVEL } from '../data/classes';
 import { DEFAULT_SKIN } from '../data/skins';
 import { characterPreviewURL } from '../renderer/sprites';
 import { useGame } from '../state/gameStore';
 import type { ClassDef } from '../types';
 import { SectionTitle } from './common';
 
-const TIER_LABEL = ['Classe base', 'Ascensão · Nv 8', 'Ascensão · Nv 50', 'Ascensão · Nv 100'];
+const TIER_LABEL = TIER_LEVEL.map((lv, i) => (i === 0 ? 'Classe base' : `Ascensão · Nv ${lv}`));
 
 function ClassCard({ cls, skin, state }: { cls: ClassDef; skin: string; state: 'done' | 'current' | 'next' | 'future' }) {
   const dim = state === 'future' || state === 'done';
@@ -51,7 +51,7 @@ export function ClassTab() {
         {line.map((c, i) => (
           <div key={c.id} className="flex items-center gap-1">
             <div className={`px-2 py-1 rounded-lg border-2 border-[#0d0912] text-[11px] font-black text-center leading-tight ${i === idx ? 'bg-gradient-to-b from-[#ffe08a] to-[#d4931c] text-amber-950' : i < idx ? 'bg-[#2e2040] text-[#d8c9e8]' : 'bg-[#1a1225] text-[#7d6a92]'}`}>
-              {c.name}<div className="text-[9px] opacity-80">{c.tier === 0 ? 'base' : `Nv ${[0, 8, 50, 100][c.tier]}`}</div>
+              {c.name}<div className="text-[9px] opacity-80">{c.tier === 0 ? 'base' : `Nv ${TIER_LEVEL[c.tier]}`}</div>
             </div>
             {i < line.length - 1 && <span className="text-[#7d6a92]">›</span>}
           </div>

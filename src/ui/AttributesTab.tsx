@@ -1,4 +1,4 @@
-import { attrBought, attrCost, attrInfo, MAIN_ATTR_DMG_PCT } from '../data/attributes';
+import { attrBought, attrCost, attrInfo, attrMaxAffordable, MAIN_ATTR_DMG_PCT } from '../data/attributes';
 import { CLASSES } from '../data/classes';
 import { STAT_LABEL } from '../data/constants';
 import { useGame } from '../state/gameStore';
@@ -40,6 +40,7 @@ export function AttributesTab() {
           const main = a === 'main';
           const c1 = attrCost(save, a, 1);
           const c5 = attrCost(save, a, 5);
+          const max = attrMaxAffordable(save, a);
           return (
             <div key={a} className="g-inset p-2 flex items-center gap-2.5"
               style={main ? { boxShadow: `inset 0 0 0 2px ${cls.color}` } : undefined}>
@@ -63,6 +64,11 @@ export function AttributesTab() {
                 </button>
                 <button className="g-btn g-dark g-sm px-2 leading-tight" disabled={save.gold < c5} title={`+5 ${info.label} por ${fmt(c5)} de ouro`} onClick={() => dispatch((e) => e.buyAttribute(a, 5))}>
                   🪙 +5<div className="text-[9px] opacity-90">{fmt(c5)}</div>
+                </button>
+                <button className="g-btn g-gold g-sm px-2 leading-tight" disabled={max.k === 0}
+                  title={max.k ? `+${max.k} ${info.label} (tudo que o ouro paga) por ${fmt(max.cost)} de ouro` : 'Ouro insuficiente'}
+                  onClick={() => dispatch((e) => e.buyAttribute(a, max.k))}>
+                  🪙 Máx<div className="text-[9px] opacity-90">{max.k ? `+${fmt(max.k)}` : '—'}</div>
                 </button>
               </div>
             </div>

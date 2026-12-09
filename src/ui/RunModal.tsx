@@ -4,12 +4,12 @@
 //   1. Banner "Continuar" (ao morrer/vencer): para onde vai e quanto custa.
 //   2. Escolha do Ato + 5 pontos de entrada: clicou, começou ali.
 //   3. Barra de Idle (1 linha): o que fazer sozinho ao vencer / morrer.
-//  O NÚMERO do ato define dificuldade e recompensa; o CENÁRIO é sorteado.
+//  O NÚMERO do ato define dificuldade e recompensa; cada ato tem um CENÁRIO fixo.
 // =====================================================================
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { actDef, actLevelAt, checkpointCost, isActUnlocked, isPointUnlocked, maxUnlockedAct, roman } from '../data/acts';
-import { BIOME_BY_ID, BIOMES } from '../data/biomes';
+import { BIOME_BY_ID } from '../data/biomes';
 import { AUTO_RESTART_DELAY } from '../data/constants';
 import { useGame } from '../state/gameStore';
 import { CHECKPOINTS } from '../types';
@@ -95,7 +95,7 @@ export function RunModal() {
                 {snap.autoRestartIn !== null ? `Continuar (${Math.ceil(snap.autoRestartIn)}s)` : 'Ir agora'}
               </span>
               <span className="block text-[13px] font-bold opacity-90">
-                {KIND_TEXT[tgt.kind]}: {where(tgt.actId, tgt.start)} · 🎲 cenário sorteado · Nv {Math.round(actLevelAt(actDef(tgt.actId), tgt.start))}
+                {KIND_TEXT[tgt.kind]}: {where(tgt.actId, tgt.start)} · {BIOME_BY_ID[actDef(tgt.actId).biome].icon} {BIOME_BY_ID[actDef(tgt.actId).biome].name} · Nv {Math.round(actLevelAt(actDef(tgt.actId), tgt.start))}
               </span>
               {snap.autoRestartIn !== null && (
                 <span className="block h-1.5 mt-1.5 rounded-full bg-black/30 overflow-hidden">
@@ -117,14 +117,14 @@ export function RunModal() {
               return (
                 <button key={n} disabled={!unlocked} onClick={() => setSel(n)}
                   className={`g-btn g-sm shrink-0 flex flex-col items-center leading-tight px-3 py-1.5 ${n === actId ? 'g-gold' : 'g-dark'}`}>
-                  <span className="text-[15px]">{unlocked ? '' : '🔒 '}Ato {roman(n)}{done ? ' ✔' : ''}</span>
+                  <span className="text-[15px]">{unlocked ? '' : '🔒 '}{BIOME_BY_ID[a.biome].icon} Ato {roman(n)}{done ? ' ✔' : ''}</span>
                   <span className="text-[10px] opacity-85">Nv {a.levelRange[0]}–{a.levelRange[1]}</span>
                 </button>
               );
             })}
           </div>
           <div className="flex flex-wrap items-center gap-1.5 text-[12px]">
-            <span className="g-chip pl-2 font-bold">🎲 cenário sorteado entre {BIOMES.length}</span>
+            <span className="g-chip pl-2 font-bold">{BIOME_BY_ID[act.biome].icon} {BIOME_BY_ID[act.biome].name}</span>
             <span className="g-chip pl-2 font-bold">👹 Nv {act.levelRange[0]}–{act.levelRange[1]}</span>
             <span className="g-chip pl-2 font-bold text-amber-200">👑 chefe: recompensa ×{Math.round(act.bossPower.reward)}</span>
             <span className="g-chip pl-2 font-bold text-sky-200">💎 Raro+ no chefe {Math.round(bossRarePlus(act))}%</span>

@@ -52,7 +52,9 @@ export type BaseClassId = 'swordsman' | 'mage' | 'archer';
 export type AscendedClassId =
   | 'knight' | 'archmage' | 'hunter'          // Nv 8
   | 'paladin' | 'arcanist' | 'sharpshooter'   // Nv 50
-  | 'sovereign' | 'etherlord' | 'shadow';     // Nv 100
+  | 'sovereign' | 'etherlord' | 'shadow'      // Nv 100
+  | 'warlord' | 'primordial' | 'reaper'       // Nv 150
+  | 'wargod' | 'cosmic' | 'eclipse';          // Nv 250
 export type ClassId = BaseClassId | AscendedClassId;
 export type DamageType = 'physical' | 'magic';
 
@@ -80,7 +82,7 @@ export interface PassiveDef {
 export interface ClassDef {
   id: ClassId;
   base: BaseClassId;
-  tier: 0 | 1 | 2 | 3;               // 0 = base, 1 = Nv 8, 2 = Nv 50, 3 = Nv 100
+  tier: 0 | 1 | 2 | 3 | 4 | 5;       // 0 = base, 1 = Nv 8, 2 = Nv 50, 3 = Nv 100, 4 = Nv 150, 5 = Nv 250
   name: string;
   role: string;
   ascendsTo?: AscendedClassId;
@@ -102,7 +104,7 @@ export const CHECKPOINTS = [20, 40, 60, 80] as const;
 export type CheckpointPct = (typeof CHECKPOINTS)[number];
 export type StartPoint = 0 | CheckpointPct;
 
-// ---------- Cenários (biomas) — sorteados a cada run, sem ordem fixa ----------
+// ---------- Cenários (biomas) — um fixo por ato, em ordem (data/biomes.ts biomeForAct) ----------
 export const BIOMES_IDS = ['floresta', 'neve', 'deserto', 'pantano', 'esgoto', 'submundo', 'inferno', 'cidade', 'templo', 'ceu'] as const;
 export type BiomeId = (typeof BIOMES_IDS)[number];
 export type GroundKind = 'grass' | 'snow' | 'sand' | 'stone' | 'lava' | 'ash' | 'cloud';
@@ -132,7 +134,8 @@ export interface ActDef {
   bossName: string;
   levelRange: [number, number];      // nível dos monstros de 0% a 100%
   power: { hp: number; atk: number }; // multiplicador extra de dificuldade do ato (monstros)
-  bossPower: { hp: number; atk: number; def: number; reward: number }; // escala do chefe pelo número do ato
+  /** escala do chefe pelo número do ato (reward = ouro; xpReward = experiência) */
+  bossPower: { hp: number; atk: number; def: number; reward: number; xpReward: number };
   goldMult: number;       // ouro dos monstros comuns/elites pelo número do ato
   biome: BiomeId;
   monsters: MonsterDef[];
@@ -165,6 +168,7 @@ export interface Settings {
   vip: boolean;       // teste: +20% XP e +20% Gold
   autoRun: boolean;            // idle: recomeça sozinho após morrer/vencer
   autoEquipOnRestart: boolean; // auto-equipar melhores itens a cada recomeço
+  autoEquipAlways?: boolean;   // auto-equipar na hora qualquer item melhor (drop, craft, upgrade)
   /** Ponto de retorno: para onde voltar ao morrer/terminar o mapa (pago; sem ouro = Ato I início) */
   idle: IdleSettings;      // o que fazer sozinho ao vencer o chefe / morrer
   /** VIP: raridades que são quebradas automaticamente ao cair (viram material) */
@@ -172,9 +176,13 @@ export interface Settings {
   autoSalvageKeepUpgrades: boolean; // não quebra itens melhores que os equipados
 }
 
+/** Modo de jogo (data/modes.ts). Saves antigos não têm o campo = 'normal'. */
+export type GameMode = 'normal' | 'fast';
+
 export interface PlayerSaveState {
   version: number;
   updatedAt: number;
+  mode?: GameMode;
   classId: ClassId;
   level: number;
   xp: number;
@@ -188,7 +196,7 @@ export interface PlayerSaveState {
   currentAct: number;
   /** run em andamento (para continuar após recarregar a página) */
   run: { startPct: StartPoint; x: number; hp: number; biome?: BiomeId } | null;
-  /** último cenário sorteado (o próximo nunca repete este) */
+  /** cenário da última run (informativo; o cenário vem do número do ato) */
   lastBiome: BiomeId | null;
   /** talentos: id → rank */
   talents: Record<string, number>;
@@ -283,7 +291,7 @@ export interface RunState {
   nextSpawnX: number;
   bossSpawned: boolean;
   secondChanceUsed?: boolean; // talento Segunda Chance (1x por run)
-  biome: BiomeId;          // cenário sorteado desta run
+  biome: BiomeId;          // cenário desta run (fixo do ato)
   fx: FxEvent[];
   /** fração do passo fixo já acumulada (0..1) — o renderer interpola com ela */
   alpha: number;

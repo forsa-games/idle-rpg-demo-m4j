@@ -114,9 +114,9 @@ export function craftBaseFor(type: ItemType, classId: ClassId) {
   return ITEM_BASES.find((b) => b.type === type && (!b.classes || b.classes.includes(cls)))!;
 }
 
-/** Custo em gold do craft (além de CRAFT_COST materiais da raridade). */
+/** Custo em gold do craft (além de CRAFT_COST materiais da raridade). Base 40 → 25. */
 export const craftGold = (rarity: Rarity, itemLevel: number, save?: PlayerSaveState) =>
-  Math.round(40 * RARITY_INFO[rarity].costMult * (1 + itemLevel * 0.15) * priceMult(save));
+  Math.round(25 * RARITY_INFO[rarity].costMult * (1 + itemLevel * 0.15) * priceMult(save));
 
 /** Salvage: item vira material da MESMA raridade. */
 export const salvageYield = (item: Item) => 1 + Math.floor(item.upgrade / 2);
@@ -132,7 +132,7 @@ export function upgradeCost(item: Item, save?: PlayerSaveState): { gold: number;
   if (item.upgrade >= MAX_UPGRADE) return null;
   const m = RARITY_INFO[item.rarity].costMult;
   return {
-    gold: Math.round(25 * (item.upgrade + 1) * m * (1 + item.itemLevel * 0.1) * priceMult(save)),
+    gold: Math.round(15 * (item.upgrade + 1) * m * (1 + item.itemLevel * 0.1) * priceMult(save)), // base 25 → 15
     mats: 1 + Math.floor(item.upgrade / 2),
   };
 }

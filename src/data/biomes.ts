@@ -208,8 +208,10 @@ export const BIOMES: BiomeDef[] = [
 
 export const BIOME_BY_ID = Object.fromEntries(BIOMES.map((b) => [b.id, b])) as Record<BiomeId, BiomeDef>;
 
-/** Sorteia um cenário aleatório, nunca repetindo o anterior em sequência. */
-export function rollBiome(exclude?: BiomeId | null): BiomeId {
-  const pool = BIOMES.filter((b) => b.id !== exclude);
-  return pool[Math.floor(Math.random() * pool.length)].id;
-}
+/**
+ * Cenário FIXO de cada ato, na ordem da lista acima (Ato I = Floresta, Ato II = Picos Gélidos, ...).
+ * Depois do Ato X a sequência recomeça (Ato XI = Floresta de novo, mais difícil).
+ * Assim todo mundo "desbrava" os mesmos cenários na mesma ordem, e o cenário só muda
+ * quando você passa de ato — morrer e recomeçar mantém o mesmo cenário.
+ */
+export const biomeForAct = (actId: number): BiomeId => BIOMES[(Math.max(1, actId) - 1) % BIOMES.length].id;

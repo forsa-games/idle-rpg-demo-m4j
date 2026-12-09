@@ -1,6 +1,7 @@
-import { SAVE_KEY, SAVE_VERSION } from '../data/constants';
+import { ACTIVE_MODE_KEY, SAVE_VERSION, saveKeyFor } from '../data/constants';
+import { MODES } from '../data/modes';
 import { EQUIP_SLOTS } from '../types';
-import type { BaseClassId, BiomeId, Equipment, PlayerSaveState, Rarity } from '../types';
+import type { BaseClassId, BiomeId, Equipment, GameMode, PlayerSaveState, Rarity } from '../types';
 import { generateItem } from './items';
 import { reqRank, SUPREME_ID, TALENT_BY_ID, talentPointsEarned } from '../data/talents';
 
@@ -43,7 +44,18 @@ function migrateTalents(save: PlayerSaveState): Record<string, number> {
   return result;
 }
 
-export function createNewSave(classId: BaseClassId): PlayerSaveState {
+/** Modo ativo neste navegador (o save carregado é o desse modo). */
+export function getActiveMode(): GameMode {
+  try {
+    const m = localStorage.getItem(ACTIVE_MODE_KEY) as GameMode | null;
+    return m && m in MODES ? m : 'normal';
+  } catch { return 'normal'; }
+}
+export function setActiveMode(mode: GameMode) {
+  try { localStorage.setItem(ACTIVE_MODE_KEY, mode); } catch { /* storage bloqueado */ }
+}
+
+export function createNewSave(classId: BaseClassId, mode: GameMode = 'normal'): PlayerSaveState {
   const equipment = Object.fromEntries(EQUIP_SLOTS.map((s) => [s, null])) as Equipment;
   // arma inicial comum da classe (Espada / Cajado / Arco)
   equipment.mainHand = generateItem('common', 1, classId, { baseId: classId === 'mage' ? 'staff' : classId === 'archer' ? 'bow' : 'sword' });
@@ -51,6 +63,7 @@ export function createNewSave(classId: BaseClassId): PlayerSaveState {
   return {
     version: SAVE_VERSION,
     updatedAt: Date.now(),
+    mode,
     classId,
     level: 1,
     xp: 0,
@@ -64,7 +77,7 @@ export function createNewSave(classId: BaseClassId): PlayerSaveState {
     run: null,
     lastBiome: null,
     talents: {},
-    settings: { viewMode: '2.5d', speed: 1, vip: false, autoRun: false, autoEquipOnRestart: true, idle: { onBoss: 'advance', onDeath: 'actStart' }, autoSalvage: [], autoSalvageKeepUpgrades: true },
+    settings: { viewMode: '2.5d', speed: 1, vip: false, autoRun: true, autoEquipOnRestart: true, autoEquipAlways: false, idle: { onBoss: 'advance', onDeath: 'actStart' }, autoSalvage: [], autoSalvageKeepUpgrades: true },
     skins: {},
     wings: null,
     aura: null,
@@ -73,11 +86,12 @@ export function createNewSave(classId: BaseClassId): PlayerSaveState {
   };
 }
 
-export function loadSave(): PlayerSaveState | null {
+export function loadSave(mode: GameMode = getActiveMode()): PlayerSaveState | null {
   try {
-    const raw = localStorage.getItem(SAVE_KEY);
+    const raw = localStorage.getItem(saveKeyFor(mode));
     if (!raw) return null;
     const data = JSON.parse(raw) as PlayerSaveState;
+    data.mode = mode;
     // migração v1 -> v2 (skins)
     if (data.version === 1) { data.skins = {}; data.debugAllSkins = false; data.version = 2; }
     if (data.version === 2) { data.wings = null; data.aura = null; data.version = 3; }
@@ -129,12 +143,13 @@ export function loadSave(): PlayerSaveState | null {
 export function writeSave(save: PlayerSaveState) {
   save.updatedAt = Date.now();
   try {
-    localStorage.setItem(SAVE_KEY, JSON.stringify(save));
+    localStorage.setItem(saveKeyFor(save.mode ?? 'normal'), JSON.stringify(save));
   } catch {
     /* storage cheio/bloqueado: ignora no protótipo */
   }
 }
 
-export const clearSave = () => {
-  try { localStorage.removeItem(SAVE_KEY); } catch { /* storage bloqueado */ }
+/** Apaga só o save do modo indicado (o outro modo fica intacto). */
+export const clearSave = (mode: GameMode = getActiveMode()) => {
+  try { localStorage.removeItem(saveKeyFor(mode)); } catch { /* storage bloqueado */ }
 };

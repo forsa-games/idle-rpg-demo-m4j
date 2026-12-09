@@ -1,6 +1,11 @@
 import type { Rarity, StatKey } from '../types';
 
+/** Save do modo normal (mantém a chave antiga: ninguém perde o progresso). */
 export const SAVE_KEY = 'idle-roguelike-save-v1';
+/** Cada modo extra tem o seu save: `${SAVE_KEY}-${modo}`. */
+export const saveKeyFor = (mode: string) => (mode === 'normal' ? SAVE_KEY : `${SAVE_KEY}-${mode}`);
+/** Qual modo está ativo neste navegador. */
+export const ACTIVE_MODE_KEY = 'idle-roguelike-mode';
 export const SAVE_VERSION = 15;
 /** segundos (reais) até recomeçar sozinho no modo correr sem parar */
 export const AUTO_RESTART_DELAY = 2.5;
@@ -13,7 +18,6 @@ export const PACK_SPACING: [number, number] = [11, 16];
 export const SPAWN_AHEAD = 30;
 export const AGGRO_RANGE = 11;
 export const OUT_OF_COMBAT_REGEN = 0.06; // % da vida máx/s andando
-export const LEVEL_CAP = 100;
 /** Mochila em abas estilo Diablo: 7x5 = 35 espaços por aba. VIP ganha abas extras. */
 export const INVENTORY_TAB_SIZE = 35;
 export const INVENTORY_TABS_FREE = 2;
@@ -29,21 +33,26 @@ export const RARITY_INFO: Record<Rarity, {
 }> = {
   common:    { label: 'Comum',    color: '#d4d4d8', statMult: 1.0, affixes: 0, costMult: 1 },
   uncommon:  { label: 'Incomum',  color: '#22c55e', statMult: 1.3, affixes: 1, costMult: 1.5 },
-  rare:      { label: 'Raro',     color: '#3b82f6', statMult: 1.8, affixes: 2, costMult: 3 },
-  epic:      { label: 'Épico',    color: '#a855f7', statMult: 2.6, affixes: 3, costMult: 6 },
-  legendary: { label: 'Lendário', color: '#f59e0b', statMult: 4.0, affixes: 4, costMult: 12 },
+  // Raro+ subiram (1.8/2.6/4.0 → 2.0/3.2/5.0): antes um Incomum de 1–2 atos depois já batia um Épico,
+  // porque o nível do item pesava mais que a raridade. Agora um Épico vale ~2 atos de nível de item.
+  rare:      { label: 'Raro',     color: '#3b82f6', statMult: 2.0, affixes: 2, costMult: 3 },
+  epic:      { label: 'Épico',    color: '#a855f7', statMult: 3.2, affixes: 3, costMult: 6 },
+  legendary: { label: 'Lendário', color: '#f59e0b', statMult: 5.0, affixes: 4, costMult: 12 },
 };
 
-export const DROP_CHANCE = 0.06;
-/** Elites: chance de drop (antes era garantido). */
-export const ELITE_DROP_CHANCE = 0.5;
-/** Multiplicador global de XP dos monstros (subir de nível é lento de propósito). */
-export const XP_GAIN_MULT = 0.35;
+/** Chance de drop de monstro comum (antes 0,06). */
+export const DROP_CHANCE = 0.09;
+/** Elites: chance de drop (antes 0,5). */
+export const ELITE_DROP_CHANCE = 0.75;
+/** Multiplicador global de XP dos monstros (antes 0,35: subir de nível era lento de propósito). */
+export const XP_GAIN_MULT = 1;
 export const BOSS_DROPS = 1;
 /** Fúria: após X s o chefe ganha +3% de ataque por segundo (evita lutas infinitas). */
 export const BOSS_ENRAGE_AFTER = 120;
 
 export const CRAFT_COST = 5;      // materiais da raridade X -> item aleatório raridade X
+/** Chance de o item criado na forja sair 1 raridade acima (exceto Lendário). */
+export const CRAFT_RARITY_UP_CHANCE = 0.05;
 export const MAX_UPGRADE = 10;
 export const UPGRADE_STAT_BONUS = 0.1; // +10% stats por +1
 
