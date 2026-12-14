@@ -1,156 +1,237 @@
 // =====================================================================
-//  Talentos: 3 ramos (Ofensivo / Defensivo / Utilidade) com 9 nós e
-//  EXATAMENTE 33 pontos cada = 99 pontos.
-//  Pontos: 1 por nível do 1 ao 99 (99 pontos, nunca sobra nem falta).
-//  Nível 100: 1 Ponto Supremo para o nó especial "Ascensão Suprema".
-//  Nível 101+: 1 ponto por nível para as Maestrias (6 nós sem limite de ranks,
-//  2 por ramo, liberados pelo keystone do ramo). O nível não tem teto.
-//  Pré-requisito: o nó de cima precisa ter `reqRank` pontos.
+//  Perks (v21) — mecânicas de build com progressão infinita.
+//  - O Treino (ouro) é a base numérica; os Perks são mecânicas e sinergias.
+//  - Núcleos de Perk vêm de MARCOS, não de nível pingado:
+//      a cada 5 níveis (+1) · 1ª conclusão de cada Ato (+1) · cada Promoção (+2).
+//    Tudo isso continua ao infinito.
+//  - Perks de COMBATE vão em slots (até 4). Foram desenhados para valer no farm
+//    e nos chefes ao mesmo tempo: não há presets nem troca antes de luta.
+//  - PASSIVAS (ouro, XP, materiais, baú, sorte) não ocupam slot: ficam sempre ativas.
+//  - Sem rank máximo. A cada 5 ranks o perk DESPERTA (I, II, III…): todos os
+//    efeitos ganham +25% e alguns perks ganham uma mecânica nova.
+//    Custo do próximo rank: 1 + ⌊rank/5⌋ núcleos.
 // =====================================================================
 import type { PlayerSaveState } from '../types';
+import { actsCleared, globalActLabel, globalActReached } from './stages';
 
-export type TalentBranch = 'off' | 'def' | 'util';
-
-/** Efeitos que os talentos podem dar (somados por rank). */
 export type TalentEffect =
-  // ofensivo
-  | 'dmgPct' | 'critChance' | 'atkSpeedPct' | 'critDmg' | 'armorPen' | 'bossDmg' | 'skillDmg' | 'cdr' | 'execute'
-  // defensivo
-  | 'hpPct' | 'defPct' | 'regenPct' | 'block' | 'thorns' | 'leech' | 'bossGuard' | 'dmgReduction' | 'secondChance'
-  // utilidade
-  | 'goldPct' | 'xpPct' | 'moveSpeedPct' | 'discount' | 'salvageBonus' | 'dropPct' | 'eliteGold' | 'bossExtraDrop' | 'luck';
+  // combate
+  | 'execute' | 'executeRamp' | 'secondChance' | 'leech' | 'frenzy' | 'bossDmg' | 'bossGuard' | 'cdr' | 'skillDmg'
+  | 'doubleHit' | 'block' | 'thorns' | 'journey' | 'petBoost'
+  // passivas
+  | 'salvageBonus' | 'bossExtraDrop' | 'luck' | 'goldPct' | 'xpPct';
 
-export interface TalentDef {
+export type PerkKind = 'combat' | 'passive';
+export interface PerkUnlock { level?: number; act?: number; promo?: number }
+
+export interface PerkDef {
   id: string;
-  branch: TalentBranch;
-  tier: 0 | 1 | 2 | 3 | 4 | 5;   // 5 = Maestrias
-  col: 0 | 1 | 2;          // posição na grade do ramo (0 = esquerda, 1 = centro, 2 = direita)
+  kind: PerkKind;
   name: string;
   icon: string;
-  max: number;             // ranks (Infinity = Maestria sem limite)
-  effect: TalentEffect;
-  per: number;             // valor por rank
-  desc: (v: number) => string;
-  req?: string;            // id do nó de cima
-  keystone?: boolean;
+  color: string;
+  /** efeito base por rank (antes do Despertar) e teto opcional */
+  effects: { effect: TalentEffect; per: number; cap?: number }[];
+  /** descrição com os valores atuais (v = valor do efeito i já com Despertar) */
+  desc: (v: number[], save: PlayerSaveState) => string;
+  /** mecânica extra liberada em cada Despertar (índice 1 = Despertar I) */
+  awaken?: Record<number, string>;
+  flavor: string;
+  unlock: PerkUnlock;
 }
 
 const pct = (v: number) => `${(Math.round(v * 1000) / 10).toString().replace('.', ',')}%`;
 
-export const BRANCHES: { id: TalentBranch; name: string; icon: string; color: string }[] = [
-  { id: 'off', name: 'Ofensivo', icon: '⚔️', color: '#f87171' },
-  { id: 'def', name: 'Defensivo', icon: '🛡️', color: '#60a5fa' },
-  { id: 'util', name: 'Utilidade', icon: '💰', color: '#fbbf24' },
+/** Atos concluídos = chefes de ato (fase 10) vencidos em todas as dificuldades (0..40). */
+export { actsCleared };
+
+export const PERKS: PerkDef[] = [
+  // ---------------- combate (slots) ----------------
+  { id: 'frenzy', kind: 'combat', name: 'Frenesi', icon: '💢', color: '#fb923c', unlock: { level: 1 },
+    effects: [{ effect: 'frenzy', per: 0.05 }],
+    desc: (v) => `+${pct(v[0])} Vel. Ataque por alguns segundos ao abater OU a cada 8 acertos no mesmo alvo`,
+    awaken: { 1: 'o Frenesi dura 6 s (antes 4 s)' }, flavor: 'Embala em grupos e em lutas longas.' },
+  { id: 'vamp', kind: 'combat', name: 'Vampirismo', icon: '🩸', color: '#e11d48', unlock: { level: 5 },
+    effects: [{ effect: 'leech', per: 0.001, cap: 0.02 }],
+    desc: (v) => `Cada ataque básico que acerta cura ${pct(v[0])} da vida máxima`, flavor: 'Quanto mais rápido bate, mais aguenta.' },
+  { id: 'haste', kind: 'combat', name: 'Mente Ágil', icon: '⏳', color: '#38bdf8', unlock: { act: 2 },
+    effects: [{ effect: 'cdr', per: 0.03, cap: 0.5 }, { effect: 'skillDmg', per: 0.05 }],
+    desc: (v) => `−${pct(v[0])} recarga e +${pct(v[1])} dano das habilidades`, flavor: 'Build de habilidades (Mago adora).' },
+  { id: 'bosshunter', kind: 'combat', name: 'Caçador de Chefes', icon: '👑', color: '#f5c451', unlock: { act: 3 },
+    effects: [{ effect: 'bossDmg', per: 0.06 }, { effect: 'bossGuard', per: 0.025, cap: 0.6 }],
+    desc: (v) => `+${pct(v[0])} dano e −${pct(v[1])} dano recebido de chefes, elites e arenas`, flavor: 'Para o chefe que te barra.' },
+  { id: 'bastion', kind: 'combat', name: 'Bastião', icon: '🛡️', color: '#93c5fd', unlock: { act: 4 },
+    effects: [{ effect: 'block', per: 0.02, cap: 0.4 }, { effect: 'thorns', per: 0.3 }],
+    desc: (v) => `${pct(v[0])} de chance de bloquear um golpe e devolve ${pct(v[1])} da sua DEF como dano`, flavor: 'Tanque que machuca.' },
+  { id: 'journey', kind: 'combat', name: 'Marca da Jornada', icon: '🧭', color: '#a3e635', unlock: { act: 5 },
+    effects: [{ effect: 'journey', per: 0.0012 }], // 40 atos na jornada (antes ~16): mesmo teto
+    desc: (v, s) => `+${pct(v[0])} de dano e de vida POR ATO concluído (agora: +${pct(v[0] * actsCleared(s))})`,
+    flavor: 'Cresce sozinho a cada ato novo, para sempre.' },
+  { id: 'double', kind: 'combat', name: 'Ataque Duplo', icon: '⚔️', color: '#e5e7eb', unlock: { promo: 2 },
+    effects: [{ effect: 'doubleHit', per: 0.025, cap: 1 }],
+    desc: (v) => `${pct(v[0])} de chance de o ataque básico acertar 2 vezes`, flavor: 'Mais dano sem mexer no crítico.' },
+  { id: 'bond', kind: 'combat', name: 'Elo Selvagem', icon: '🐾', color: '#2dd4bf', unlock: { promo: 2 },
+    effects: [{ effect: 'petBoost', per: 0.06 }],
+    desc: (v) => `+${pct(v[0])} na força das passivas e das habilidades dos pets equipados`, flavor: 'Seus pets lutam como chefes.' },
+  { id: 'executor', kind: 'combat', name: 'Executor', icon: '☠️', color: '#f87171', unlock: { promo: 3 },
+    effects: [{ effect: 'execute', per: 0.08 }, { effect: 'executeRamp', per: 0.008 }],
+    desc: (v) => `+${pct(v[0])} dano em inimigos com pouca vida; contra o mesmo chefe, +${pct(v[1])} a cada 5 s ou barra (máx. 10x)`,
+    awaken: { 1: 'o bônus de execução vale abaixo de 40% de vida (antes 30%)' }, flavor: 'Termina lutas longas.' },
+  { id: 'second', kind: 'combat', name: 'Segunda Chance', icon: '✨', color: '#fde68a', unlock: { promo: 4 },
+    effects: [{ effect: 'secondChance', per: 0.08, cap: 1 }],
+    desc: (v) => `Um golpe fatal te deixa com ${pct(v[0])} de vida, 1,5 s invulnerável e +30% ATQ por 5 s`,
+    awaken: { 2: 'salva você 2 vezes por run (antes 1)' }, flavor: 'Sobrevive a um erro por run.' },
+  // ---------------- passivas (sem slot, sempre ativas) ----------------
+  { id: 'fortune', kind: 'passive', name: 'Fortuna', icon: '💰', color: '#facc15', unlock: { level: 1 },
+    effects: [{ effect: 'goldPct', per: 0.04 }],
+    desc: (v) => `+${pct(v[0])} de ouro`, flavor: 'Mais treino por minuto.' },
+  { id: 'wisdom', kind: 'passive', name: 'Sabedoria', icon: '📚', color: '#c4b5fd', unlock: { level: 10 },
+    effects: [{ effect: 'xpPct', per: 0.03 }],
+    desc: (v) => `+${pct(v[0])} de XP`, flavor: 'Níveis (e núcleos) mais rápido.' },
+  { id: 'recycle', kind: 'passive', name: 'Reciclagem', icon: '♻️', color: '#34d399', unlock: { act: 2 },
+    effects: [{ effect: 'salvageBonus', per: 0.1 }],
+    desc: (v) => `+${pct(v[0])} de materiais ao quebrar itens`, flavor: 'Mais upgrades e forja.' },
+  { id: 'chest', kind: 'passive', name: 'Baú do Chefe', icon: '🧰', color: '#c084fc', unlock: { act: 3 },
+    effects: [{ effect: 'bossExtraDrop', per: 0.06, cap: 1 }],
+    desc: (v) => `${pct(v[0])} de chance do chefe dar 1 item a mais`, flavor: 'Farmar chefe rende mais.' },
+  { id: 'luck', kind: 'passive', name: 'Sorte Grande', icon: '🍀', color: '#4ade80', unlock: { promo: 2 },
+    effects: [{ effect: 'luck', per: 0.04, cap: 0.75 }],
+    desc: (v) => `${pct(v[0])} de chance de rolar a raridade 2x (fica a melhor) e de subir 1 Tier nos status do item`, flavor: 'Itens melhores, mesma tabela do ato.' },
 ];
+export const PERK_BY_ID: Record<string, PerkDef> = Object.fromEntries(PERKS.map((p) => [p.id, p]));
+export const COMBAT_PERKS = PERKS.filter((p) => p.kind === 'combat');
+export const PASSIVE_PERKS = PERKS.filter((p) => p.kind === 'passive');
 
-// Cada ramo: 5 + (5+5) + (5+3+5) + (2+2) + 1 = 33 pontos
-export const TALENTS: TalentDef[] = [
-  // ---------------- Ofensivo ----------------
-  { id: 'sharp', branch: 'off', tier: 0, col: 1, name: 'Lâmina Afiada', icon: '🗡️', max: 5, effect: 'dmgPct', per: 0.03, desc: (v) => `+${pct(v)} de dano` },
-  { id: 'eye', branch: 'off', tier: 1, col: 0, name: 'Olho Certeiro', icon: '🎯', max: 5, effect: 'critChance', per: 0.015, desc: (v) => `+${pct(v)} de chance de crítico`, req: 'sharp' },
-  { id: 'fury', branch: 'off', tier: 1, col: 2, name: 'Fúria', icon: '💢', max: 5, effect: 'atkSpeedPct', per: 0.025, desc: (v) => `+${pct(v)} de velocidade de ataque`, req: 'sharp' },
-  { id: 'brutal', branch: 'off', tier: 2, col: 0, name: 'Golpe Brutal', icon: '💥', max: 5, effect: 'critDmg', per: 0.07, desc: (v) => `+${pct(v)} de dano crítico`, req: 'eye' },
-  { id: 'pierce', branch: 'off', tier: 2, col: 1, name: 'Perfurar', icon: '🔱', max: 3, effect: 'armorPen', per: 0.08, desc: (v) => `Ignora ${pct(v)} da defesa dos inimigos`, req: 'sharp' },
-  { id: 'hunter', branch: 'off', tier: 2, col: 2, name: 'Caçador de Chefes', icon: '👑', max: 5, effect: 'bossDmg', per: 0.05, desc: (v) => `+${pct(v)} de dano contra chefes`, req: 'fury' },
-  { id: 'technique', branch: 'off', tier: 3, col: 0, name: 'Mestre das Técnicas', icon: '📜', max: 2, effect: 'skillDmg', per: 0.08, desc: (v) => `+${pct(v)} de dano das habilidades`, req: 'brutal' },
-  { id: 'haste', branch: 'off', tier: 3, col: 2, name: 'Mente Ágil', icon: '⏳', max: 2, effect: 'cdr', per: 0.06, desc: (v) => `−${pct(v)} de recarga das habilidades`, req: 'hunter' },
-  { id: 'execute', branch: 'off', tier: 4, col: 1, name: 'Executor', icon: '☠️', max: 1, effect: 'execute', per: 0.35, keystone: true, desc: (v) => `+${pct(v)} de dano em inimigos abaixo de 30% de vida`, req: 'technique' },
-  // ---------------- Defensivo ----------------
-  { id: 'iron', branch: 'def', tier: 0, col: 1, name: 'Vigor', icon: '❤️', max: 5, effect: 'hpPct', per: 0.04, desc: (v) => `+${pct(v)} de vida máxima` },
-  { id: 'plate', branch: 'def', tier: 1, col: 0, name: 'Couraça', icon: '🛡️', max: 5, effect: 'defPct', per: 0.05, desc: (v) => `+${pct(v)} de defesa`, req: 'iron' },
-  { id: 'regen', branch: 'def', tier: 1, col: 2, name: 'Regeneração', icon: '🌿', max: 5, effect: 'regenPct', per: 0.0015, desc: (v) => `Regenera ${pct(v)} da vida máx. por segundo`, req: 'iron' },
-  { id: 'block', branch: 'def', tier: 2, col: 0, name: 'Bloqueio', icon: '🧱', max: 5, effect: 'block', per: 0.025, desc: (v) => `${pct(v)} de chance de bloquear um golpe inteiro`, req: 'plate' },
-  { id: 'thorns', branch: 'def', tier: 2, col: 1, name: 'Espinhos', icon: '🌵', max: 3, effect: 'thorns', per: 0.1, desc: (v) => `Devolve ${pct(v)} do dano recebido ao atacante`, req: 'iron' },
-  { id: 'leech', branch: 'def', tier: 2, col: 2, name: 'Vampirismo', icon: '🩸', max: 5, effect: 'leech', per: 0.01, desc: (v) => `Cura ${pct(v)} do dano causado`, req: 'regen' },
-  { id: 'bossguard', branch: 'def', tier: 3, col: 0, name: 'Muralha', icon: '🏰', max: 2, effect: 'bossGuard', per: 0.06, desc: (v) => `−${pct(v)} de dano recebido de chefes`, req: 'block' },
-  { id: 'tough', branch: 'def', tier: 3, col: 2, name: 'Pele Grossa', icon: '🦏', max: 2, effect: 'dmgReduction', per: 0.03, desc: (v) => `−${pct(v)} de todo dano recebido`, req: 'leech' },
-  { id: 'second', branch: 'def', tier: 4, col: 1, name: 'Segunda Chance', icon: '✨', max: 1, effect: 'secondChance', per: 0.3, keystone: true, desc: (v) => `1x por run: um golpe fatal te deixa com ${pct(v)} de vida`, req: 'bossguard' },
-  // ---------------- Utilidade / Economia ----------------
-  { id: 'greed', branch: 'util', tier: 0, col: 1, name: 'Ganância', icon: '🪙', max: 5, effect: 'goldPct', per: 0.05, desc: (v) => `+${pct(v)} de ouro` },
-  { id: 'wisdom', branch: 'util', tier: 1, col: 0, name: 'Sabedoria', icon: '📘', max: 5, effect: 'xpPct', per: 0.04, desc: (v) => `+${pct(v)} de experiência`, req: 'greed' },
-  { id: 'boots', branch: 'util', tier: 1, col: 2, name: 'Passos Leves', icon: '👟', max: 5, effect: 'moveSpeedPct', per: 0.03, desc: (v) => `+${pct(v)} de velocidade de movimento`, req: 'greed' },
-  { id: 'bargain', branch: 'util', tier: 2, col: 0, name: 'Barganha', icon: '🤝', max: 5, effect: 'discount', per: 0.04, desc: (v) => `−${pct(v)} no ouro da forja, upgrades e viagens`, req: 'wisdom' },
-  { id: 'recycle', branch: 'util', tier: 2, col: 1, name: 'Reciclagem', icon: '♻️', max: 3, effect: 'salvageBonus', per: 0.1, desc: (v) => `+${pct(v)} de materiais ao quebrar itens`, req: 'greed' },
-  { id: 'scavenger', branch: 'util', tier: 2, col: 2, name: 'Faro de Tesouro', icon: '🎁', max: 5, effect: 'dropPct', per: 0.08, desc: (v) => `+${pct(v)} de chance de drop`, req: 'boots' },
-  { id: 'bounty', branch: 'util', tier: 3, col: 0, name: 'Recompensa', icon: '💎', max: 2, effect: 'eliteGold', per: 0.15, desc: (v) => `+${pct(v)} de ouro de elites e chefes`, req: 'bargain' },
-  { id: 'chest', branch: 'util', tier: 3, col: 2, name: 'Baú do Chefe', icon: '🧰', max: 2, effect: 'bossExtraDrop', per: 0.15, desc: (v) => `${pct(v)} de chance do chefe dar 1 item a mais`, req: 'scavenger' },
-  { id: 'luck', branch: 'util', tier: 4, col: 1, name: 'Sorte Grande', icon: '🍀', max: 1, effect: 'luck', per: 0.25, keystone: true, desc: (v) => `${pct(v)} de chance de rolar a raridade 2x e ficar com a melhor (mesma tabela do ato)`, req: 'chest' },
+/** Slots de combate e o que abre cada um. */
+export const COMBAT_SLOTS: PerkUnlock[] = [{ level: 1 }, { level: 25 }, { level: 70 }, { promo: 5 }];
 
-  // ---------------- Maestrias (sem limite de ranks) ----------------
-  // Liberadas pelo keystone de cada ramo. Depois do Nv 100 cada nível dá 1 ponto,
-  // então o personagem sempre tem onde gastar. Só efeitos SEM teto natural
-  // (dano, dano crítico, vida, defesa, ouro, XP) e valores pequenos por rank,
-  // para crescer de forma linear e não disparar como os atributos.
-  { id: 'm_blade', branch: 'off', tier: 5, col: 0, name: 'Maestria da Lâmina', icon: '⚔️', max: Infinity, effect: 'dmgPct', per: 0.01, desc: (v) => `+${pct(v)} de dano`, req: 'execute' },
-  { id: 'm_crit', branch: 'off', tier: 5, col: 2, name: 'Maestria Letal', icon: '🩸', max: Infinity, effect: 'critDmg', per: 0.02, desc: (v) => `+${pct(v)} de dano crítico`, req: 'execute' },
-  { id: 'm_vigor', branch: 'def', tier: 5, col: 0, name: 'Maestria do Vigor', icon: '💗', max: Infinity, effect: 'hpPct', per: 0.015, desc: (v) => `+${pct(v)} de vida máxima`, req: 'second' },
-  { id: 'm_guard', branch: 'def', tier: 5, col: 2, name: 'Maestria da Guarda', icon: '🪨', max: Infinity, effect: 'defPct', per: 0.015, desc: (v) => `+${pct(v)} de defesa`, req: 'second' },
-  { id: 'm_fortune', branch: 'util', tier: 5, col: 0, name: 'Maestria da Fortuna', icon: '💰', max: Infinity, effect: 'goldPct', per: 0.02, desc: (v) => `+${pct(v)} de ouro`, req: 'luck' },
-  { id: 'm_wisdom', branch: 'util', tier: 5, col: 2, name: 'Maestria do Saber', icon: '📚', max: Infinity, effect: 'xpPct', per: 0.005, desc: (v) => `+${pct(v)} de experiência`, req: 'luck' },
-];
-export const isInfinite = (t: TalentDef) => !Number.isFinite(t.max);
+// ---------------- núcleos (pontos) por marcos ----------------
+export const CORE_LEVEL_STEP = 5;
+export const CORES_PER_ACT = 1;
+export const CORES_PER_PROMO = 2;
 
-export const TALENT_BY_ID: Record<string, TalentDef> = Object.fromEntries(TALENTS.map((t) => [t.id, t]));
+export const coresFromLevel = (save: PlayerSaveState) => Math.floor(save.level / CORE_LEVEL_STEP);
+export const talentPointsEarned = (save: PlayerSaveState) =>
+  coresFromLevel(save) + actsCleared(save) * CORES_PER_ACT + (save.promotionRank ?? 0) * CORES_PER_PROMO;
 
-/** Pontos de cada ramo e da árvore inteira (33 x 3 = 99), sem contar as Maestrias. */
-export const branchPoints = (b: TalentBranch) => TALENTS.filter((t) => t.branch === b && !isInfinite(t)).reduce((a, t) => a + t.max, 0);
-export const TREE_POINTS = TALENTS.filter((t) => !isInfinite(t)).reduce((a, t) => a + t.max, 0);
+/** Custo do próximo rank (rank atual r → r+1). */
+export const rankCost = (r: number) => 1 + Math.floor(r / 5);
+export const rankTotalCost = (r: number) => { let t = 0; for (let i = 0; i < r; i++) t += rankCost(i); return t; };
+/** Despertar: 0 (nenhum), I no rank 5, II no 10… */
+export const awakenTier = (r: number) => Math.floor(r / 5);
+export const awakenMult = (r: number) => 1 + 0.25 * awakenTier(r);
+export const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
+export const roman = (n: number) => ROMAN[n] ?? String(n);
 
-/** Pontos exigidos no nó de cima para liberar este (antes 3: o 2º nível da árvore demorava a abrir). */
-export const REQ_RANK = 2;
-export const reqRank = (t: TalentDef) => {
-  const parent = t.req ? TALENT_BY_ID[t.req] : null;
-  return parent ? Math.min(REQ_RANK, parent.max) : 0;
-};
+export type PerksState = PlayerSaveState['perks'];
+export const emptyPerks = (): PerksState => ({ ranks: {}, slots: [null, null, null, null] });
+const perksOf = (save: PlayerSaveState) => save.perks ?? emptyPerks();
 
-export const talentRank = (save: PlayerSaveState, id: string) => save.talents?.[id] ?? 0;
-
-/** Soma de um efeito em todos os talentos. */
-export function talent(save: PlayerSaveState, effect: TalentEffect) {
-  let v = 0;
-  for (const t of TALENTS) if (t.effect === effect) v += talentRank(save, t.id) * t.per;
-  return v;
+/** Ato global alcançado (1..40: Fácil I..X, Médio I..X, ...). Os desbloqueios "Ato N" usam esta escala. */
+const actReached = (save: PlayerSaveState) => globalActReached(save);
+export const unlockMet = (save: PlayerSaveState, u: PerkUnlock) =>
+  save.level >= (u.level ?? 1) && actReached(save) >= (u.act ?? 1) && (save.promotionRank ?? 0) >= (u.promo ?? 0);
+export const perkUnlocked = (save: PlayerSaveState, p: PerkDef) => unlockMet(save, p.unlock);
+const PROMO_NAMES = ['', 'Ferro', 'Bronze', 'Prata', 'Ouro', 'Platina', 'Esmeralda', 'Diamante', 'Mithril', 'Adamante', 'Éter'];
+export function unlockText(u: PerkUnlock) {
+  return [u.level && u.level > 1 ? `Nv ${u.level}` : '', u.act ? globalActLabel(u.act) : '', u.promo ? `Promoção ${PROMO_NAMES[u.promo]}` : ''].filter(Boolean).join(' · ') || 'desde o início';
 }
 
-/** Nível que fecha a árvore e nível do Ponto Supremo. */
-export const TREE_MAX_LEVEL = 99;
-export const SUPREME_LEVEL = 100;
+export const perkRank = (save: PlayerSaveState, id: string) => perksOf(save).ranks[id] ?? 0;
+export const openCombatSlots = (save: PlayerSaveState) => COMBAT_SLOTS.filter((u) => unlockMet(save, u)).length;
 
-/**
- * Pontos de talento: 1 por nível, menos o nível 100 (que dá o Ponto Supremo).
- * Nv 99 = 99 pontos = árvore completa; do Nv 101 em diante, +1 por nível para as Maestrias.
- */
-export const levelGivesTalentPoint = (level: number) => level !== SUPREME_LEVEL;
-export const talentPointsEarned = (save: PlayerSaveState) => save.level - (save.level >= SUPREME_LEVEL ? 1 : 0);
-export const talentPointsSpent = (save: PlayerSaveState) => TALENTS.reduce((a, t) => a + talentRank(save, t.id), 0);
+/** Valor de cada efeito do perk num rank (com Despertar e teto). */
+export function perkValues(p: PerkDef, r: number): number[] {
+  const m = awakenMult(r);
+  return p.effects.map((e) => (e.cap !== undefined ? Math.min(e.cap, e.per * r * m) : e.per * r * m));
+}
+
+/** Perks valendo agora: combate nos slots abertos + todas as passivas aprendidas. */
+export function activePerks(save: PlayerSaveState): string[] {
+  const p = perksOf(save);
+  const combat = (p.slots ?? []).slice(0, openCombatSlots(save)).filter((x): x is string => !!x);
+  const passive = PASSIVE_PERKS.filter((d) => (p.ranks[d.id] ?? 0) > 0).map((d) => d.id);
+  return [...combat, ...passive];
+}
+export const isEquipped = (save: PlayerSaveState, id: string) => (perksOf(save).slots ?? []).slice(0, openCombatSlots(save)).includes(id);
+
+export const talentPointsSpent = (save: PlayerSaveState) => Object.values(perksOf(save).ranks).reduce((a, r) => a + rankTotalCost(r), 0);
 export const freeTalentPoints = (save: PlayerSaveState) => talentPointsEarned(save) - talentPointsSpent(save);
 
-export type TalentState = 'locked' | 'available' | 'partial' | 'maxed';
-export function talentState(save: PlayerSaveState, t: TalentDef): TalentState {
-  const r = talentRank(save, t.id);
-  if (r >= t.max) return 'maxed';
-  if (t.req && talentRank(save, t.req) < reqRank(t)) return 'locked';
-  return r > 0 ? 'partial' : 'available';
+/** Há algo em que gastar os núcleos agora? (badge) */
+export function canSpendPerks(save: PlayerSaveState) {
+  const free = freeTalentPoints(save);
+  return free > 0 && PERKS.some((p) => perkUnlocked(save, p) && rankCost(perkRank(save, p.id)) <= free);
 }
 
-// ---------------------------------------------------------------------
-//  Ascensão Suprema (nível 100): 1 Ponto Supremo, 3 efeitos juntos.
-// ---------------------------------------------------------------------
-export const SUPREME_ID = 'supreme';
-export const SUPREME = {
-  doubleHit: 0.05,        // ⚔️ 5% de chance de o ataque acertar 2 vezes
-  lowHpThreshold: 0.4,    // 🛡️ abaixo de 40% de vida:
-  lowHpDmgTaken: 0.1,     //     −10% de dano recebido
-  lowHpRegen: 0.5,        //     +50% de regeneração
-  rarityUp: 0.05,         // 👑 5% de chance de um drop subir +1 raridade (exceto Lendário)
-  goldBonus: 0.05,        //     +5% de ouro
-  salvageBonus: 0.05,     //     +5% de materiais ao quebrar na forja
+/** Próximos marcos que dão núcleos (para a UI). */
+export function nextCoreMilestones(save: PlayerSaveState) {
+  const nextLv = (Math.floor(save.level / CORE_LEVEL_STEP) + 1) * CORE_LEVEL_STEP;
+  return { level: nextLv, act: actReached(save), promo: (save.promotionRank ?? 0) + 1 };
+}
+
+/** Soma de um efeito dos perks valendo agora. */
+export function talent(save: PlayerSaveState, effect: TalentEffect) {
+  let v = 0;
+  for (const id of activePerks(save)) {
+    const p = PERK_BY_ID[id];
+    if (!p || !perkUnlocked(save, p)) continue;
+    const vals = perkValues(p, perkRank(save, id));
+    p.effects.forEach((e, i) => { if (e.effect === effect) v += vals[i]; });
+  }
+  return v;
+}
+/** Despertar atual de um perk SE ele estiver valendo (0 se não). */
+export function activeAwaken(save: PlayerSaveState, id: string) {
+  return activePerks(save).includes(id) ? awakenTier(perkRank(save, id)) : 0;
+}
+
+export const doubleHitChance = (save: PlayerSaveState) => talent(save, 'doubleHit');
+/** Marca da Jornada: bônus total de dano/vida. */
+export const journeyBonus = (save: PlayerSaveState) => talent(save, 'journey') * actsCleared(save);
+export const petBoost = (save: PlayerSaveState) => talent(save, 'petBoost');
+/** Multiplicador de preço (sem desconto hoje; mantido para as contas). */
+export const priceMult = (_save?: PlayerSaveState) => 1;
+export const salvageBonus = (save: PlayerSaveState) => talent(save, 'salvageBonus');
+
+// ---------------- distribuição automática ----------------
+type BaseId = 'swordsman' | 'mage' | 'archer';
+/** Ordem de combate por classe + peso das passivas. */
+export const AUTO_PERKS: Record<BaseId, { combat: string[]; passive: Record<string, number> }> = {
+  swordsman: { combat: ['second', 'journey', 'executor', 'bosshunter', 'bastion', 'vamp', 'frenzy', 'bond', 'double', 'haste'], passive: { fortune: 0.5, wisdom: 0.3, recycle: 0.2, chest: 0.2, luck: 0.3 } },
+  mage: { combat: ['second', 'haste', 'journey', 'executor', 'bosshunter', 'bond', 'frenzy', 'double', 'vamp', 'bastion'], passive: { fortune: 0.5, wisdom: 0.3, recycle: 0.2, chest: 0.2, luck: 0.3 } },
+  archer: { combat: ['second', 'journey', 'executor', 'double', 'frenzy', 'bosshunter', 'vamp', 'bond', 'haste', 'bastion'], passive: { fortune: 0.5, wisdom: 0.3, recycle: 0.2, chest: 0.2, luck: 0.3 } },
 };
-export const hasSupreme = (save: PlayerSaveState) => talentRank(save, SUPREME_ID) > 0;
-export const supremeAvailable = (save: PlayerSaveState) => save.level >= SUPREME_LEVEL && !hasSupreme(save);
 
-/** Multiplicador de preço em ouro (Barganha). */
-export const priceMult = (save?: PlayerSaveState) => (save ? 1 - talent(save, 'discount') : 1);
-
-/** Bônus total de materiais ao quebrar (Reciclagem + Ascensão Suprema). */
-export const salvageBonus = (save: PlayerSaveState) => talent(save, 'salvageBonus') + (hasSupreme(save) ? SUPREME.salvageBonus : 0);
+/**
+ * Distribui os núcleos livres (função pura, usada pelo botão Auto, pelo simulador e pela migração):
+ * 1) preenche os slots abertos com `combatOrder` (só liberados), mantendo o que já está lá se `keepSlots`;
+ * 2) gasta: sobe sempre o candidato com menor rank/peso (combate peso 1, passivas pelo peso dado).
+ */
+export function allocatePerks(save: PlayerSaveState, combatOrder: string[], passiveW: Record<string, number>, keepSlots = false) {
+  const p = save.perks;
+  const open = openCombatSlots(save);
+  const want = combatOrder.filter((id) => PERK_BY_ID[id]?.kind === 'combat' && perkUnlocked(save, PERK_BY_ID[id]));
+  if (!keepSlots) {
+    const pick = want.slice(0, open);
+    p.slots = [0, 1, 2, 3].map((i) => pick[i] ?? null);
+  } else {
+    for (const id of want) {
+      if (p.slots.slice(0, open).includes(id)) continue;
+      const i = p.slots.slice(0, open).indexOf(null);
+      if (i < 0) break;
+      p.slots[i] = id;
+    }
+  }
+  const cands: { id: string; w: number }[] = [
+    ...p.slots.slice(0, open).filter((x): x is string => !!x).map((id) => ({ id, w: 1 })),
+    ...Object.entries(passiveW).filter(([id]) => PERK_BY_ID[id] && perkUnlocked(save, PERK_BY_ID[id])).map(([id, w]) => ({ id, w })),
+  ];
+  for (let guard = 0; guard < 2000; guard++) {
+    const free = freeTalentPoints(save);
+    const best = cands.filter((c) => rankCost(perkRank(save, c.id)) <= free)
+      .sort((a, b) => (perkRank(save, a.id) + 1) / a.w - (perkRank(save, b.id) + 1) / b.w)[0];
+    if (!best) break;
+    p.ranks[best.id] = perkRank(save, best.id) + 1;
+  }
+}

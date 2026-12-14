@@ -1,11 +1,7 @@
 // =====================================================================
-//  Modos de jogo: o MESMO jogo com outros valores.
-//  - normal: progressão lenta (o balanceamento original).
-//  - fast:   versão rápida, na pegada de Slayer Legend — 15x XP e ouro,
-//            curva de XP mais íngreme depois do 100 (Nv 1000 ≈ 15h40).
-//  Os dois modos não têm teto de nível: depois da árvore completa (Nv 100)
-//  cada nível dá 1 ponto para as Maestrias infinitas (talents.ts).
-//  Cada modo tem o seu próprio save (dá para testar os dois sem perder nada).
+//  Modo de jogo: há um só ('fast', o antigo "Rápido"), na pegada de Slayer
+//  Legend — 15x XP e ouro e curva de XP mais íngreme depois do Nv 100.
+//  O modo Normal foi removido; os saves dele migram para este (save.ts).
 // =====================================================================
 import type { GameMode, PlayerSaveState } from '../types';
 
@@ -36,25 +32,37 @@ const normalCurve = (level: number) => Math.floor(XP_CURVE_BASE + XP_CURVE_K * M
  * Curva do modo rápido: igual à normal até o Nv 100 e, depois, mais íngreme (expoente 3).
  * Com 15x XP o personagem passa os atos cada vez mais rápido e o XP por abate cresce
  * junto, então uma curva suave levava ao Nv 1000 em ~3h. Na simulação (`npm run sim swordsman 99999 20 fast`):
- * Nv 100 ≈ 0h26 · Nv 500 ≈ 4h30 · Nv 1000 ≈ 15h40 de jogo contínuo.
+ * (números antigos; a curva tardia abaixo foi recalibrada para ~300 h até o Nv 550.)
  */
 const FAST_SOFT_FROM = 100;
 const FAST_EXP_AFTER = 3;
+/**
+ * A partir do Nv 250 a XP por nível cresce só linearmente (antes: cúbico até o infinito).
+ * Calibrado no simulador para o endgame (10ª promoção, Éter, Nv 550) cair em ~300 h de jogo ativo.
+ */
+const LATE_FROM = 250;
+const LATE_EXP = 1;
+/**
+ * Reta final: a partir do Nv 400 cada nível custa e^((Nv−400)/75) vezes mais (Nv 550 ≈ ×7,4, Nv 600 ≈ ×14).
+ * Calibrado no simulador para o Éter (Nv 550 + Tormento V) cair em ~300 h; depois dele subir de nível é bem lento.
+ */
+const ENDGAME_FROM = 400;
+const ENDGAME_SCALE = 75;
+const endgameMult = (level: number) => (level <= ENDGAME_FROM ? 1 : Math.exp((level - ENDGAME_FROM) / ENDGAME_SCALE));
+const midCurve = (level: number) => normalCurve(FAST_SOFT_FROM) * Math.pow(level / FAST_SOFT_FROM, FAST_EXP_AFTER);
 const fastCurve = (level: number) =>
-  level <= FAST_SOFT_FROM ? normalCurve(level) : Math.floor(normalCurve(FAST_SOFT_FROM) * Math.pow(level / FAST_SOFT_FROM, FAST_EXP_AFTER));
+  level <= FAST_SOFT_FROM ? normalCurve(level)
+  : level <= LATE_FROM ? Math.floor(midCurve(level))
+  : Math.floor(midCurve(LATE_FROM) * Math.pow(level / LATE_FROM, LATE_EXP) * endgameMult(level));
 
+/** Modo único do jogo (o antigo "Rápido"; o Normal foi removido e os saves dele migram para cá). */
 export const MODES: Record<GameMode, ModeDef> = {
-  normal: {
-    id: 'normal', name: 'Normal', icon: '🐢',
-    desc: 'Progressão padrão. Nível sem limite.',
-    xpMult: 1, goldMult: 1, levelCap: Infinity, xpToNext: normalCurve,
-  },
   fast: {
     id: 'fast', name: 'Rápido', icon: '⚡',
-    desc: '15x XP e ouro, nível sem limite (Nv 1000 ≈ 15h40, estilo Slayer Legend). Save separado.',
+    desc: '15x XP e ouro, nível sem limite.',
     xpMult: 15, goldMult: 15, levelCap: Infinity, xpToNext: fastCurve,
   },
 };
 
-export const GAME_MODES: GameMode[] = ['normal', 'fast'];
-export const modeOf = (save: Pick<PlayerSaveState, 'mode'>): ModeDef => MODES[save.mode ?? 'normal'];
+export const GAME_MODES: GameMode[] = ['fast'];
+export const modeOf = (_save?: Pick<PlayerSaveState, 'mode'>): ModeDef => MODES.fast;

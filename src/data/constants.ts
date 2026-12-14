@@ -1,12 +1,10 @@
 import type { Rarity, StatKey } from '../types';
 
-/** Save do modo normal (mantém a chave antiga: ninguém perde o progresso). */
-export const SAVE_KEY = 'idle-roguelike-save-v1';
-/** Cada modo extra tem o seu save: `${SAVE_KEY}-${modo}`. */
-export const saveKeyFor = (mode: string) => (mode === 'normal' ? SAVE_KEY : `${SAVE_KEY}-${mode}`);
-/** Qual modo está ativo neste navegador. */
-export const ACTIVE_MODE_KEY = 'idle-roguelike-mode';
-export const SAVE_VERSION = 15;
+/** Chave do save do antigo modo Normal (só lida para migrar). */
+export const LEGACY_NORMAL_KEY = 'idle-roguelike-save-v1';
+/** Save do modo único: `${LEGACY_NORMAL_KEY}-fast`. */
+export const saveKeyFor = (mode: string) => `${LEGACY_NORMAL_KEY}-${mode}`;
+export const SAVE_VERSION = 22;
 /** segundos (reais) até recomeçar sozinho no modo correr sem parar */
 export const AUTO_RESTART_DELAY = 2.5;
 
@@ -24,6 +22,13 @@ export const INVENTORY_TABS_FREE = 2;
 export const INVENTORY_TABS_VIP_EXTRA = 2;
 export const inventoryTabs = (vip: boolean) => INVENTORY_TABS_FREE + (vip ? INVENTORY_TABS_VIP_EXTRA : 0);
 export const inventoryCapacity = (vip: boolean) => inventoryTabs(vip) * INVENTORY_TAB_SIZE;
+/**
+ * Determinação (anti-parede): cada queda sem avançar dá +GRIT_PER de ATQ, ATQ Mág. e Vida, até GRIT_MAX
+ * acúmulos. Zera ao liberar um checkpoint novo ou concluir um ato. Corta a bola de neve de quem empaca.
+ */
+export const GRIT_PER = 0.05;
+export const GRIT_MAX = 10;
+export const gritMult = (stacks: number | undefined) => 1 + GRIT_PER * Math.min(GRIT_MAX, Math.max(0, stacks ?? 0));
 export const VIP_BONUS = 0.2;            // +20% XP e Gold
 export const AUTOSAVE_SECONDS = 5;
 
@@ -47,14 +52,18 @@ export const ELITE_DROP_CHANCE = 0.75;
 /** Multiplicador global de XP dos monstros (antes 0,35: subir de nível era lento de propósito). */
 export const XP_GAIN_MULT = 1;
 export const BOSS_DROPS = 1;
-/** Fúria: após X s o chefe ganha +3% de ataque por segundo (evita lutas infinitas). */
-export const BOSS_ENRAGE_AFTER = 120;
+/**
+ * Fúria: lutas de chefe devem durar 25–60 s. Depois de BOSS_ENRAGE_AFTER o chefe ganha
+ * +BOSS_ENRAGE_RAMP de ataque por segundo (em 15 s já bate 2x): sem Poder, o chefe vira muro.
+ */
+export const BOSS_ENRAGE_AFTER = 45;
+export const BOSS_ENRAGE_RAMP = 0.08;
 
 export const CRAFT_COST = 5;      // materiais da raridade X -> item aleatório raridade X
 /** Chance de o item criado na forja sair 1 raridade acima (exceto Lendário). */
 export const CRAFT_RARITY_UP_CHANCE = 0.05;
-export const MAX_UPGRADE = 10;
-export const UPGRADE_STAT_BONUS = 0.1; // +10% stats por +1
+export const MAX_UPGRADE = 15; // teto absoluto; o teto real vem da promoção (items.ts → maxUpgrade)
+export const UPGRADE_STAT_BONUS = 0.15; // +15% stats por +1 (até +15 → ×3,25)
 
 export const STAT_LABEL: Record<StatKey, string> = {
   maxHp: 'Vida', atk: 'ATQ', matk: 'ATQ Mág', def: 'DEF', hpRegen: 'Regen',
@@ -62,3 +71,16 @@ export const STAT_LABEL: Record<StatKey, string> = {
 };
 /** Stats percentuais/fracionários (não escalam com itemLevel, exibidos com %) */
 export const PCT_STATS: StatKey[] = ['atkSpeed', 'critChance', 'critMult', 'moveSpeed'];
+
+/** Offline (jogo fechado): rende OFFLINE_RATE do ritmo online de ouro e XP, até OFFLINE_CAP_SECS fora. Sem itens, pets, atos ou chefes. */
+export const OFFLINE_RATE = 0.5;
+/** VIP: offline rende 75% do ritmo online (em vez de 50%). */
+export const OFFLINE_RATE_VIP = 0.75;
+export const offlineRate = (vip: boolean) => (vip ? OFFLINE_RATE_VIP : OFFLINE_RATE);
+export const OFFLINE_CAP_SECS = 12 * 3600;
+/** @deprecated stamina antiga (mantida só para saves antigos) */
+export const OFFLINE_STAMINA_CAP = OFFLINE_CAP_SECS;
+/** Tempo fora mínimo (s) para contar como offline. */
+export const OFFLINE_MIN_AWAY = 60;
+/** Janela (s de jogo) usada para medir o ritmo de ganhos. */
+export const OFFLINE_RATE_WINDOW = 3600;

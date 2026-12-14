@@ -1,187 +1,236 @@
+// HUD flutuante sobre a cena (objective.png / objective2.png):
+// card do jogador + sessão à esquerda, jornada no centro, recursos à direita, habilidades embaixo.
 import { CLASSES } from '../data/classes';
-import { actDef, actProgress } from '../data/acts';
+import { GRIT_PER } from '../data/constants';
+import { actDef, powerRisk, recommendedBoss, recommendedStage } from '../data/acts';
+import { BIOME_BY_ID } from '../data/biomes';
+import { actFirstStage, diffColor, diffName, roman, stageCleared, stageInfo, stageLabel, STAGES_PER_ACT } from '../data/stages';
 import { RARITY_INFO } from '../data/constants';
+import { PROMO_TIME, PROMOTIONS } from '../data/promotions';
+import { DAILY_BOSSES, DAILY_TIME } from '../data/dailyBosses';
+import { WB_TIME, wbBossOf } from '../data/worldBoss';
 import { DEFAULT_SKIN } from '../data/skins';
 import { activeCosmetic } from '../engine/GameEngine';
 import { characterPreviewURL } from '../renderer/sprites';
 import { useGame } from '../state/gameStore';
-import { CHECKPOINTS, RARITIES } from '../types';
-import { Bar, Gem } from './common';
+import { RARITIES } from '../types';
+import { Bar } from './common';
+import { SkillArt } from './ItemArt';
+import { fmtExact, fmtNum } from './format';
+import { CoinArt, GemArt, Icon } from './icons';
+import { fmtDur } from './OfflineModal';
 
-export function Hud() {
-  return (
-    <>
-      <PlayerFrame />
-      <Controls />
-      <JourneyBar />
-      <Resources />
-    </>
-  );
-}
+/** Poder curto (compat): 12.345 · 1,2 mi · 3,4 bi · 5,6 tri */
+export const fmtPower = (n: number) => fmtNum(n);
 
-/** Retrato + nível + vida + xp (canto superior esquerdo). */
-function PlayerFrame() {
+// =====================================================================
+//  Topo (flutua sobre a cena, como em objective.png / objective2.png)
+// =====================================================================
+/** Card do jogador: retrato emoldurado com Lv, NOME do personagem, ⚡ Poder, HP e XP. */
+export function PlayerCard({ compact = false }: { compact?: boolean }) {
   const snap = useGame((s) => s.snap)!;
   const { save } = snap;
   const cls = CLASSES[save.classId];
   const skin = save.skins[cls.base] ?? DEFAULT_SKIN[cls.base];
   const portrait = characterPreviewURL(save.classId, skin, activeCosmetic(save.wings, save)?.id ?? null);
+  const name = save.profile?.nickname || 'Herói';
   return (
-    <div className="absolute top-3 left-3 g-panel g-panel-gold flex items-center gap-3 p-2.5 pr-4 g-anim-in" style={{ width: 330 }}>
+    <div className={`ui-frame flex items-center gap-3 pl-2 pr-3 py-2 ${compact ? 'w-[236px]' : 'w-[290px]'} pointer-events-auto`} title={`${name} · ${cls.name} · Nv ${save.level}`}>
       <div className="relative shrink-0">
-        <div className="w-[78px] h-[78px] rounded-xl border-[3px] border-[#0d0912] overflow-hidden flex items-end justify-center"
-          style={{ background: `radial-gradient(circle at 50% 40%, ${cls.color}55, #140d1c 75%)`, boxShadow: 'inset 0 0 0 2px #f5c451' }}>
-          <img src={portrait} alt="" className="pixelated w-[150px] max-w-none" />
+        <div className="w-[62px] h-[62px] rounded-md overflow-hidden flex items-start justify-center border-[1.5px] border-[rgba(242,195,91,.8)]"
+          style={{ background: `radial-gradient(circle at 50% 35%, ${cls.color}66, #1a1326 78%)` }}>
+          <img src={portrait} alt="" className="shrink-0 max-w-none" style={{ width: 150, marginTop: -26 }} />
         </div>
-        <div className="absolute -bottom-2 -left-2 w-9 h-9 rounded-full flex items-center justify-center font-bold text-[15px] text-amber-950 border-[3px] border-[#0d0912]"
-          style={{ background: 'linear-gradient(#ffe08a,#d4931c)', boxShadow: '0 2px 0 #0d0912' }}>
-          {save.level}
-        </div>
+        <span className="absolute -bottom-2 left-1/2 -translate-x-1/2 px-2 h-[18px] rounded-md text-[11px] font-black flex items-center whitespace-nowrap text-[#f2c35b] bg-[#120d1a] border border-[rgba(242,195,91,.8)]">Lv {save.level}</span>
       </div>
-      <div className="flex-1 min-w-0 flex flex-col gap-1.5">
-        <div className="flex items-baseline justify-between">
-          <span className="font-bold text-[18px] g-shadow-text" style={{ color: cls.color }}>{cls.name}</span>
-          <span className="g-label">{save.mode === 'fast' && <span className="text-amber-300" title="Modo Rápido (15x XP/ouro)">⚡ </span>}{cls.tier === 0 ? 'Classe base' : `Ascensão ${['', 'I', 'II', 'III', 'IV', 'V'][cls.tier]}`}</span>
+      <div className="flex-1 min-w-0 flex flex-col gap-1">
+        <div className="flex items-center justify-between gap-2">
+          <span className="font-black text-[15px] truncate leading-tight">{name}</span>
+          {(save.grit ?? 0) > 0 && (
+            <span className="text-[10.5px] font-black text-rose-300 whitespace-nowrap"
+              title={`Determinação: +${Math.round(save.grit! * GRIT_PER * 100)}% Ataque e Vida por ter caído sem avançar. Zera ao liberar um checkpoint ou concluir o ato.`}>
+              ▲{Math.round(save.grit! * GRIT_PER * 100)}%
+            </span>
+          )}
+          <PowerChip />
         </div>
-        <Bar value={snap.hp} max={snap.maxHp} from="#ff6b6b" to="#a3121c" h={22} label={`❤ ${Math.ceil(snap.hp)} / ${snap.maxHp}`} />
-        <Bar value={save.xp} max={snap.xpToNext} from="#d8a6ff" to="#6d28d9" h={12} label={<span className="text-[9px]">XP {Math.floor((save.xp / snap.xpToNext) * 100)}%</span>} />
+        <div className="flex items-center gap-1.5">
+          <span className="text-[10px] font-black text-[var(--ui-dim)] w-[16px]">HP</span>
+          <div className="flex-1"><Bar value={snap.hp} max={snap.maxHp} from="#5ee86a" to="#1f9d3a" h={9} /></div>
+        </div>
+        <div className="flex items-center gap-1.5" title={`XP ${fmtExact(save.xp)} / ${fmtExact(snap.xpToNext)}`}>
+          <span className="text-[10px] font-black text-[var(--ui-dim)] w-[16px]">XP</span>
+          <div className="flex-1"><Bar value={save.xp} max={snap.xpToNext} from="#6aa8ff" to="#3554d1" h={7} /></div>
+        </div>
       </div>
     </div>
   );
 }
 
-/** Barra de jornada do Ato: cidade → checkpoints → boss. */
-function JourneyBar() {
+/** Poder atual (cor = risco da fase atual). */
+function PowerChip() {
+  const snap = useGame((s) => s.snap)!;
+  const act = actDef(snap.save.currentAct, snap.biome);
+  const rec = recommendedStage(act, CLASSES[snap.save.classId].base);
+  const rk = powerRisk(snap.power, rec);
+  return (
+    <span className="flex items-center gap-1 text-[13px] font-black tabular-nums text-[var(--ui-gold)]"
+      title={`Poder ${fmtExact(snap.power)} · recomendado para esta fase: ${fmtExact(rec)} (${rk.label})`}>
+      <Icon name="bolt" size={14} />{fmtNum(snap.power)}
+    </span>
+  );
+}
+
+/** Jornada: dificuldade · ato — cenário, fase atual, ⚡ atual / recomendado, Viajar e as 10 fases do ato (a 10ª é o chefe). */
+export function Journey({ compact = false }: { compact?: boolean }) {
   const snap = useGame((s) => s.snap)!;
   const dispatch = useGame((s) => s.dispatch);
   const { save } = snap;
   const act = actDef(save.currentAct, snap.biome);
-  const ap = actProgress(save);
+  const base = CLASSES[save.classId].base;
+  const rec = recommendedStage(act, base);
+  const rk = powerRisk(snap.power, rec);
+  const bossRec = recommendedBoss(act, base);
+  const first = actFirstStage(stageInfo(act.id).globalAct);
+  const stages = Array.from({ length: STAGES_PER_ACT }, (_, i) => first + i);
+  const fill = ((act.stage - 1) + Math.min(1, snap.progress / 100)) / (STAGES_PER_ACT - 1);
   return (
-    <div onClick={() => dispatch((e) => e.requestRestart())} title="Clique para viajar (escolher checkpoint) — tecla M"
-      className="absolute top-3 left-1/2 -translate-x-1/2 g-panel px-5 pt-2 pb-3 g-anim-in cursor-pointer hover:brightness-110 transition-[filter]" style={{ width: 'clamp(340px, calc(100vw - 900px), 560px)' }}>
-      <div className="flex items-center justify-between mb-2">
-        <span className="g-title text-[16px] truncate">{act.name} <span className="text-[11px] text-cyan-300 font-bold align-middle">🗺️ viajar</span></span>
-        <span className="font-bold text-[15px] g-shadow-text">{snap.progress.toFixed(1)}%</span>
-      </div>
-      <div className="relative h-[18px] mx-3">
-        <div className="g-bar absolute inset-0">
-          <div className="g-fill" style={{ width: `${snap.progress}%`, background: 'linear-gradient(90deg, #3ddc84, #e8c547 60%, #ef4444)' }} />
+    <div className={`ui-frame ${compact ? 'w-[280px]' : 'w-[360px]'} px-4 pt-2.5 pb-3 flex flex-col gap-2 pointer-events-auto`}>
+      <div className="flex items-start gap-3">
+        <div className="flex-1 min-w-0">
+          <div className="font-black text-[15px] leading-tight truncate">
+            <span style={{ color: diffColor(act.diff) }}>{diffName(act.diff)}</span> · Ato {roman(act.actNo)} — {BIOME_BY_ID[act.biome].name}
+          </div>
+          <div className="flex items-center gap-1.5 text-[12px] font-bold tabular-nums mt-0.5" title={`Seu Poder × Poder recomendado desta fase (${rk.label}). Chefe: ⚡ ${fmtExact(bossRec)}`}>
+            <span className="text-[var(--ui-dim)]">{act.isActBoss ? 'Chefe do ato' : `Fase ${act.stage}/10`}</span>
+            <Icon name="bolt" size={13} className="text-[var(--ui-gold)]" />
+            <span style={{ color: rk.color }}>{fmtNum(snap.power)}</span>
+            <span className="text-[var(--ui-dim)]">/ {fmtNum(rec)}</span>
+          </div>
         </div>
-        <Marker pct={0} title={act.townName}><span className="text-[18px]">🏠</span></Marker>
-        {CHECKPOINTS.map((cp) => {
-          const on = ap.checkpointsUnlocked.includes(cp);
-          return (
-            <Marker key={cp} pct={cp} title={`Checkpoint ${cp}%`}>
-              <span className="block w-4 h-4 rotate-45 border-2 border-[#0d0912]"
-                style={{ background: on ? 'linear-gradient(#a5f3fc,#0891b2)' : '#3f3f46', boxShadow: on ? '0 0 8px #22d3ee' : 'none' }} />
-            </Marker>
-          );
+        <button className="ui-btn ui-btn-gold ui-btn-sm !px-4 !py-1.5 !text-[13px]" onClick={() => dispatch((e) => e.requestRestart())} title="Escolher fase (M)">Viajar</button>
+      </div>
+      <div className="relative h-[12px] mx-1.5">
+        <div className="absolute left-0 right-0 top-1/2 -translate-y-1/2 h-[3px] rounded bg-[#3a3049]" />
+        <div className="absolute left-0 top-1/2 -translate-y-1/2 h-[3px] rounded" style={{ width: `${Math.min(100, fill * 100)}%`, background: 'linear-gradient(90deg,#d79a2b,#ffe3a1)' }} />
+        {stages.map((g, i) => {
+          const done = stageCleared(save, g);
+          const left = `${(i / (STAGES_PER_ACT - 1)) * 100}%`;
+          const cur = g === act.id;
+          const st = actDef(g);
+          if (i === STAGES_PER_ACT - 1) {
+            return <span key={g} className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2" style={{ left, color: done ? 'var(--ui-gold)' : '#f06b6b' }}
+              title={`${stageLabel(g)} — chefe do ato · ⚡ ${fmtNum(recommendedStage(st, base))}${done ? ` · vencido ×${save.acts[g]?.clears ?? 0}` : ''}`}><Icon name="skull" size={cur ? 17 : 15} /></span>;
+          }
+          return <span key={g} className={`ui-diamond absolute top-1/2 ${done || cur ? 'on' : ''}`}
+            style={{ left, marginLeft: -5.5, marginTop: -5.5, outline: cur ? '2px solid #fff' : undefined, outlineOffset: 1 }}
+            title={`${stageLabel(g)} · ⚡ ${fmtNum(recommendedStage(st, base))}${done ? ' · vencida' : ''}`} />;
         })}
-        <Marker pct={100} title="Boss"><span className="text-[20px]">💀</span></Marker>
-        <div className="absolute -top-3 transition-[left] duration-100" style={{ left: `calc(${snap.progress}% - 6px)` }}>
-          <span className="block w-0 h-0 border-x-[6px] border-x-transparent border-t-[8px] border-t-white drop-shadow" />
-        </div>
-      </div>
-      <div className="flex justify-between text-[11px] text-[#b9a6cc] mt-2 px-1">
-        <span>Nv. monstros {act.levelRange[0]}–{act.levelRange[1]} · Recorde {ap.bestProgress}%</span>
-        {ap.cleared ? <span className="text-amber-300 font-bold">✔ Concluído ×{ap.clears}</span> : <span>Derrote o Boss em 100%</span>}
       </div>
     </div>
   );
 }
 
-function Marker({ pct, title, children }: { pct: number; title: string; children: React.ReactNode }) {
-  return (
-    <div className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 flex items-center justify-center" style={{ left: `${pct}%` }} title={title}>
-      {children}
-    </div>
-  );
-}
-
-/** Ouro + materiais (canto superior direito). */
-function Resources() {
+/** Recursos: ouro e as 5 gemas de raridade (valor exato no tooltip). */
+export function Resources({ compact = false }: { compact?: boolean }) {
   const save = useGame((s) => s.snap!.save);
   return (
-    <div className="absolute top-3 right-3 g-panel flex items-center gap-2 px-3 py-2 g-anim-in">
-      <span className="g-chip text-[17px] text-amber-300">
-        <span className="w-6 h-6 rounded-full flex items-center justify-center text-[13px] border-2 border-[#0d0912]" style={{ background: 'linear-gradient(#ffe08a,#d4931c)' }}>🪙</span>
-        {save.gold.toLocaleString('pt-BR')}
-      </span>
-      {RARITIES.map((r) => (
-        <span key={r} className="g-chip text-[13px] pl-2" title={`Material ${RARITY_INFO[r].label}`}>
-          <Gem color={RARITY_INFO[r].color} /> {save.materials[r]}
-        </span>
-      ))}
-    </div>
-  );
-}
-
-/** Resumo do modo idle (clique abre a tela de Viajar). */
-function RouteLine() {
-  const settings = useGame((s) => s.snap!.save.settings);
-  const dispatch = useGame((s) => s.dispatch);
-  const idle = settings.idle ?? { onBoss: 'advance', onDeath: 'actStart' };
-  return (
-    <button onClick={() => dispatch((e) => e.requestRestart())} title="Mudar na tela de Viajar"
-      className="-mt-1 g-inset px-2 py-1 text-[12px] font-bold text-[#d8c9e8] flex items-center gap-2 whitespace-nowrap hover:brightness-125">
-      <span>👑 {idle.onBoss === 'advance' ? '♾ Avançar atos' : '🔁 Farmar ato'}</span>
-      <span className="text-[#7d6a92]">·</span>
-      <span>💀 {idle.onDeath === 'checkpoint' ? '↩ Último checkpoint' : '🏠 Início do ato'}</span>
-    </button>
-  );
-}
-
-/** Controles grandes: câmera 2D/2.5D, velocidade, VIP, reiniciar (abaixo do retrato). */
-function Controls() {
-  const settings = useGame((s) => s.snap!.save.settings);
-  const dispatch = useGame((s) => s.dispatch);
-  const { speed, vip, viewMode, autoRun, autoEquipAlways = false } = settings;
-  return (
-    <div className="absolute left-3 top-[122px] g-panel p-2.5 flex flex-col gap-2 g-anim-in" style={{ width: 330 }}>
-      <button className={`g-btn g-lg flex items-center justify-center gap-2 ${autoRun ? 'g-green' : 'g-dark'}`}
-        title="Modo idle: ao morrer ou vencer, recomeça sozinho (do checkpoint mais longe / próximo ato)"
-        onClick={() => dispatch((e) => e.setSettings({ autoRun: !autoRun }))}>
-        <span className={autoRun ? 'inline-block animate-spin [animation-duration:3s]' : ''}>♾</span>
-        Correr sem parar: {autoRun ? 'ON' : 'OFF'}
-      </button>
-      <button className={`g-btn flex items-center justify-center gap-2 ${autoEquipAlways ? 'g-green' : 'g-dark'}`}
-        title="Sempre que aparecer um item melhor (drop, craft, upgrade), equipa na hora"
-        onClick={() => dispatch((e) => e.setSettings({ autoEquipAlways: !autoEquipAlways }))}>
-        🛡 Auto-equipar melhores: {autoEquipAlways ? 'ON' : 'OFF'}
-      </button>
-      <RouteLine />
-      <div className="flex items-center rounded-[11px] border-[3px] border-[#0d0912] bg-[#0b2a33] p-1 shadow-[0_3px_0_#0d0912]" title="Alternar câmera (tecla V)">
-        <span className="px-2 text-[12px] font-bold text-cyan-200 uppercase tracking-wider whitespace-nowrap">🎥 Visão</span>
-        {(['2d', '2.5d'] as const).map((m) => (
-          <button key={m} onClick={() => dispatch((e) => e.setSettings({ viewMode: m }))}
-            className={`flex-1 py-1.5 rounded-lg text-[17px] font-bold transition-colors ${viewMode === m ? 'bg-gradient-to-b from-cyan-200 to-cyan-500 text-cyan-950 shadow-[inset_0_2px_0_rgba(255,255,255,.6),0_2px_0_#0d0912]' : 'text-cyan-200 hover:bg-cyan-900/60'}`}>
-            {m.toUpperCase()}
-          </button>
+    <div className="flex items-stretch gap-2 pointer-events-auto">
+      <div className="ui-frame flex items-center gap-2 px-3 py-1.5" title={`${fmtExact(save.gold)} de ouro`}>
+        <CoinArt size={22} />
+        <span className="font-black text-[15px] tabular-nums">{fmtNum(save.gold)}</span>
+      </div>
+      {!compact && <div className="ui-frame flex items-center gap-2.5 px-3 py-1.5">
+        {RARITIES.map((r) => (
+          <span key={r} className="flex items-center gap-1 text-[13px] font-black tabular-nums" title={`${RARITY_INFO[r].label}: ${fmtExact(save.materials[r])}`}>
+            <GemArt color={RARITY_INFO[r].color} size={17} />{fmtNum(save.materials[r])}
+          </span>
         ))}
-      </div>
-      <div className="flex gap-2">
-        <button className={`g-btn flex-1 ${speed === 5 ? 'g-gold' : 'g-dark'}`} title="Velocidade (debug)"
-          onClick={() => dispatch((e) => e.setSettings({ speed: speed === 5 ? 1 : 5 }))}>
-          ⏩ {speed}x
-        </button>
-        <button className={`g-btn flex-1 ${vip ? 'g-gold' : 'g-dark'}`} title="VIP de teste: +20% XP e +20% Gold"
-          onClick={() => dispatch((e) => e.setSettings({ vip: !vip }))}>
-          👑 VIP {vip ? 'ON' : 'OFF'}
-        </button>
-        <button className="g-btn g-blue flex-1" title="Viajar para qualquer ponto já alcançado (tecla M)" onClick={() => dispatch((e) => e.requestRestart())}>🗺️ Viajar</button>
-      </div>
+      </div>}
     </div>
   );
 }
 
+// =====================================================================
+//  Dentro da arena
+// =====================================================================
+/** Faixa do topo da arena: chefe (vida) e/ou arena cronometrada (xN, dano, tempo). */
 export function BossBar() {
   const boss = useGame((s) => s.snap?.boss);
-  if (!boss) return null;
+  const arena = useGame((s) => s.snap?.arena);
+  if (!boss && !arena) return null;
   return (
-    <div className="absolute top-[118px] left-1/2 -translate-x-1/2 g-panel g-panel-gold px-4 py-2.5 g-anim-in" style={{ width: 480 }}>
-      <div className="text-center font-bold text-[18px] text-rose-300 g-shadow-text mb-1.5">💀 {boss.name}</div>
-      <Bar value={boss.hp} max={boss.maxHp} from="#ff5d7a" to="#7f0d24" h={22} label={`${Math.ceil(boss.hp)} / ${Math.ceil(boss.maxHp)}`} />
+    <div className="ui-frame px-3 py-2 w-[360px] flex flex-col gap-1.5 ui-anim-in pointer-events-auto">
+      <ArenaLine />
+      {boss && (
+        <>
+          <div className="flex items-center justify-between text-[13px] font-black"><span className="flex items-center gap-1.5 text-rose-300"><Icon name="skull" size={14} />{boss.name}</span><span className="text-[11px] text-[var(--ui-dim)] tabular-nums">{fmtNum(Math.max(0, boss.hp))} / {fmtNum(boss.maxHp)}</span></div>
+          <Bar value={boss.hp} max={boss.maxHp} from="#fb7185" to="#9f1239" h={10} />
+        </>
+      )}
+    </div>
+  );
+}
+
+function ArenaLine() {
+  const arena = useGame((s) => s.snap!.arena);
+  const week = useGame((s) => s.snap!.save.worldBoss.week);
+  if (!arena) return null;
+  const total = arena.kind === 'promo' ? PROMO_TIME : arena.kind === 'world' ? WB_TIME : DAILY_TIME;
+  const info = arena.kind === 'promo' ? (() => { const p = PROMOTIONS[(arena.rank ?? 1) - 1]; return { color: p.color, title: `Promoção · ${p.name}` }; })()
+    : arena.kind === 'world' ? (() => { const w = wbBossOf(week); return { color: w.color, title: `World Boss · ${w.name}` }; })()
+    : (() => { const d = DAILY_BOSSES[arena.kind === 'dailyGold' ? 'gold' : 'xp']; return { color: d.color, title: `Boss Diário · ${d.name}` }; })();
+  const left = Math.max(0, arena.left);
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="flex items-center gap-2 text-[12.5px] font-black">
+        <span style={{ color: info.color }} className="truncate">{info.title}</span>
+        {arena.kind !== 'promo' && <span className="px-1.5 rounded bg-[rgba(242,195,91,.15)] text-[var(--ui-gold)] tabular-nums" title="Barra de vida atual (vida infinita)">x{arena.bar}</span>}
+        {arena.kind !== 'promo' && <span className="text-[var(--ui-dim)] tabular-nums" title="Dano causado">{fmtNum(arena.damage)}</span>}
+        <span className={`ml-auto flex items-center gap-1 tabular-nums ${left < 8 ? 'text-rose-300' : 'text-[var(--ui-text)]'}`}><Icon name="clock" size={13} />{left.toFixed(1).replace('.', ',')}s</span>
+      </div>
+      <div className="ui-bar h-1.5"><div className="ui-fill" style={{ width: `${(left / total) * 100}%`, background: left < 8 ? '#f06b6b' : 'var(--ui-gold)', transition: 'none' }} /></div>
+    </div>
+  );
+}
+
+/** Controles da sessão + telemetria (canto superior esquerdo da arena). */
+export function SessionPanel() {
+  const save = useGame((s) => s.snap!.save);
+  const catchUp = useGame((s) => s.catchUp);
+  const dispatch = useGame((s) => s.dispatch);
+  const { viewMode, autoRun, autoEquipAlways = false } = save.settings;
+  const idle = save.settings.idle ?? { onBoss: 'advance', onDeath: 'actStart' };
+  const r = save.offline?.rate;
+  const perMin = (v: number) => (r && r.secs > 30 ? (v / r.secs) * 60 : 0);
+  // função comum (não componente): evita remontar os toggles a cada quadro (cliques perdidos)
+  const toggle = ({ on, label, title, onClick, icon }: { on: boolean; label: string; title: string; onClick: () => void; icon: Parameters<typeof Icon>[0]['name'] }) => (
+    <button key={label} title={title} onClick={onClick} className="flex items-center gap-2 px-2 py-1.5 rounded-lg text-[12px] font-bold text-left hover:bg-white/5">
+      <Icon name={icon} size={15} className={on ? 'text-[var(--ui-green)]' : 'text-[var(--ui-dim)]'} />
+      <span className="flex-1">{label}</span>
+      <span className={`w-7 h-4 rounded-full relative transition-colors ${on ? 'bg-[var(--ui-green)]' : 'bg-white/15'}`}><span className={`absolute top-0.5 w-3 h-3 rounded-full bg-white transition-all ${on ? 'left-3.5' : 'left-0.5'}`} /></span>
+    </button>
+  );
+  return (
+    <div className="ui-frame-soft p-1.5 w-[232px] flex flex-col gap-0.5 pointer-events-auto">
+      {toggle({ on: autoRun, icon: "loop", label: "Correr sem parar", title: "Ao morrer ou vencer, recomeça sozinho pela rota", onClick: () => dispatch((e) => e.setSettings({ autoRun: !autoRun })) })}
+      {toggle({ on: autoEquipAlways, icon: "shield", label: "Auto-equipar", title: "Equipa na hora qualquer item melhor", onClick: () => dispatch((e) => e.setSettings({ autoEquipAlways: !autoEquipAlways })) })}
+      <button onClick={() => dispatch((e) => e.requestRestart())} title="Rota idle (mude na tela Viajar)" className="flex items-center gap-2 px-2 py-1.5 rounded-lg text-[11.5px] font-bold text-[var(--ui-dim)] hover:bg-white/5 text-left">
+        <Icon name="map" size={15} /><span className="truncate">{idle.onBoss === 'advance' ? 'Avança fases' : 'Farma a fase'} · {idle.onDeath === 'back' ? 'ao cair, volta 1' : 'ao cair, repete'}</span>
+      </button>
+      <div className="flex items-center gap-1 px-2 py-1">
+        <Icon name="eye" size={15} className="text-[var(--ui-dim)]" />
+        <div className="ui-tabs flex-1 !p-0.5">
+          {(['2d', '2.5d'] as const).map((m) => (
+            <button key={m} className={`ui-tab !py-0.5 ${viewMode === m ? 'active' : ''}`} onClick={() => dispatch((e) => e.setSettings({ viewMode: m }))} title="Câmera (V)">{m.toUpperCase()}</button>
+          ))}
+        </div>
+      </div>
+      <div className="grid grid-cols-2 gap-1 px-1 pt-1 border-t border-[var(--ui-line)] text-[11px] tabular-nums" title="Ritmo medido na última hora de jogo">
+        <span className="flex items-center gap-1 text-[var(--ui-gold)]"><Icon name="coin" size={13} />{fmtNum(perMin(r?.gold ?? 0))}/min</span>
+        <span className="flex items-center gap-1 text-violet-300"><Icon name="star" size={13} />{fmtNum(perMin(r?.xp ?? 0))} XP/min</span>
+      </div>
+      {catchUp > 0 && <div className="px-2 pt-1 text-[11px] font-bold text-emerald-300">⏩ Recuperando segundo plano… {fmtDur(catchUp)}</div>}
     </div>
   );
 }
@@ -190,49 +239,42 @@ export function SkillBar() {
   const snap = useGame((s) => s.snap)!;
   const cls = CLASSES[snap.save.classId];
   return (
-    <div className="absolute bottom-3 left-1/2 -translate-x-1/2 g-panel flex items-end gap-3 px-4 pt-2 pb-2.5">
+    <div className="ui-frame flex items-end gap-3 px-3 pt-2.5 pb-1.5 pointer-events-auto">
       {cls.skills.map((sk, i) => {
         const cd = Math.max(0, snap.skillCds[i]);
         const ready = cd <= 0;
         const pct = (cd / sk.cooldown) * 100;
         return (
-          <div key={sk.id} className="flex flex-col items-center gap-1 w-[92px]" title={sk.description}>
-            <div className={`g-slot ${ready ? 'glow' : ''}`} style={{ width: 60, height: 60, ['--rc' as string]: sk.color }}>
-              <span className="text-[28px]" style={{ filter: 'drop-shadow(0 2px 0 #000)' }}>{SKILL_ICON[sk.kind]}</span>
-              {!ready && (
-                <div className="absolute inset-0 rounded-[7px] flex items-center justify-center font-bold text-[17px] g-shadow-text"
-                  style={{ background: `conic-gradient(rgba(5,3,8,.72) ${pct}%, transparent 0)` }}>
-                  {cd.toFixed(1)}
-                </div>
-              )}
-              <span className="absolute -top-2 -left-2 w-5 h-5 rounded-md text-[11px] font-bold flex items-center justify-center bg-[#2e2040] border-2 border-[#0d0912]">{i + 1}</span>
+          <div key={sk.id} className="flex flex-col items-center gap-1 w-[62px]" title={`${sk.name}: ${sk.description}`}>
+            <div className="ui-skill-slot" style={ready ? { boxShadow: `inset 0 0 0 1px rgba(0,0,0,.6), 0 0 10px ${sk.color}66` } : undefined}>
+              <SkillArt kind={sk.kind} color={sk.color} size={30} />
+              {!ready && <div className="absolute inset-0 rounded-[6px] flex items-center justify-center font-black text-[17px] tabular-nums text-white"
+                style={{ background: `conic-gradient(rgba(8,5,12,.78) ${pct}%, rgba(8,5,12,.45) 0)`, textShadow: '0 1px 2px #000' }}>{cd < 10 ? cd.toFixed(1).replace('.', ',') : Math.ceil(cd)}</div>}
+              <span className="absolute -top-2 -left-2 w-[17px] h-[17px] rounded text-[10px] font-black flex items-center justify-center bg-[#120d1a] border border-[rgba(242,195,91,.7)] text-[#f2c35b]">{i + 1}</span>
             </div>
-            <div className="text-[12px] font-bold text-center leading-tight g-shadow-text truncate w-full" style={{ color: sk.color }}>{sk.name}</div>
+            <div className="text-[11px] font-bold text-center leading-tight truncate w-full">{sk.name}</div>
           </div>
         );
       })}
-      <div className="w-px self-stretch bg-[#7a5a9e66] mx-1" />
-      <div className="flex flex-col items-center gap-1 w-[92px]" title={cls.passive.description}>
-        <div className="g-slot" style={{ width: 52, height: 52, borderRadius: 999, ['--rc' as string]: '#f5c451' }}>
-          <span className="text-[24px]">🌟</span>
+      <div className="w-px self-stretch my-1 bg-[rgba(242,195,91,.35)]" />
+      <div className="flex flex-col items-center gap-1 w-[62px]" title={`${cls.passive.name}: ${cls.passive.description}`}>
+        <div className="ui-skill-slot !border-[rgba(242,195,91,.95)]" style={{ background: 'radial-gradient(circle at 50% 35%, #3a2a12, #140d06 78%)' }}>
+          <Icon name="crown" size={24} className="text-[var(--ui-gold)]" />
         </div>
-        <div className="text-[12px] font-bold text-center leading-tight text-amber-200 g-shadow-text truncate w-full">{cls.passive.name}</div>
+        <div className="text-[11px] font-bold text-center leading-tight truncate w-full">{cls.passive.name}</div>
       </div>
-      <div className="absolute -top-3 left-4 g-label bg-[#1d1428] px-2 rounded border-2 border-[#0d0912]">auto-cast</div>
     </div>
   );
 }
-
-const SKILL_ICON = { strike: '💥', aoe: '🌀', buff: '🔥' } as const;
 
 const NO_LOG: never[] = [];
 export function LootLog() {
   const log = useGame((s) => s.snap?.log ?? NO_LOG);
   return (
-    <div className="absolute bottom-3 left-3 w-80 flex flex-col gap-1 pointer-events-none">
-      {log.map((l, i) => (
-        <div key={l.id} className="text-[13px] font-bold px-3 py-1 rounded-lg border-2 border-[#0d0912] g-shadow-text g-anim-in"
-          style={{ color: l.color, background: 'linear-gradient(90deg, rgba(20,13,28,.9), rgba(20,13,28,.55))', boxShadow: `inset 3px 0 0 ${l.color}`, opacity: 0.45 + (i / Math.max(1, log.length - 1)) * 0.55 }}>
+    <div className="w-[232px] flex flex-col gap-1 pointer-events-none">
+      {log.slice(-4).map((l, i, arr) => (
+        <div key={l.id} className="text-[11.5px] font-bold px-2.5 py-1 rounded-md ui-anim-in truncate" title={l.text}
+          style={{ color: l.color, background: 'rgba(15,11,22,.78)', boxShadow: `inset 2px 0 0 ${l.color}`, opacity: 0.45 + (i / Math.max(1, arr.length - 1)) * 0.55 }}>
           {l.text}
         </div>
       ))}

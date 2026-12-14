@@ -1,0 +1,33 @@
+// Primeira vez no modo Rápido: escolher o nickname (aparece nos Rankings e na Guilda).
+// Também editável em Configurações.
+import { useState } from 'react';
+import { useGame } from '../state/gameStore';
+
+export function NicknameField({ onSaved, autoFocus }: { onSaved?: () => void; autoFocus?: boolean }) {
+  const cur = useGame((s) => s.snap?.save.profile.nickname ?? '');
+  const dispatch = useGame((s) => s.dispatch);
+  const [name, setName] = useState(cur);
+  const ok = name.trim().length >= 3 && name.trim().length <= 16;
+  const saveIt = () => { if (!ok) return; dispatch((e) => e.setNickname(name)); onSaved?.(); };
+  return (
+    <div className="flex gap-1.5">
+      <input autoFocus={autoFocus} className="ui-chip flex-1 px-3 py-2 text-[15px] bg-[var(--ui-raise)] rounded-md" placeholder="Seu nickname (3–16)" maxLength={16}
+        value={name} onChange={(e) => setName(e.target.value.replace(/[^\p{L}\p{N}_ .-]/gu, ''))} onKeyDown={(e) => e.key === 'Enter' && saveIt()} />
+      <button className={`ui-btn ${ok ? 'ui-btn-gold' : 'ui-btn-ghost'}`} disabled={!ok || name.trim() === cur} onClick={saveIt}>Salvar</button>
+    </div>
+  );
+}
+
+export function NicknameModal() {
+  const need = useGame((s) => !!s.snap && s.snap.save.mode === 'fast' && !s.snap.save.profile?.nickname);
+  if (!need) return null;
+  return (
+    <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/60">
+      <div className="ui-panel p-5 w-[420px] flex flex-col gap-3 ui-anim-in">
+        <div className="text-[22px] font-black text-amber-200">Como quer ser chamado?</div>
+        <div className="text-[13px] text-[var(--ui-text)]">Seu nickname aparece nos <b>Rankings</b>, no <b>World Boss</b> e na <b>Guilda</b>. Dá para trocar depois em Configurações.</div>
+        <NicknameField autoFocus />
+      </div>
+    </div>
+  );
+}

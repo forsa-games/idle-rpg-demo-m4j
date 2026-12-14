@@ -3,6 +3,7 @@
 //  nunca sai da viewport (mede o próprio tamanho) e não bloqueia cliques.
 //  Uso: <div {...tip(() => <ItemTip item={it} />)}>
 // =====================================================================
+import { itemOrigin } from '../data/acts';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { MouseEvent, ReactNode } from 'react';
 import { create } from 'zustand';
@@ -85,7 +86,7 @@ const statText = (k: StatKey, v: number) => `+${fmtStat(k, v)}`;
 
 export function TipBox({ color, children, width = 270 }: { color: string; children: ReactNode; width?: number }) {
   return (
-    <div className="g-panel p-3 flex flex-col gap-1.5" style={{ width, boxShadow: `inset 0 0 0 2px ${color}, 0 10px 30px rgba(0,0,0,.65)` }}>
+    <div className="ui-panel p-3 flex flex-col gap-1.5" style={{ width, boxShadow: `inset 0 0 0 2px ${color}, 0 10px 30px rgba(0,0,0,.65)` }}>
       {children}
     </div>
   );
@@ -110,14 +111,14 @@ export function ItemTip({ item: given, hint }: { item: Item; hint?: string }) {
   return (
     <TipBox color={c}>
       <div className="flex items-start justify-between gap-2">
-        <div className="font-black text-[17px] leading-tight g-shadow-text" style={{ color: c }}>
+        <div className="font-black text-[17px] leading-tight ui-shadow-text" style={{ color: c }}>
           {item.name}{item.upgrade > 0 && <span className="text-amber-300"> +{item.upgrade}</span>}
         </div>
         {equipped && <span className="text-[10px] font-black px-1.5 py-px rounded bg-cyan-500/20 text-cyan-300 shrink-0">EQUIPADO</span>}
       </div>
       <div className="text-[12px] font-bold" style={{ color: c }}>{RARITY_INFO[item.rarity].label}</div>
-      <div className="flex justify-between text-[11px] text-[#b9a6cc] font-bold">
-        <span>{SLOT_LABEL[item.type]} · Nível {item.itemLevel}</span>
+      <div className="flex justify-between text-[11px] text-[var(--ui-dim)] font-bold">
+        <span>{SLOT_LABEL[item.type]} · {itemOrigin(item.itemLevel).text}</span>
         <span className="text-amber-200">⚡ Poder {power}</span>
       </div>
       <div className="h-px bg-white/10" />
@@ -127,10 +128,10 @@ export function ItemTip({ item: given, hint }: { item: Item; hint?: string }) {
         const sc = (x: number) => (PCT_STATS.includes(k as StatKey) ? +(x * up).toFixed(3) : Math.round(x * up));
         const top = roll?.tier === 5;
         return (
-          <div key={k} className="text-[13px] font-bold text-[#f1eaf7] flex items-baseline gap-1.5">
+          <div key={k} className="text-[13px] font-bold text-[var(--ui-text)] flex items-baseline gap-1.5">
             <span>◆ {statText(k as StatKey, v as number)} {STAT_LABEL[k as StatKey]}</span>
             {roll && (
-              <span className={`text-[11px] font-black ${top ? 'text-amber-300' : 'text-[#9d8ab3]'}`} style={top ? { textShadow: '0 0 6px rgba(251,191,36,.7)' } : undefined}>
+              <span className={`text-[11px] font-black ${top ? 'text-amber-300' : 'text-[var(--ui-dim)]'}`} style={top ? { textShadow: '0 0 6px rgba(251,191,36,.7)' } : undefined}>
                 [T{roll.tier}: {fmtStat(k as StatKey, sc(roll.min))}–{fmtStat(k as StatKey, sc(roll.max))}]{top ? ' ★' : ''}
               </span>
             )}
@@ -142,17 +143,17 @@ export function ItemTip({ item: given, hint }: { item: Item; hint?: string }) {
         <>
           <div className="h-px bg-white/10" />
           <div className="flex justify-between items-center">
-            <span className="g-label">{cur ? `vs. ${cur.name}${cur.upgrade ? ` +${cur.upgrade}` : ''}` : 'Espaço vazio — tudo é ganho'}</span>
+            <span className="ui-label">{cur ? `vs. ${cur.name}${cur.upgrade ? ` +${cur.upgrade}` : ''}` : 'Espaço vazio — tudo é ganho'}</span>
             {dPower !== 0 && <span className={`text-[12px] font-black ${dPower > 0 ? 'text-emerald-300' : 'text-red-300'}`}>{dPower > 0 ? '+' : ''}{dPower} ⚡</span>}
           </div>
-          {diffs.length === 0 ? <div className="text-[12px] text-[#b9a6cc]">Sem diferença</div> : diffs.map(({ k, d }) => (
+          {diffs.length === 0 ? <div className="text-[12px] text-[var(--ui-dim)]">Sem diferença</div> : diffs.map(({ k, d }) => (
             <div key={k} className={`text-[12px] font-black ${d > 0 ? 'text-emerald-300' : 'text-red-300'}`}>
               {d > 0 ? '▲ +' : '▼ '}{fmtStat(k, d)} {STAT_LABEL[k]}
             </div>
           ))}
         </>
       )}
-      {hint && <div className="text-[10px] text-[#9d8ab3] mt-0.5">{hint}</div>}
+      {hint && <div className="text-[10px] text-[var(--ui-dim)] mt-0.5">{hint}</div>}
     </TipBox>
   );
 }

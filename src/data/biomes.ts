@@ -74,7 +74,7 @@ export const BIOMES: BiomeDef[] = [
     theme: {
       ground: 'snow', path: 'dirt', town: 'village', tints: tints('#ffffff', '#f1f5ff', '#e4ecfb', '#d6e1f5', '#c6d2ea'), arenaTint: '#9fb2cf', pathTint: '#b9c6d8',
       trees: [['snowPine', 'snowPine', 'pineDark'], ['snowPine'], ['snowPine', 'deadTree']], smalls: ['iceCrystal', 'rock', 'iceCrystal'],
-      sky: ['#13223f', '#3d5a8a', '#9cc3e6', '#eef6ff'], fog: '#c3d6ea', mountains: ['#8fa8cc', '#6b84aa'], treeline: '#3b4f66',
+      sky: ['#7f93b1', '#a3b5cc', '#c6d3e3', '#dfe7f1'], fog: '#d3deea', mountains: ['#8b9bb6', '#6d7f9d'], treeline: '#3f6058',
       light: { ambient: '#e6f0ff', sun: '#ffffff', intensity: 1.05 },
     },
     monsters: [

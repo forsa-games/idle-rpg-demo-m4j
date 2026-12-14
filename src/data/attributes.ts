@@ -1,75 +1,109 @@
-// Atributos: comprados SÓ com ouro (o nível dá apenas talentos e ascensões).
-import type { AttrKey, BaseClassId, PlayerSaveState, StatBlock } from '../types';
+// =====================================================================
+//  Treino com ouro (antigo "Atributos"): 7 trilhas de upgrade contínuo,
+//  SEM teto por nível. O custo de cada trilha cresce geometricamente
+//  (×growth por nível), então o ouro é gasto o tempo todo e nunca sobra
+//  parado aos bilhões; marcos a cada 25 e 100 níveis da trilha dão saltos.
+//  Trilhas: Ataque/Magia · Vida · Defesa · Dano Crítico · Vel. Ataque ·
+//  +Ouro% · +XP%. Cada trilha tem preço próprio (comprar uma não encarece outra).
+// =====================================================================
+import type { AttrKey, BaseClassId, PlayerSaveState } from '../types';
 
-/** Total de pontos de atributo já comprados (todos somados — só para exibição). */
-export const attrBought = (save: PlayerSaveState) => Object.values(save.attributes ?? {}).reduce((a, b) => a + b, 0);
-
-/**
- * Preço INDIVIDUAL por atributo: só sobe com os pontos comprados naquele atributo
- * (comprar Principal não encarece a Vitalidade, e vice-versa).
- * Antes: 15·(1 + 0,22n)^1,9 → 1º = 15 · 10º ≈ 140 · 20º ≈ 420 · 50º ≈ 1.500 · 100º ≈ 5.400.
- * Agora: ATTR_COST_BASE·(1 + 0,18n)^ATTR_COST_EXP → 1º = 10 · 10º ≈ 120 · 20º ≈ 390 · 50º ≈ 2.500 · 100º ≈ 11.700.
- * Mais barato nos primeiros ~25 pontos de cada atributo e mais caro depois: cada ponto de Principal/Agilidade
- * soma +1%/+1,5% sem teto, e com o ouro crescendo ~n³ por ato o dano chegava a 12x só de atributos no Ato XII.
- */
-export const ATTR_COST_BASE = 10;
-export const ATTR_COST_EXP = 2.4;
-export const attrCostAt = (n: number) => Math.round(ATTR_COST_BASE * Math.pow(1 + 0.18 * n, ATTR_COST_EXP));
-/** Custo de comprar `k` pontos no atributo `attr` a partir do que ele já tem. */
-export function attrCost(save: PlayerSaveState, attr: AttrKey, k = 1) {
-  const n0 = save.attributes?.[attr] ?? 0;
-  let c = 0;
-  for (let i = 0; i < k; i++) c += attrCostAt(n0 + i);
-  return c;
-}
-/** Quantos pontos o ouro atual compra nesse atributo (botão "Máx") e quanto custam. */
-export function attrMaxAffordable(save: PlayerSaveState, attr: AttrKey) {
-  let n = save.attributes?.[attr] ?? 0, gold = save.gold, k = 0, cost = 0;
-  while (k < 10000) {
-    const c = attrCostAt(n);
-    if (c > gold) break;
-    gold -= c; cost += c; n++; k++;
-  }
-  return { k, cost };
-}
-/** +1% de dano (ATQ ou ATQ Mág da classe) por ponto no atributo Principal */
-export const MAIN_ATTR_DMG_PCT = 0.01;
-
-export interface AttrInfo {
-  label: string;
+export interface TrackDef {
+  key: AttrKey;
   icon: string;
   color: string;
-  desc: string;
-  flat: StatBlock;  // somado ao status por ponto
-  pct: StatBlock;   // % somado por ponto
+  /** custo do 1º nível e crescimento por nível */
+  base: number;
+  growth: number;
+  /** teto da trilha (só Vel. Ataque) */
+  max?: number;
+  /** 'mult' = multiplica um status; 'add' = soma; 'eco' = ouro/XP */
+  kind: 'mult' | 'add' | 'eco';
+  /** valor por nível */
+  per: number;
+  /** marco a cada 25 níveis: ×(1+m25) para 'mult', +m25 para os outros; a cada 100: ×1,25 extra ('mult') */
+  m25: number;
 }
 
-/** Nome/ícone do atributo Principal de cada linha de classe. */
-const MAIN_BY_CLASS: Record<BaseClassId, { label: string; icon: string; color: string }> = {
-  swordsman: { label: 'Força', icon: '💪', color: '#f87171' },
-  mage: { label: 'Inteligência', icon: '🔮', color: '#a5b4fc' },
-  archer: { label: 'Destreza', icon: '🎯', color: '#4ade80' },
-};
+export const TRACKS: TrackDef[] = [
+  { key: 'atk', icon: '⚔️', color: '#f87171', base: 25, growth: 1.075, kind: 'mult', per: 0.015, m25: 0.05 },
+  { key: 'hp', icon: '❤️', color: '#f9a8d4', base: 25, growth: 1.075, kind: 'mult', per: 0.015, m25: 0.05 },
+  { key: 'def', icon: '🛡️', color: '#93c5fd', base: 30, growth: 1.075, kind: 'mult', per: 0.015, m25: 0.05 },
+  { key: 'critDmg', icon: '💥', color: '#fbbf24', base: 50, growth: 1.08, kind: 'add', per: 0.02, m25: 0.1 },
+  { key: 'atkSpeed', icon: '⚡', color: '#fde047', base: 80, growth: 1.1, max: 100, kind: 'add', per: 0.01, m25: 0.05 },
+  { key: 'gold', icon: '🪙', color: '#facc15', base: 60, growth: 1.085, kind: 'eco', per: 0.03, m25: 0.15 },
+  { key: 'xp', icon: '📚', color: '#c4b5fd', base: 90, growth: 1.09, kind: 'eco', per: 0.02, m25: 0.1 },
+];
+export const TRACK_BY_KEY = Object.fromEntries(TRACKS.map((t) => [t.key, t])) as Record<AttrKey, TrackDef>;
 
-/**
- * Os 3 atributos, adaptados à classe:
- *  Principal  → +2 ATQ (físicos) ou +2 ATQ Mág (mago) e +1% de dano
- *  Agilidade  → +1,5% Vel. Atq e +1,5% Dano Crítico (NÃO dá chance de crítico)
- *  Vitalidade → +15 Vida, +0,8 DEF, +0,2 Regen
- */
-export function attrInfo(attr: AttrKey, base: BaseClassId): AttrInfo {
-  if (attr === 'main') {
-    const m = MAIN_BY_CLASS[base];
-    const magic = base === 'mage';
-    return { ...m, desc: magic ? '+2 ATQ Mág' : '+2 ATQ', flat: magic ? { matk: 2 } : { atk: 2 }, pct: {} };
+export function trackLabel(key: AttrKey, base: BaseClassId) {
+  return ({ atk: base === 'mage' ? 'Magia' : 'Ataque', hp: 'Vida', def: 'Defesa', critDmg: 'Dano Crítico', atkSpeed: 'Vel. Ataque', gold: 'Fortuna (+Ouro)', xp: 'Sabedoria (+XP)' } as const)[key];
+}
+
+/** Total de níveis de treino (todas as trilhas). */
+export const attrBought = (save: PlayerSaveState) => Object.values(save.attributes ?? {}).reduce((a, b) => a + (b ?? 0), 0);
+export const trackLevel = (save: PlayerSaveState, key: AttrKey) => save.attributes?.[key] ?? 0;
+
+/** Custo do nível n → n+1. */
+export const trackCostAt = (key: AttrKey, n: number) => { const t = TRACK_BY_KEY[key]; return Math.round(t.base * Math.pow(t.growth, n)); };
+/** Custo de comprar `k` níveis a partir do atual. */
+export function attrCost(save: PlayerSaveState, key: AttrKey, k = 1) {
+  const t = TRACK_BY_KEY[key];
+  const n0 = trackLevel(save, key);
+  const kk = t.max !== undefined ? Math.min(k, t.max - n0) : k;
+  if (kk <= 0) return Infinity;
+  return Math.round(t.base * Math.pow(t.growth, n0) * (Math.pow(t.growth, kk) - 1) / (t.growth - 1));
+}
+/** Quantos níveis o ouro atual compra (botão "Máx") e quanto custam. */
+export function attrMaxAffordable(save: PlayerSaveState, key: AttrKey, gold = save.gold) {
+  const t = TRACK_BY_KEY[key];
+  const n0 = trackLevel(save, key);
+  const c0 = t.base * Math.pow(t.growth, n0);
+  let k = Math.floor(Math.log(1 + (gold * (t.growth - 1)) / c0) / Math.log(t.growth));
+  if (t.max !== undefined) k = Math.min(k, t.max - n0);
+  k = Math.max(0, k);
+  while (k > 0 && attrCost(save, key, k) > gold) k--;
+  return { k, cost: k > 0 ? attrCost(save, key, k) : 0 };
+}
+
+/** Efeito total de uma trilha com `n` níveis. */
+export function trackValue(key: AttrKey, n: number) {
+  const t = TRACK_BY_KEY[key];
+  const m25 = Math.floor(n / 25), m100 = Math.floor(n / 100);
+  if (t.kind === 'mult') return (1 + t.per * n) * Math.pow(1 + t.m25, m25) * Math.pow(1.1, m100); // multiplicador
+  return t.per * n + t.m25 * m25; // soma (Dano Crít / Vel. Atq / Ouro% / XP%)
+}
+
+/** Texto do efeito (atual) para a UI. */
+export function trackText(key: AttrKey, n: number) {
+  const v = trackValue(key, n);
+  const pct = (x: number) => `${(Math.round(x * 1000) / 10).toLocaleString('pt-BR')}%`;
+  if (TRACK_BY_KEY[key].kind === 'mult') return `×${v.toFixed(2).replace('.', ',')}`;
+  return `+${pct(v)}`;
+}
+export function trackDesc(key: AttrKey, base: BaseClassId) {
+  const t = TRACK_BY_KEY[key];
+  const p = (x: number) => `${(x * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`;
+  switch (key) {
+    case 'atk': return `+${p(t.per)} ${base === 'mage' ? 'ATQ Mág' : 'ATQ'} por nível · ×1,05 a cada 25 · ×1,1 a cada 100`;
+    case 'hp': return `+${p(t.per)} Vida por nível · ×1,05 a cada 25 · ×1,1 a cada 100`;
+    case 'def': return `+${p(t.per)} DEF por nível · ×1,05 a cada 25 · ×1,1 a cada 100`;
+    case 'critDmg': return `+${p(t.per)} Dano Crítico por nível · +10% a cada 25`;
+    case 'atkSpeed': return `+${p(t.per)} Vel. Ataque por nível (máx. ${t.max}) · +5% a cada 25`;
+    case 'gold': return `+${p(t.per)} de ouro por nível · +15% a cada 25`;
+    case 'xp': return `+${p(t.per)} de XP por nível · +10% a cada 25`;
   }
-  if (attr === 'agi') return { label: 'Agilidade', icon: '⚡', color: '#fde047', desc: '+1,5% Vel. Atq, +1,5% Dano Crít', flat: { critMult: 0.015 }, pct: { atkSpeed: 0.015 } };
-  return { label: 'Vitalidade', icon: '❤️', color: '#f9a8d4', desc: '+15 Vida, +0,8 DEF, +0,2 Regen', flat: { maxHp: 15, def: 0.8, hpRegen: 0.2 }, pct: {} };
 }
 
-/** Distribuição recomendada (pesos) usada pela compra automática (simulador). */
+/** Bônus de ouro/XP do treino. */
+export const trainingEco = (save: PlayerSaveState, key: 'gold' | 'xp') => trackValue(key, trackLevel(save, key));
+
+/** Pesos da compra automática (simulador / botão Auto): custo ÷ peso decide a próxima trilha. */
 export const AUTO_BUILD: Record<BaseClassId, Partial<Record<AttrKey, number>>> = {
-  swordsman: { main: 5, vit: 3, agi: 2 },
-  mage: { main: 6, vit: 3, agi: 1 },
-  archer: { main: 5, agi: 3, vit: 2 },
+  swordsman: { atk: 3, hp: 2.2, def: 1.6, critDmg: 1.2, atkSpeed: 1, gold: 1.2, xp: 0.8 },
+  mage: { atk: 3.2, hp: 2, def: 1.2, critDmg: 1.4, atkSpeed: 0.8, gold: 1.2, xp: 0.8 },
+  archer: { atk: 3, hp: 2, def: 1.2, critDmg: 1.6, atkSpeed: 1.2, gold: 1.2, xp: 0.8 },
 };
+
+/** Custo do sistema ANTIGO de atributos (só para devolver o ouro na migração v20). */
+export const legacyAttrCostAt = (n: number) => Math.round(10 * Math.pow(1 + 0.18 * n, 2.4));

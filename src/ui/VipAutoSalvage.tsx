@@ -12,7 +12,7 @@ export function VipAutoSalvage() {
   const active = vip && list.length > 0;
 
   return (
-    <div className="g-inset p-2.5 flex flex-col gap-2"
+    <div className="ui-card p-2.5 flex flex-col gap-2"
       style={{ boxShadow: active ? 'inset 0 0 0 2px #f5c451, 0 0 12px rgba(245,196,81,.3)' : 'inset 0 0 0 2px #6b4f1a' }}>
       <div className="flex items-center justify-between gap-2">
         <span className="font-black text-[14px] text-amber-300 flex items-center gap-1.5">
@@ -23,13 +23,13 @@ export function VipAutoSalvage() {
       </div>
 
       {!vip ? (
-        <div className="flex items-center justify-between gap-2 text-[12px] text-[#b9a6cc]">
+        <div className="flex items-center justify-between gap-2 text-[12px] text-[var(--ui-dim)]">
           <span>🔒 Exclusivo VIP: escolha raridades e os drops delas viram material sozinhos.</span>
-          <button className="g-btn g-gold g-sm" onClick={() => dispatch((e) => e.setSettings({ vip: true }))}>Ativar VIP</button>
+          <button className="ui-btn ui-btn-gold ui-btn-sm" onClick={() => dispatch((e) => e.setSettings({ vip: true }))}>Ativar VIP</button>
         </div>
       ) : (
         <>
-          <div className="text-[11px] text-[#b9a6cc] -mt-1">Marque as raridades que devem virar material assim que caírem:</div>
+          <div className="text-[11px] text-[var(--ui-dim)] -mt-1">Marque as raridades que devem virar material assim que caírem:</div>
           <div className="grid grid-cols-5 gap-1">
             {RARITIES.map((r) => {
               const on = list.includes(r);
@@ -40,7 +40,7 @@ export function VipAutoSalvage() {
                   style={{ borderColor: on ? c : '#0d0912', background: on ? c + '33' : 'rgba(10,6,14,.55)', color: c, boxShadow: on ? `0 0 8px ${c}77` : 'none' }}>
                   <Gem color={c} size={11} />
                   {RARITY_INFO[r].label}
-                  <span className={on ? 'text-emerald-300' : 'text-[#7d6a92]'}>{on ? '♻ SIM' : 'não'}</span>
+                  <span className={on ? 'text-emerald-300' : 'text-[var(--ui-dim)]'}>{on ? '♻ SIM' : 'não'}</span>
                 </button>
               );
             })}
@@ -48,7 +48,7 @@ export function VipAutoSalvage() {
           <button className="flex items-center justify-between text-left text-[12px] px-1 hover:brightness-125"
             onClick={() => dispatch((e) => e.setSettings({ autoSalvageKeepUpgrades: !settings.autoSalvageKeepUpgrades }))}>
             <span>🛡 Guardar itens que forem melhoria (▲) mesmo assim</span>
-            <span className={`w-10 h-5 rounded-full border-2 border-[#0d0912] relative transition-colors shrink-0 ${settings.autoSalvageKeepUpgrades ? 'bg-emerald-500' : 'bg-[#3b2d4a]'}`}>
+            <span className={`w-10 h-5 rounded-full border-2 border-[var(--ui-line)] relative transition-colors shrink-0 ${settings.autoSalvageKeepUpgrades ? 'bg-emerald-500' : 'bg-[var(--ui-raise)]'}`}>
               <span className={`absolute top-0.5 w-3 h-3 rounded-full bg-white transition-all ${settings.autoSalvageKeepUpgrades ? 'left-5' : 'left-0.5'}`} />
             </span>
           </button>

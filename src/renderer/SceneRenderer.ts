@@ -7,10 +7,11 @@
 // =====================================================================
 import * as THREE from 'three';
 import { CLASSES } from '../data/classes';
-import { actDef, actProgress } from '../data/acts';
+import { actDef } from '../data/acts';
 import { SIM_STEP } from '../data/constants';
 import { DEFAULT_SKIN } from '../data/skins';
 import { activeCosmetic } from '../engine/GameEngine';
+import { equippedPets, petSpriteDef } from '../data/pets';
 import type { BiomeId, FxEvent, MonsterEntity, PlayerSaveState, RunState, ViewMode } from '../types';
 import { textSprite } from './pixel';
 import { AURA_FRAMES, auraSprite, CHAR_HEAD_Y, characterSprite, fxTexture, monsterSprite, type SpriteSet } from './sprites';
@@ -18,7 +19,10 @@ import { buildSkillFx } from './skillFx';
 import { skyTex } from './textures';
 import { buildWorld, type World } from './world';
 
-const VIEW_HEIGHT_2D = 14;
+/** Altura visível no 2D (unidades): herói com ~18% da tela, como em objective2.png. */
+const VIEW_HEIGHT_2D = 11;
+/** Pés do herói a ~19% da base da tela no 2D. */
+const VIEW_CENTER_2D = VIEW_HEIGHT_2D * 0.31;
 
 interface EntityView {
   group: THREE.Group;
@@ -32,13 +36,15 @@ interface EntityView {
 }
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+/** Pets um pouco maiores que o sprite base (filhote ao lado do herói, como nas referências). */
+const PET_SCALE = 1.35;
 const WALK_CYCLE = [2, 3, 4, 5];
 
 export class SceneRenderer {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   private ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 400);
-  private persp = new THREE.PerspectiveCamera(45, 1, 0.1, 400);
+  private persp = new THREE.PerspectiveCamera(38, 1, 0.1, 400);
   private mode: ViewMode | null = null;
   private camX = 0;
   private fog = new THREE.Fog('#c9909c', 32, 95);
@@ -52,13 +58,15 @@ export class SceneRenderer {
   private ambient!: THREE.AmbientLight;
   private sun!: THREE.DirectionalLight;
   private monsters = new Map<number, EntityView>();
+  /** pets que seguem o herói (um sprite por slot) */
+  private pets: { id: string; sprite: THREE.Sprite; mat: THREE.SpriteMaterial; set: SpriteSet; x: number }[] = [];
   private fx = new Map<number, THREE.Object3D>();
 
   private hpBgMat = new THREE.SpriteMaterial({ color: '#1a1020', depthTest: false, fog: false });
   private hpRedMat = new THREE.SpriteMaterial({ color: '#ef4444', depthTest: false, fog: false });
   private hpGoldMat = new THREE.SpriteMaterial({ color: '#fbbf24', depthTest: false, fog: false });
   private hpGreenMat = new THREE.SpriteMaterial({ color: '#4ade80', depthTest: false, fog: false });
-  private shadowMat = new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.28, depthWrite: false });
+  private shadowMat = new THREE.MeshBasicMaterial({ color: '#0e0918', transparent: true, opacity: 0.24, depthWrite: false });
   private geo = {
     sphere: new THREE.SphereGeometry(1, 16, 12),
     ring: new THREE.RingGeometry(0.85, 1, 40),
@@ -68,7 +76,7 @@ export class SceneRenderer {
   private ro: ResizeObserver;
 
   constructor(private container: HTMLElement) {
-    this.renderer = new THREE.WebGLRenderer({ antialias: false });
+    this.renderer = new THREE.WebGLRenderer({ antialias: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     container.appendChild(this.renderer.domElement);
     this.scene.background = skyTex(actDef(1).theme.sky);
@@ -91,7 +99,7 @@ export class SceneRenderer {
 
   private createEntity(set: SpriteSet, hpW: number, hpMat: THREE.SpriteMaterial, shadow: number, barY?: number): EntityView {
     const group = new THREE.Group();
-    const mat = new THREE.SpriteMaterial({ map: set.frames[0], alphaTest: 0.5, transparent: false });
+    const mat = new THREE.SpriteMaterial({ map: set.frames[0], alphaTest: 0.03, transparent: true });
     const sprite = new THREE.Sprite(mat);
     sprite.center.set(set.centerX, 0);
     sprite.scale.set(set.w, set.h, 1);
@@ -198,28 +206,57 @@ export class SceneRenderer {
     }
 
     // câmera
-    const targetX = px + 5;
+    const targetX = px + (this.mode === '2d' ? 3 : 4);
     this.camX = Math.abs(targetX - this.camX) > 25 ? targetX : this.camX + (targetX - this.camX) * 0.08;
     let cam: THREE.Camera;
     if (this.mode === '2d') {
-      this.ortho.position.set(this.camX, 4.4, 60);
-      this.ortho.lookAt(this.camX, 4.4, 0);
+      this.ortho.position.set(this.camX, VIEW_CENTER_2D, 60);
+      this.ortho.lookAt(this.camX, VIEW_CENTER_2D, 0);
       cam = this.ortho;
     } else {
-      this.persp.position.set(this.camX - 4, 9.5, 16.5);
-      this.persp.lookAt(this.camX, 0.6, -1.5);
+      // ~30° de inclinação, levemente de lado: a estrada cruza na diagonal e o penhasco aparece embaixo
+      this.persp.position.set(this.camX - 9, 8, 19.5);
+      this.persp.lookAt(this.camX + 1, 2, -1.5);
       cam = this.persp;
     }
     cam.getWorldDirection(this.camDir);
     this.aura.position.copy(this.camDir).multiplyScalar(0.35); // empurra p/ trás do personagem
 
     this.world.update(this.camX, performance.now() / 1000);
-    const ap = actProgress(save);
-    for (const o of this.world.obelisks) o.sprite.material = ap.checkpointsUnlocked.includes(o.pct) ? o.on : o.off;
     this.syncMonsters(run.monsters, t, a);
+    this.syncPets(save, px, pz, t, p.moving);
     this.syncFx(run.fx, t, base);
 
     this.renderer.render(this.scene, cam);
+  }
+
+  /** Pets equipados andando atrás do herói (mesmas posições que a engine usa para os efeitos). */
+  private syncPets(save: PlayerSaveState, px: number, pz: number, t: number, moving: boolean) {
+    const list = equippedPets(save);
+    for (let i = 0; i < Math.max(list.length, this.pets.length); i++) {
+      const def = list[i];
+      let v = this.pets[i];
+      if (v && (!def || v.id !== def.id)) { this.scene.remove(v.sprite); v.mat.dispose(); this.pets[i] = undefined as never; v = undefined as never; }
+      if (!def) continue;
+      if (!v) {
+        const set = monsterSprite(petSpriteDef(def), true);
+        const mat = new THREE.SpriteMaterial({ map: set.frames[0], alphaTest: 0.03, transparent: true });
+        const sprite = new THREE.Sprite(mat);
+        sprite.center.set(set.centerX, 0);
+        sprite.scale.set(set.w * PET_SCALE, set.h * PET_SCALE, 1); // sprite já espelhado: olha para a direita, para onde anda
+        this.scene.add(sprite);
+        v = { id: def.id, sprite, mat, set, x: px - 1.2 - i * 0.8 };
+        this.pets[i] = v;
+      }
+      const tx = px - 1.2 - i * 0.8;
+      v.x += (tx - v.x) * 0.15; // segue com um pouco de atraso
+      const tz = pz + (i % 2 ? 0.9 : -0.9);
+      const fly = def.shape === 'harpy' || def.shape === 'ghost' ? 0.6 : 0;
+      const hop = moving ? Math.abs(Math.sin(t * 9 + i)) * 0.18 : Math.sin(t * 2 + i) * 0.04;
+      v.sprite.position.set(v.x, fly + hop, tz);
+      v.mat.map = v.set.frames[moving ? Math.floor(t * 6 + i) % 2 : Math.floor(t * 1.5 + i) % 2];
+    }
+    this.pets.length = list.length;
   }
 
   private syncMonsters(list: MonsterEntity[], t: number, a: number) {

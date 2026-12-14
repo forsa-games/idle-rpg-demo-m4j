@@ -11,15 +11,15 @@ function Tile({ img, name, unlock, active, unlocked, onClick, none }: {
 }) {
   return (
     <button disabled={!unlocked} onClick={onClick}
-      className={`relative rounded-xl p-1.5 flex flex-col items-center gap-1 border-[3px] transition-transform hover:-translate-y-0.5 disabled:hover:translate-y-0 disabled:cursor-not-allowed ${
-        active ? 'border-amber-300 shadow-[0_0_14px_rgba(245,196,81,.55)]' : 'border-[#0d0912]'}`}
+      className={`relative rounded-xl p-1.5 flex flex-col items-center gap-1 border transition-transform hover:-translate-y-0.5 disabled:hover:translate-y-0 disabled:cursor-not-allowed ${
+        active ? 'border-amber-300 shadow-[0_0_14px_rgba(245,196,81,.55)]' : 'border-[var(--ui-line)]'}`}
       style={{ background: active ? 'linear-gradient(#4a3416,#21160a)' : 'linear-gradient(#33264a,#1a1225)' }}>
-      <div className="w-full aspect-[4/3] rounded-lg flex items-end justify-center overflow-hidden bg-gradient-to-b from-[#2a2350] to-[#173322] border-2 border-[#0d0912]">
+      <div className="w-full aspect-[4/3] rounded-lg flex items-end justify-center overflow-hidden bg-gradient-to-b from-[#2a2350] to-[#173322] border-2 border-[var(--ui-line)]">
         {none ? <span className="text-[30px] self-center opacity-60">🚫</span>
-          : <img src={img} alt="" className={`pixelated w-[150%] max-w-none ${unlocked ? '' : 'brightness-0 opacity-50'}`} />}
+          : <img src={img} alt="" className={`shrink-0 w-[150%] max-w-none ${unlocked ? '' : 'brightness-0 opacity-50'}`} />}
       </div>
-      <div className="text-[12px] font-bold leading-tight text-center g-shadow-text">{name}</div>
-      <div className={`text-[10px] leading-tight text-center ${active ? 'text-amber-300' : unlocked ? 'text-emerald-300' : unlock === 'vip' ? 'text-yellow-300' : 'text-[#9d8ab3]'}`}>
+      <div className="text-[12px] font-bold leading-tight text-center ui-shadow-text">{name}</div>
+      <div className={`text-[10px] leading-tight text-center ${active ? 'text-amber-300' : unlocked ? 'text-emerald-300' : unlock === 'vip' ? 'text-yellow-300' : 'text-[var(--ui-dim)]'}`}>
         {active ? '✔ Equipado' : unlocked ? 'Disponível' : `🔒 ${SKIN_UNLOCK_LABEL[unlock]}`}
       </div>
     </button>
@@ -36,10 +36,10 @@ export function VisualTab() {
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="g-inset flex items-end justify-center overflow-hidden" style={{ height: 170, background: `radial-gradient(circle at 50% 60%, ${cls.color}44, #0d0912 70%)` }}>
-        <img src={characterPreviewURL(save.classId, skin, wings, aura)} alt="" className="pixelated g-float" style={{ width: 190 }} />
+      <div className="ui-card flex items-end justify-center overflow-hidden" style={{ height: 170, background: `radial-gradient(circle at 50% 60%, ${cls.color}44, #0d0912 70%)` }}>
+        <img src={characterPreviewURL(save.classId, skin, wings, aura)} alt="" className="shrink-0 ui-float" style={{ width: 190 }} />
       </div>
-      <div className="text-[11px] text-center text-[#b9a6cc]">Só visual, sem bônus. Asas e aura valem para todas as classes.</div>
+      <div className="text-[11px] text-center text-[var(--ui-dim)]">Só visual, sem bônus. Asas e aura valem para todas as classes.</div>
 
       <SectionTitle>Roupa — {cls.name}</SectionTitle>
       <div className="grid grid-cols-3 gap-2">

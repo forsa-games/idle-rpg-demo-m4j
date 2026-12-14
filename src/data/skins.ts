@@ -20,9 +20,9 @@ export interface SkinDef {
 export const SKIN_UNLOCK_LABEL: Record<SkinUnlock, string> = {
   free: 'Grátis',
   level8: 'Alcance o nível 8',
-  progress40: 'Alcance 40% do Ato I',
-  progress60: 'Alcance 60% do Ato I',
-  clear: 'Derrote o Boss do Ato I',
+  progress40: 'Vença a Fase I-4 (Fácil)',
+  progress60: 'Vença a Fase I-6 (Fácil)',
+  clear: 'Derrote o chefe do Ato I (Fácil)',
   vip: 'Exclusivo VIP',
 };
 
@@ -41,7 +41,7 @@ export const SKINS: SkinDef[] = [
     palette: { hair: '#3b82f6', skin: S, eye: '#7c3aed', cloth: '#4f46e5', clothDark: '#312e81', trim: '#e0e7ff', pants: '#1e1b4b', boots: '#3f2a1d', orb: '#a5b4fc' } },
   { id: 'mg_flame', base: 'mage', name: 'Bruxa da Chama', unlock: 'progress60',
     palette: { hair: '#f472b6', skin: '#f8d6bd', eye: '#f97316', cloth: '#b91c1c', clothDark: '#450a0a', trim: '#1f2937', pants: '#1f2937', boots: '#111827', orb: '#fb923c' } },
-  { id: 'mg_star', base: 'mage', name: 'Sábio Estelar', unlock: 'clear',
+  { id: 'mg_star', base: 'mage', name: 'Sábia Estelar', unlock: 'clear',
     palette: { hair: '#e2e8f0', skin: S, eye: '#38bdf8', cloth: '#1e293b', clothDark: '#020617', trim: '#fde047', pants: '#0f172a', boots: '#0f172a', orb: '#fde047' } },
   // Arqueiro / Caçador
   { id: 'ar_ranger', base: 'archer', name: 'Patrulheiro', unlock: 'free',

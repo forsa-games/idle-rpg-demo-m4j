@@ -32,9 +32,10 @@ export function isUnlocked(u: SkinUnlock, save: PlayerSaveState): boolean {
   if (save.debugAllSkins || u === 'free') return true;
   switch (u) {
     case 'level8': return save.level >= 8;
-    case 'progress40': return (save.acts[1]?.bestProgress ?? 0) >= 40;
-    case 'progress60': return (save.acts[1]?.bestProgress ?? 0) >= 60;
-    case 'clear': return (save.acts[1]?.clears ?? 0) > 0;
+    // jornada em fases: I-4, I-6 e o chefe do Ato I (fase 10) no Fácil
+    case 'progress40': return (save.acts[4]?.clears ?? 0) > 0;
+    case 'progress60': return (save.acts[6]?.clears ?? 0) > 0;
+    case 'clear': return (save.acts[10]?.clears ?? 0) > 0;
     case 'vip': return save.settings.vip;
   }
 }

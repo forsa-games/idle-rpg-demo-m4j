@@ -1,8 +1,9 @@
-import { attrInfo, MAIN_ATTR_DMG_PCT } from '../data/attributes';
+import { trackLevel, trackValue } from '../data/attributes';
 import { CLASSES } from '../data/classes';
-import { PCT_STATS, UPGRADE_STAT_BONUS } from '../data/constants';
-import { talent } from '../data/talents';
-import { ATTRIBUTES } from '../types';
+import { PCT_STATS, UPGRADE_STAT_BONUS, gritMult } from '../data/constants';
+import { doubleHitChance, journeyBonus, petBoost, talent } from '../data/talents';
+import { equippedPets, passiveValue, petStar, skillPower } from '../data/pets';
+import { promotionMult } from '../data/promotions';
 import type { Buff, ClassId, Item, PlayerSaveState, StatBlock, StatKey, Stats } from '../types';
 
 /** Teto da chance de crítico e conversão do excesso em Dano Crítico. */
@@ -36,29 +37,23 @@ export function computePlayerStats(save: PlayerSaveState, buffs: Buff[] = []): S
   }
 
   const pct: StatBlock = { ...cls.passive.bonusPct };
-  // atributos comprados com ouro: Principal, Agilidade, Vitalidade
-  const attrs = save.attributes;
-  if (attrs) {
-    for (const a of ATTRIBUTES) {
-      const n = attrs[a] ?? 0;
-      if (!n) continue;
-      const info = attrInfo(a, cls.base);
-      for (const [k, v] of Object.entries(info.flat)) s[k as StatKey] += (v as number) * n;
-      for (const [k, v] of Object.entries(info.pct)) pct[k as StatKey] = (pct[k as StatKey] ?? 0) + (v as number) * n;
-    }
-    const dmgStat: StatKey = cls.damageType === 'physical' ? 'atk' : 'matk';
-    pct[dmgStat] = (pct[dmgStat] ?? 0) + (attrs.main ?? 0) * MAIN_ATTR_DMG_PCT;
-  }
-  // talentos
+  // treino com ouro: Dano Crít e Vel. Atq somam aqui; Ataque/Vida/Defesa multiplicam no fim
+  s.critMult += trackValue('critDmg', trackLevel(save, 'critDmg'));
+  pct.atkSpeed = (pct.atkSpeed ?? 0) + trackValue('atkSpeed', trackLevel(save, 'atkSpeed'));
   const addPct = (k: StatKey, v: number) => { if (v) pct[k] = (pct[k] ?? 0) + v; };
-  const tDmg = talent(save, 'dmgPct');
-  addPct('atk', tDmg); addPct('matk', tDmg);
-  addPct('critChance', talent(save, 'critChance'));
-  addPct('atkSpeed', talent(save, 'atkSpeedPct'));
-  addPct('maxHp', talent(save, 'hpPct'));
-  addPct('def', talent(save, 'defPct'));
-  addPct('moveSpeed', talent(save, 'moveSpeedPct'));
-  s.critMult += talent(save, 'critDmg');
+  // perk Marca da Jornada: dano e vida por ato concluído (os outros perks são mecânicos: valem no combate)
+  const jr = journeyBonus(save);
+  addPct('atk', jr); addPct('matk', jr); addPct('maxHp', jr);
+  // pets equipados: passivas (perk Elo Selvagem aumenta)
+  const pb = 1 + petBoost(save);
+  for (const p of equippedPets(save)) {
+    const v = passiveValue(p, petStar(save, p.id)) * pb;
+    const k = p.passive.kind;
+    if (k === 'gold' || k === 'xp') continue;
+    if (k === 'atk') { addPct('atk', v); addPct('matk', v); }
+    else if (k === 'critMult') s.critMult += v;
+    else addPct(k, v);
+  }
   for (const b of buffs) pct[b.stat] = (pct[b.stat] ?? 0) + b.pct;
   for (const k of STAT_KEYS) {
     const p = pct[k];
@@ -73,9 +68,19 @@ export function computePlayerStats(save: PlayerSaveState, buffs: Buff[] = []): S
     s.critMult += (s.critChance - CRIT_CAP) * CRIT_OVERFLOW_TO_DMG;
     s.critChance = CRIT_CAP;
   }
+  // promoção: multiplicador permanente de ATQ / ATQ Mág. / Vida
+  const pm = promotionMult(save.promotionRank ?? 0);
+  s.atk *= pm; s.matk *= pm; s.maxHp *= pm;
+  // Determinação: bônus temporário enquanto você está empacado
+  const gm = gritMult(save.grit);
+  s.atk *= gm; s.matk *= gm; s.maxHp *= gm;
+  // treino: multiplicadores de Ataque/Magia, Vida e Defesa
+  const tAtk = trackValue('atk', trackLevel(save, 'atk'));
+  s.atk *= tAtk; s.matk *= tAtk;
+  s.maxHp *= trackValue('hp', trackLevel(save, 'hp'));
+  s.def *= trackValue('def', trackLevel(save, 'def'));
   s.atkSpeed = Math.max(0.2, s.atkSpeed);
   s.maxHp = Math.round(s.maxHp);
-  s.hpRegen += s.maxHp * talent(save, 'regenPct');
   return s;
 }
 
@@ -91,3 +96,51 @@ export function itemScore(item: Item | null, classId: ClassId): number {
 
 /** Redução por defesa: 50 DEF = 50% de dano. */
 export const mitigation = (def: number) => 50 / (50 + Math.max(0, def));
+
+// ---------------------------------------------------------------------
+//  Poder (CP): um número só para "quão forte você está".
+//  CP = √(DPS efetivo × Vida Efetiva) × CP_SCALE.
+//  A mesma conta vale para os inimigos (acts.ts → recommendedPower), então
+//  Poder = Recomendado quer dizer: você e o inimigo levam o MESMO tempo para
+//  se matar (TTK igual). DPS × VidaEf é invariante ao tempo de luta.
+// ---------------------------------------------------------------------
+/** Escala: personagem novo (Nv 1) ≈ 85–110 de Poder. */
+export const CP_SCALE = 1.2;
+/** Segundos de luta usados para converter regeneração/roubo de vida em vida efetiva. */
+const CP_WINDOW = 10;
+
+export interface CombatProfile { dps: number; ehp: number; cp: number }
+
+export function combatProfile(save: PlayerSaveState, st: Stats = computePlayerStats(save)): CombatProfile {
+  const cls = CLASSES[save.classId];
+  const dmg = cls.damageType === 'physical' ? st.atk : st.matk;
+  const critF = 1 + st.critChance * (st.critMult - 1);
+  const cdr = talent(save, 'cdr');
+  // ataque básico (com buffs de habilidade convertidos em média) + habilidades de dano
+  let speed = st.atkSpeed;
+  let skills = 0;
+  for (const k of cls.skills) {
+    const cd = k.cooldown * (1 - cdr);
+    if (k.kind === 'buff' && k.buff?.stat === 'atkSpeed') speed *= 1 + k.buff.pct * Math.min(1, k.buff.duration / cd);
+    else if (k.kind !== 'buff') skills += (dmg * k.multiplier * (1 + talent(save, 'skillDmg')) * (k.guaranteedCrit ? st.critMult : critF)) / cd;
+  }
+  speed *= 1 + talent(save, 'frenzy') * 0.5; // Frenesi: ativo ~metade do tempo
+  // pets: habilidades de dano viram DPS; curas viram vida efetiva; rajada vira velocidade
+  let petDps = 0, petHeal = 0;
+  for (const p of equippedPets(save)) {
+    const pw = skillPower(p, petStar(save, p.id)) * (1 + petBoost(save));
+    if (p.skill.kind === 'heal') petHeal += (st.maxHp * pw * CP_WINDOW) / p.skill.cooldown;
+    else if (p.skill.kind === 'haste') speed *= 1 + pw * Math.min(1, 4 / p.skill.cooldown);
+    else petDps += (dmg * pw * critF) / p.skill.cooldown;
+  }
+  const dps = (dmg * speed * critF * (1 + doubleHitChance(save)) + skills + petDps) * (1 + talent(save, 'execute') * 0.3) * (1 + talent(save, 'bossDmg') * 0.5);
+  // vida efetiva: vida ÷ fração de dano que passa pela defesa e pelas reduções
+  const taken = mitigation(st.def) * (1 - Math.min(0.75, talent(save, 'block')));
+  // cura conta no máximo 1 vida cheia por janela (senão o roubo de vida explode com o dano)
+  const heal = Math.min(st.maxHp, (st.hpRegen + speed * st.maxHp * talent(save, 'leech')) * CP_WINDOW + petHeal);
+  const ehp = (st.maxHp * (1 + talent(save, 'secondChance')) + heal) / (taken * (1 - talent(save, 'bossGuard') * 0.5));
+  return { dps, ehp, cp: Math.round(Math.sqrt(dps * ehp) * CP_SCALE) };
+}
+
+/** Poder do personagem (stats reais: itens, atributos, perks, pets e promoções). */
+export const computeCombatPower = (save: PlayerSaveState) => combatProfile(save).cp;

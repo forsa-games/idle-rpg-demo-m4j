@@ -3,27 +3,37 @@
 //  A UI chama as ações públicas; o renderer só LÊ `run`.
 // =====================================================================
 import { CLASSES } from '../data/classes';
-import { actDef, actLevelAt, actProgress, checkpointCost, isPointUnlocked, maxUnlockedAct } from '../data/acts';
+import { actDef, actLevelAt, actProgress, isActUnlocked, maxUnlockedAct, packMax, poolPctAt } from '../data/acts';
+import { diffName, stageInfo, stageLabel, STAGES_PER_DIFF, TOTAL_STAGES } from '../data/stages';
 import { BIOME_BY_ID, biomeForAct } from '../data/biomes';
-import { attrCost, AUTO_BUILD } from '../data/attributes';
+import { attrCost, attrMaxAffordable, AUTO_BUILD, TRACK_BY_KEY, trackCostAt, trainingEco } from '../data/attributes';
 import {
-  AGGRO_RANGE, AUTO_RESTART_DELAY, BOSS_DROPS, BOSS_ENRAGE_AFTER, CRAFT_COST, CRAFT_RARITY_UP_CHANCE, DROP_CHANCE, ELITE_DROP_CHANCE, XP_GAIN_MULT, inventoryCapacity,
+  AGGRO_RANGE, AUTO_RESTART_DELAY, BOSS_DROPS, BOSS_ENRAGE_AFTER, BOSS_ENRAGE_RAMP, OFFLINE_CAP_SECS, offlineRate, GRIT_MAX, gritMult, CRAFT_COST, CRAFT_RARITY_UP_CHANCE, DROP_CHANCE, ELITE_DROP_CHANCE, XP_GAIN_MULT, inventoryCapacity,
+  OFFLINE_MIN_AWAY, OFFLINE_RATE_WINDOW,
   OUT_OF_COMBAT_REGEN, PACK_SPACING, RARITY_INFO, SIM_STEP, SPAWN_AHEAD, TOWN, VIP_BONUS,
 } from '../data/constants';
 import { COSMETIC_BY_ID, isUnlocked } from '../data/cosmetics';
 import { SKILL_FX_TTL } from '../data/skillFx';
 import { modeOf } from '../data/modes';
-import { freeTalentPoints, hasSupreme, reqRank, salvageBonus, SUPREME, SUPREME_ID, supremeAvailable, talent, TALENT_BY_ID, talentRank, levelGivesTalentPoint } from '../data/talents';
+import { canChallenge, nextPromotion, PROMO_TIME, PROMOTIONS, promotionMult, trialBoss } from '../data/promotions';
+import { BAR_ATK_GROWTH, BAR_HP_GROWTH, barUnits, DAILY_ATTEMPTS, DAILY_BAR1_ATK, DAILY_BAR1_HP, DAILY_BOSSES, DAILY_GOLD_K, DAILY_TIME, DAILY_XP_K } from '../data/dailyBosses';
+import type { DailyKind } from '../data/dailyBosses';
+import { tierFor, wbAttemptUnits, WB_ATTEMPTS_PER_DAY, WB_GOLD_K, WB_MILESTONES, WB_RESET_WEEKDAY, WB_TIERS, WB_TIME, WB_XP_K, wbBarAtk, wbBarHp, wbBossOf } from '../data/worldBoss';
+import { GUILD_ACTIVITY_XP, GUILD_CHECKIN_XP, GUILD_CREATE_COST, GUILD_CREATE_LEVEL, GUILD_DONATE_GOLD_K, GUILD_DONATE_GOLD_XP, GUILD_DONATE_MATS_N, GUILD_DONATE_MATS_XP, GUILD_DONATIONS_PER_DAY, guildBonus } from '../data/guilds';
+import { dayKey, weekKey } from '../data/time';
+import { emptyPets, equippedPets, evolveCost, INVOKE_GOLD_K, openPetSlots, PET_ELITE_CHANCE, PETS, petStarCap, PET_SLOT_LEVELS, PET_BY_BIOME, PET_BY_ID, PET_DROP_CHANCE, PET_HASTE_SECS, PET_MAX_STAR, petBonus, petStar, skillPower } from '../data/pets';
+import { activeAwaken, allocatePerks, AUTO_PERKS, COMBAT_SLOTS, CORE_LEVEL_STEP, emptyPerks, freeTalentPoints, openCombatSlots, PERK_BY_ID, perkRank, perkUnlocked, PERKS, petBoost, rankCost, salvageBonus, talent } from '../data/talents';
+import type { TalentEffect } from '../data/talents';
 import { SKIN_BY_ID } from '../data/skins';
 import { ATK_SCALE_PER_LEVEL, HP_SCALE_PER_LEVEL } from '../data/monsters';
-import { CHECKPOINTS, RARITIES } from '../types';
+import { RARITIES } from '../types';
 import type {
-  ActDef, AttrKey, AutoTarget, IdleSettings, BaseClassId, EndReason, BiomeId, EquipSlot, ItemType, FxEvent, Item, LogEntry, MonsterDef, MonsterEntity, PlayerSaveState,
-  Rarity, RunState, SkillDef, Snapshot, StartPoint, Stats,
+  ActDef, AttrKey, AutoTarget, IdleSettings, BaseClassId, EndReason, BiomeId, EquipSlot, ItemType, FxEvent, Item, LogEntry, MonsterDef, MonsterEntity, OfflineReport, PlayerSaveState,
+  GuildMembership, Rarity, RunState, SkillDef, Snapshot, StartPoint, Stats,
 } from '../types';
 import { canUse, CRAFT_TYPES, craftBaseFor, craftGold, generateItem, itemLevelAt, rollRarity, salvageRoll, upgradeCost } from './items';
 import { chance, pick, rand, randInt } from './rng';
-import { computePlayerStats, itemScore, mitigation } from './stats';
+import { computeCombatPower, computePlayerStats, itemScore, mitigation } from './stats';
 
 export function isSkinUnlocked(skinId: string, save: PlayerSaveState) {
   const skin = SKIN_BY_ID[skinId];
@@ -37,14 +47,6 @@ export function activeCosmetic(id: string | null | undefined, save: PlayerSaveSt
 }
 
 
-/** Ponto mais longe da jornada (qualquer ato liberado) que o ouro paga — usado pela simulação. */
-export function bestAffordablePoint(save: PlayerSaveState): { actId: number; start: StartPoint } {
-  let best = { actId: 1, start: 0 as StartPoint };
-  for (let n = 1; n <= maxUnlockedAct(save); n++) for (const p of [0, ...CHECKPOINTS] as StartPoint[]) {
-    if (isPointUnlocked(save, n, p) && checkpointCost(n, p, save) <= save.gold) best = { actId: n, start: p };
-  }
-  return best;
-}
 
 /** Nível dos itens criados = maior nível de monstro já alcançado em qualquer ato. */
 export function craftItemLevel(save: PlayerSaveState) {
@@ -63,9 +65,18 @@ export class GameEngine {
   private enraged = false;
   private autoT = 0;
   private nextId = 1;
+  /** durante o cálculo offline: sem log nem medição de ritmo */
+  private quiet = false;
   /** como a última run terminou e onde (para a rota automática) */
   endReason: EndReason | null = null;
   private endAt = { actId: 1, pct: 0 };
+  /** run e estado salvo de antes da arena (promoção / boss diário / World Boss) — voltam ao terminar */
+  private arenaReturn: { run: RunState; saveRun: PlayerSaveState['run'] } | null = null;
+  /** XP de guilda gerado por atividade, esperando o serviço online buscar (store → onlineService) */
+  guildActivity = 0;
+  /** cache dos efeitos de perks/maestrias (zerado a cada passo da simulação) */
+  private tc: Partial<Record<TalentEffect, number>> = {};
+  private tal(e: TalentEffect) { return (this.tc[e] ??= talent(this.save, e)); }
 
   constructor(save: PlayerSaveState) {
     this.save = save;
@@ -100,7 +111,7 @@ export class GameEngine {
     this.run.alpha = Math.min(1, this.acc / SIM_STEP);
   }
 
-  /** Ato atual = número do ato + o cenário fixo dele */
+  /** Fase atual (fase global 1..400, com o cenário fixo do ato dela) */
   get act(): ActDef {
     return actDef(this.save.currentAct);
   }
@@ -109,10 +120,10 @@ export class GameEngine {
     return Math.max(0, Math.min(100, (this.run.player.x / this.act.length) * 100));
   }
 
-  private createRun(startPct: StartPoint, x?: number, hp?: number, biome: BiomeId = biomeForAct(this.save.currentAct)): RunState {
+  private createRun(startPct: StartPoint, x?: number, hp?: number, biome: BiomeId = this.act.biome): RunState {
     this.enraged = false;
-    // 0% começa dentro da cidade; checkpoints começam na posição exata
-    const startX = x ?? (startPct === 0 ? TOWN.startX : (startPct / 100) * actDef(this.save.currentAct, biome).length);
+    // a 1ª fase do ato sai da cidade; as outras já começam no portão (sem checkpoints)
+    const startX = x ?? (this.act.stage === 1 ? TOWN.startX : 1);
     return {
       status: 'running',
       startPct,
@@ -122,6 +133,7 @@ export class GameEngine {
         attackCd: 0, skillCds: [1, 2.5], buffs: [], lastAttackAt: -9, lastHitAt: -9,
       },
       monsters: [],
+      petCds: [1.5, 2.5, 3.5],
       nextSpawnX: Math.max(startX + 8, 8), // nada nasce dentro da cidade
       bossSpawned: false,
       biome,
@@ -131,9 +143,11 @@ export class GameEngine {
   }
 
   private step(dt: number) {
+    this.tc = {};
     const run = this.run;
     const p = run.player;
     run.time += dt;
+    if (run.status === 'running') this.trackRate('secs', dt);
     p.prevX = p.x; p.prevZ = p.z;
     for (const m of run.monsters) { m.prevX = m.x; m.prevZ = m.z; }
 
@@ -142,7 +156,10 @@ export class GameEngine {
     const st = this.stats;
     p.maxHp = st.maxHp;
 
-    this.spawnAhead();
+    if (run.arena) {
+      run.arena.left -= dt;
+      if (run.arena.left <= 0) { this.endArena(false, 'O tempo acabou'); return; }
+    } else this.spawnAhead();
 
     // ---------- monstros ----------
     for (const m of run.monsters) {
@@ -167,25 +184,32 @@ export class GameEngine {
     p.attackCd -= dt;
     p.skillCds[0] -= dt;
     p.skillCds[1] -= dt;
+    for (let i = 0; i < run.petCds.length; i++) run.petCds[i] -= dt;
     const cls = CLASSES[this.save.classId];
     const target = this.nearestTarget();
     const inRange = !!target && target.x - p.x <= cls.attackRange;
 
     if (inRange && target) {
       p.moving = false;
-      p.hp = Math.min(p.maxHp, p.hp + st.hpRegen * this.regenMult() * dt);
+      p.hp = Math.min(p.maxHp, p.hp + st.hpRegen * dt);
       for (let i = 0; i < 2; i++) {
         if (p.skillCds[i] <= 0) {
           this.castSkill(cls.skills[i], target, st);
-          p.skillCds[i] = cls.skills[i].cooldown * (1 - talent(this.save, 'cdr'));
+          p.skillCds[i] = cls.skills[i].cooldown * (1 - this.tal('cdr'));
           break;
         }
       }
+      this.petsAct(target, st);
       if (p.attackCd <= 0 && target.hp > 0) {
         this.dealDamage(target, 1, cls.damageType, st);
-        // Ascensão Suprema — Ataque Duplo
-        if (hasSupreme(this.save) && target.hp > 0 && chance(SUPREME.doubleHit)) {
+        this.vampHeal();
+        // perk Frenesi: a cada 8 acertos no MESMO alvo (vale em chefes/arenas)
+        const hs = run.hitStreak && run.hitStreak.id === target.id ? run.hitStreak : (run.hitStreak = { id: target.id, n: 0 });
+        if (++hs.n >= 8) { hs.n = 0; this.frenzy(); }
+        // perk Ataque Duplo
+        if (target.hp > 0 && chance(this.tal('doubleHit'))) {
           this.dealDamage(target, 1, cls.damageType, st);
+          this.vampHeal();
           this.fx({ kind: 'text', x: target.x, z: target.z, y: target.def.height + 1.5, ttl: 0.7, color: '#fde047', text: 'DUPLO!', size: 0.9 });
         }
         p.attackCd = 1 / st.atkSpeed;
@@ -195,16 +219,20 @@ export class GameEngine {
       }
     } else {
       p.moving = true;
-      p.hp = Math.min(p.maxHp, p.hp + (st.hpRegen * this.regenMult() + p.maxHp * OUT_OF_COMBAT_REGEN) * dt);
+      p.hp = Math.min(p.maxHp, p.hp + (st.hpRegen + p.maxHp * OUT_OF_COMBAT_REGEN) * dt);
       p.x = Math.min(this.act.length + 6, p.x + st.moveSpeed * dt); // arena do boss além dos 100%
     }
 
     // ---------- mortes ----------
+    // vida infinita (boss diário / World Boss): barra zerada abre a próxima
+    if (run.arena && run.arena.kind !== 'promo') for (const m of run.monsters) if (m.isBoss && m.hp <= 0) this.breakBar(m);
     const dead = run.monsters.filter((m) => m.hp <= 0);
     if (dead.length) {
       run.monsters = run.monsters.filter((m) => m.hp > 0);
       dead.forEach((m) => this.onKill(m));
+      if (this.run !== run) return; // a arena terminou e devolveu a run de antes
     }
+    if (p.hp <= 0 && run.arena) { this.endArena(false, 'Você caiu'); return; }
     if (p.hp <= 0 && run.status === 'running') {
       p.hp = 0;
       run.status = 'dead';
@@ -212,21 +240,16 @@ export class GameEngine {
       this.endAt = { actId: this.save.currentAct, pct: this.progress };
       this.save.stats.deaths++;
       this.save.run = null;
-      this.addLog(`Você caiu em ${this.progress.toFixed(0)}% do ${this.act.short}.`, '#f87171');
+      if ((this.save.grit ?? 0) < GRIT_MAX) {
+        this.save.grit = (this.save.grit ?? 0) + 1;
+        this.addLog(`💪 Determinação +${Math.round((gritMult(this.save.grit) - 1) * 100)}% (até avançar)`, '#fca5a5');
+        this.refreshStats();
+      }
+      this.addLog(`Você caiu em ${this.progress.toFixed(0)}% da fase ${this.act.short}.`, '#f87171');
     }
 
-    // ---------- checkpoints (grátis ao alcançar) ----------
-    const prog = this.progress;
     const ap = actProgress(this.save);
-    for (const cp of CHECKPOINTS) {
-      if (prog >= cp && !ap.checkpointsUnlocked.includes(cp)) {
-        ap.checkpointsUnlocked.push(cp);
-        ap.checkpointsUnlocked.sort((a, b) => a - b);
-        this.addLog(`Checkpoint ${cp}% desbloqueado!`, '#22d3ee');
-        this.fx({ kind: 'text', x: p.x, z: 0, y: 3.2, ttl: 1.6, color: '#22d3ee', text: `CHECKPOINT ${cp}%`, size: 1.6 });
-      }
-    }
-    ap.bestProgress = Math.max(ap.bestProgress, Math.floor(prog));
+    ap.bestProgress = Math.max(ap.bestProgress, Math.floor(this.progress));
     if (this.save.run) { this.save.run.x = p.x; this.save.run.hp = p.hp; }
 
     run.fx = run.fx.filter((f) => run.time - f.t < f.ttl);
@@ -249,14 +272,17 @@ export class GameEngine {
     const run = this.run;
     const act = this.act;
     const bossX = act.length;
-    while (run.nextSpawnX < run.player.x + SPAWN_AHEAD && run.nextSpawnX < bossX - 10) {
+    // fase 10: só o chefe do ato
+    while (!act.isActBoss && run.nextSpawnX < run.player.x + SPAWN_AHEAD && run.nextSpawnX < bossX - 10) {
       const pct = (run.nextSpawnX / bossX) * 100;
-      const pool = act.monsters.filter((m) => pct >= m.minPct && pct <= m.maxPct);
-      const count = randInt(1, pct < 30 ? 2 : pct < 70 ? 3 : 4);
+      const pp = poolPctAt(act, pct);
+      const inPool = act.monsters.filter((m) => pp >= m.minPct && pp <= m.maxPct);
+      const pool = inPool.length ? inPool : act.monsters;
+      const count = randInt(1, packMax(act));
       for (let i = 0; i < count; i++) this.spawnMonster(pick(pool), run.nextSpawnX + i * 1.3, pct);
-      // elite: 4% no começo do mapa → 11% perto do chefe
-      const elites = act.elites.filter((m) => pct >= m.minPct);
-      if (elites.length && chance(0.04 + (pct / 100) * 0.07)) {
+      // elite: 4% no começo do ato → 11% nas últimas fases
+      const elites = act.elites.filter((m) => pp >= m.minPct);
+      if (elites.length && chance(0.04 + (pp / 100) * 0.07)) {
         const e = pick(elites);
         this.spawnMonster(e, run.nextSpawnX + count * 1.3 + 0.6, pct, false, true);
         this.addLog(`⚠ Elite à frente: ${e.name}!`, '#fbbf24');
@@ -301,7 +327,7 @@ export class GameEngine {
     if (m.isBoss) {
       const over = this.run.time - m.bornAt - BOSS_ENRAGE_AFTER;
       if (over > 0) {
-        mult *= 1 + over * 0.03;
+        mult *= 1 + over * BOSS_ENRAGE_RAMP;
         if (!this.enraged) { this.enraged = true; this.addLog(`${m.def.name} está ENFURECIDO!`, '#ef4444'); }
       }
     }
@@ -320,48 +346,85 @@ export class GameEngine {
   }
 
   /** Dano recebido pelo jogador: bloqueio, reduções, espinhos e Segunda Chance. */
-  private takeHit(m: MonsterEntity, raw: number, st: Stats) {
-    const s = this.save;
+  /** Frenesi: +X% Vel. Ataque por 4 s (6 s no Despertar I) ao abater ou a cada 8 acertos no mesmo alvo. */
+  private frenzy() {
+    const v = this.tal('frenzy');
+    if (v <= 0) return;
     const p = this.run.player;
-    if (chance(talent(s, 'block'))) {
-      this.fx({ kind: 'text', x: p.x, z: p.z, y: 2.3, ttl: 0.8, color: '#93c5fd', text: 'BLOQUEIO' });
+    const had = p.buffs.some((b) => b.src === 'frenzy' && b.until > this.run.time);
+    p.buffs = p.buffs.filter((b) => b.src !== 'frenzy');
+    p.buffs.push({ stat: 'atkSpeed', pct: v, until: this.run.time + (activeAwaken(this.save, 'frenzy') >= 1 ? 6 : 4), src: 'frenzy' });
+    if (!had) this.fx({ kind: 'text', x: p.x, z: p.z, y: 2.9, ttl: 0.8, color: '#fb923c', text: 'FRENESI', size: 0.8 });
+  }
+
+  /** Avançou (checkpoint novo / 1ª conclusão do ato): a Determinação zera. */
+  private resetGrit() {
+    if (!this.save.grit) return;
+    this.save.grit = 0;
+    this.refreshStats();
+  }
+
+  /** Vampirismo: cada ataque básico que acerta cura % da VIDA MÁXIMA (não do dano — dano alto não vira cura infinita). */
+  private vampHeal() {
+    const v = this.tal('leech');
+    if (v <= 0) return;
+    const p = this.run.player;
+    p.hp = Math.min(p.maxHp, p.hp + p.maxHp * v);
+  }
+
+  /** Bastião: devolve % da DEF como dano a quem bateu. */
+  private thorns(m: MonsterEntity, st: Stats) {
+    const k = this.tal('thorns');
+    if (k <= 0 || m.hp <= 0) return;
+    const dmg = st.def * k * mitigation(m.armor);
+    if (this.run.arena) this.run.arena.damage += Math.min(dmg, Math.max(0, m.hp));
+    m.hp -= dmg;
+    m.lastHitAt = this.run.time;
+  }
+
+  private takeHit(m: MonsterEntity, raw: number, st: Stats) {
+    const p = this.run.player;
+    if ((this.run.invulnUntil ?? 0) > this.run.time) return; // Segunda Chance: invulnerável
+    // perk Bastião: bloqueio + espinhos (dano = % da DEF)
+    if (chance(this.tal('block'))) {
+      this.fx({ kind: 'text', x: p.x, z: p.z, y: 2.3, ttl: 0.7, color: '#93c5fd', text: 'BLOQUEIO', size: 0.9 });
+      this.thorns(m, st);
       return;
     }
     let dmg = raw * mitigation(st.def) * rand(0.9, 1.1);
-    dmg *= 1 - talent(s, 'dmgReduction');
-    if (m.isBoss) dmg *= 1 - talent(s, 'bossGuard');
-    if (hasSupreme(s) && p.hp < p.maxHp * SUPREME.lowHpThreshold) dmg *= 1 - SUPREME.lowHpDmgTaken; // Resiliência
+    if (m.isBoss || m.isElite) dmg *= 1 - this.tal('bossGuard');
     p.hp -= dmg;
+    this.thorns(m, st);
     p.lastHitAt = this.run.time;
     this.fx({ kind: 'text', x: p.x, z: p.z, y: 2.3, ttl: 0.8, color: '#f87171', text: `-${Math.round(dmg)}` });
-    const thorns = talent(s, 'thorns');
-    if (thorns > 0) { m.hp -= dmg * thorns; m.lastHitAt = this.run.time; }
-    const second = talent(s, 'secondChance');
-    if (p.hp <= 0 && second > 0 && !this.run.secondChanceUsed) {
-      this.run.secondChanceUsed = true;
+    const second = this.tal('secondChance');
+    const uses = activeAwaken(this.save, 'second') >= 2 ? 2 : 1;
+    if (p.hp <= 0 && second > 0 && (this.run.secondChanceUsed ?? 0) < uses) {
+      this.run.secondChanceUsed = (this.run.secondChanceUsed ?? 0) + 1;
       p.hp = p.maxHp * second;
+      this.run.invulnUntil = this.run.time + 1.5;
+      p.buffs = p.buffs.filter((b) => b.src !== 'second');
+      p.buffs.push({ stat: 'atk', pct: 0.3, until: this.run.time + 5, src: 'second' }, { stat: 'matk', pct: 0.3, until: this.run.time + 5, src: 'second' });
       this.fx({ kind: 'buff', x: p.x, z: p.z, ttl: 1, color: '#fde68a', size: 2 });
       this.fx({ kind: 'text', x: p.x, z: 0, y: 3.2, ttl: 1.6, color: '#fde68a', text: 'SEGUNDA CHANCE!', size: 1.5 });
       this.addLog('✨ Segunda Chance salvou você!', '#fde68a');
     }
   }
 
-  /** Regeneração por segundo (Resiliência: +50% abaixo de 40% de vida). */
-  private regenMult() {
-    const p = this.run.player;
-    return hasSupreme(this.save) && p.hp < p.maxHp * SUPREME.lowHpThreshold ? 1 + SUPREME.lowHpRegen : 1;
-  }
 
   private dealDamage(m: MonsterEntity, mult: number, type: 'physical' | 'magic', st: Stats, forceCrit = false) {
     const crit = forceCrit || chance(st.critChance);
     let raw = (type === 'physical' ? st.atk : st.matk) * mult;
     if (crit) raw *= st.critMult;
-    if (m.isBoss) raw *= 1 + talent(this.save, 'bossDmg');
-    if (m.hp < m.maxHp * 0.3) raw *= 1 + talent(this.save, 'execute');
-    const dmg = raw * mitigation(m.armor * (1 - talent(this.save, 'armorPen'))) * rand(0.9, 1.1);
+    if (m.isBoss || m.isElite) raw *= 1 + this.tal('bossDmg') + guildBonus(this.save, 'bossDmg');
+    let ex = m.hp < m.maxHp * (activeAwaken(this.save, 'executor') >= 1 ? 0.4 : 0.3) ? this.tal('execute') : 0;
+    // Executor: contra o mesmo chefe, acumula a cada 5 s de luta ou barra (máx. 10)
+    const ramp = m.isBoss ? this.tal('executeRamp') : 0;
+    if (ramp) ex += ramp * Math.min(10, Math.floor((this.run.time - m.bornAt) / 5) + (this.run.arena ? this.run.arena.bar - 1 : 0));
+    if (ex) raw *= 1 + ex;
+    const dmg = raw * mitigation(m.armor) * rand(0.9, 1.1);
+    if (this.run.arena) this.run.arena.damage += Math.min(dmg, Math.max(0, m.hp));
     m.hp -= dmg;
-    const leech = talent(this.save, 'leech');
-    if (leech) { const p = this.run.player; p.hp = Math.min(p.maxHp, p.hp + dmg * leech); }
     m.lastHitAt = this.run.time;
     this.fx({
       kind: 'text', x: m.x, z: m.z, y: m.def.height + 0.9, ttl: 0.8,
@@ -376,11 +439,11 @@ export class GameEngine {
     // animação própria da habilidade (origem = jogador, alvo = monstro, raio da área)
     this.fx({ kind: 'skill', skillId: skill.id, x: p.x, z: p.z, toX: target.x, toZ: target.z, radius: skill.radius, ttl: SKILL_FX_TTL[skill.id] ?? 0.6, color: skill.color });
     if (skill.kind === 'strike') {
-      this.dealDamage(target, skill.multiplier * (1 + talent(this.save, 'skillDmg')), skill.damageType, st, skill.guaranteedCrit);
+      this.dealDamage(target, skill.multiplier * (1 + this.tal('skillDmg')), skill.damageType, st, skill.guaranteedCrit);
     } else if (skill.kind === 'aoe') {
       const r = skill.radius ?? 2;
       for (const m of this.run.monsters) {
-        if (Math.hypot(m.x - target.x, (m.z - target.z) * 0.5) <= r) this.dealDamage(m, skill.multiplier * (1 + talent(this.save, 'skillDmg')), skill.damageType, st);
+        if (Math.hypot(m.x - target.x, (m.z - target.z) * 0.5) <= r) this.dealDamage(m, skill.multiplier * (1 + this.tal('skillDmg')), skill.damageType, st);
       }
     } else if (skill.kind === 'buff' && skill.buff) {
       p.buffs.push({ stat: skill.buff.stat, pct: skill.buff.pct, until: this.run.time + skill.buff.duration });
@@ -388,6 +451,7 @@ export class GameEngine {
   }
 
   private onKill(m: MonsterEntity) {
+    if (this.run.arena) { if (m.isBoss && this.run.arena.kind === 'promo') this.endArena(true); return; }
     const s = this.save;
     const vip = s.settings.vip ? 1 + VIP_BONUS : 1;
     s.stats.kills++;
@@ -398,47 +462,62 @@ export class GameEngine {
     // chefe: XP escala menos que o ouro com o número do ato (antes o chefe do Ato IV dava ~4 níveis)
     const xpReward = m.isBoss ? this.act.bossPower.xpReward : 1;
     const actGold = m.isBoss ? 1 : this.act.goldMult;
-    const xp = Math.round(m.def.xp * (1 + (m.level - 1) * 0.3) * xpReward * vip * (1 + talent(s, 'xpPct')) * XP_GAIN_MULT * mode.xpMult);
-    const gold = Math.round(m.def.gold * (1 + (m.level - 1) * 0.3) * rand(0.8, 1.2) * reward * actGold * vip * mode.goldMult * (1 + talent(s, 'goldPct') + (m.isBoss || m.isElite ? talent(s, 'eliteGold') : 0) + (hasSupreme(s) ? SUPREME.goldBonus : 0)));
+    const xp = Math.round(m.def.xp * (1 + (m.level - 1) * 0.3) * xpReward * vip * (1 + petBonus(s, 'xp') + guildBonus(s, 'xp') + trainingEco(s, 'xp') + this.tal('xpPct')) * XP_GAIN_MULT * mode.xpMult);
+    const gold = Math.round(m.def.gold * (1 + (m.level - 1) * 0.3) * rand(0.8, 1.2) * reward * actGold * vip * mode.goldMult * (1 + petBonus(s, 'gold') + guildBonus(s, 'gold') + trainingEco(s, 'gold') + this.tal('goldPct')));
     s.gold += gold;
     this.gainXp(xp);
+    this.trackRate('gold', gold); this.trackRate('xp', xp); this.trackRate('kills', 1);
 
     const pct = this.progress;
     const act = this.act;
-    const dropChance = DROP_CHANCE * (1 + talent(s, 'dropPct'));
-    // elite: 50% de chance de 1 drop, sorteado na tabela do FIM do ato
-    const drops = m.isBoss ? BOSS_DROPS + (chance(talent(s, 'bossExtraDrop')) ? 1 : 0) : m.isElite ? (chance(ELITE_DROP_CHANCE) ? 1 : 0) : chance(dropChance) ? 1 : 0;
-    const rollPct = m.isElite ? 100 : pct;
+    const dropChance = DROP_CHANCE;
+    // elite: 50% de chance de 1 drop, sorteado na tabela do FIM da fase.
+    // chefe do ato (fase 10): vários drops na tabela de chefe; chefe da fase: 1 drop na tabela do fim da fase.
+    const actBoss = m.isBoss && act.isActBoss;
+    const extra = chance(this.tal('bossExtraDrop')) ? 1 : 0;
+    const drops = actBoss ? BOSS_DROPS + extra : m.isBoss ? 1 + extra : m.isElite ? (chance(ELITE_DROP_CHANCE) ? 1 : 0) : chance(dropChance) ? 1 : 0;
+    const rollPct = m.isElite || m.isBoss ? 100 : pct;
     for (let i = 0; i < drops; i++) {
-      let rarity = rollRarity(act, rollPct, m.isBoss);
+      let rarity = rollRarity(act, rollPct, actBoss);
       // Sorte Grande: rola 2x na MESMA tabela do ato e fica com a melhor (nunca passa do teto da tabela)
-      if (chance(talent(s, 'luck'))) {
-        const again = rollRarity(act, rollPct, m.isBoss);
+      let boost = 0;
+      if (chance(this.tal('luck'))) {
+        const again = rollRarity(act, rollPct, actBoss);
         if (RARITIES.indexOf(again) > RARITIES.indexOf(rarity)) rarity = again;
+        boost = 1; // e sobe 1 Tier nos status
+        this.fx({ kind: 'text', x: m.x, z: m.z, y: m.def.height + 2, ttl: 1, color: '#4ade80', text: 'SORTE!', size: 0.9 });
       }
-      // Ascensão Suprema — Fortuna: +1 raridade (nunca passa de Lendário)
-      if (hasSupreme(s) && rarity !== 'legendary' && chance(SUPREME.rarityUp)) {
-        rarity = RARITIES[RARITIES.indexOf(rarity) + 1];
-        this.addLog('👑 Fortuna: o item subiu de raridade!', '#fde047');
-      }
-      this.lootItem(generateItem(rarity, itemLevelAt(act, m.isBoss ? 100 : pct), CLASSES[s.classId].base));
+      this.lootItem(generateItem(rarity, itemLevelAt(act, m.isBoss ? 100 : pct), CLASSES[s.classId].base, { tierBoost: boost }));
     }
 
-    if (m.isElite) this.addLog(`★ Elite derrotado: ${m.def.name}!`, '#fbbf24');
+    // perk Frenesi: cada abate renova +X% de velocidade de ataque por 4 s
+    this.frenzy();
+    if (m.isElite) {
+      this.addLog(`★ Elite derrotado: ${m.def.name}!`, '#fbbf24');
+      const ep = PET_BY_BIOME[this.act.biome];
+      if (ep && chance(PET_ELITE_CHANCE)) this.givePet(ep.id);
+    }
     if (m.isBoss) {
       const ap = actProgress(s);
       const firstClear = ap.clears === 0;
       ap.cleared = true;
       ap.clears++;
       ap.bestProgress = 100;
+      if (firstClear) this.resetGrit();
+      if (firstClear && act.isActBoss) this.addLog('🔷 +1 Núcleo de Perk (1ª conclusão do ato)', '#7dd3fc');
       s.run = null;
       this.run.status = 'cleared';
       this.endReason = 'boss';
       this.endAt = { actId: act.id, pct: 100 };
-      this.addLog(`${act.bossName} derrotado! ${act.short} concluído!`, '#fbbf24');
-      if (firstClear) {
-        const next = actDef(act.id + 1);
-        this.addLog(`${next.short} desbloqueado: ${BIOME_BY_ID[next.biome].icon} ${BIOME_BY_ID[next.biome].name}!`, '#c084fc');
+      this.addLog(act.isActBoss ? `${act.bossName} derrotado! Ato concluído (${stageLabel(act.id)})!` : `${act.bossName} derrotado! Fase ${act.short} concluída!`, '#fbbf24');
+      // pet do cenário: drop raro do CHEFE DO ATO (repetido = +1 estrela); o 1º pet vem garantido no 1º chefe
+      const pet = PET_BY_BIOME[act.biome];
+      const first = Object.keys(s.pets?.owned ?? {}).length === 0;
+      if (pet && (first || (act.isActBoss && chance(PET_DROP_CHANCE)))) this.givePet(pet.id);
+      if (firstClear && act.id < TOTAL_STAGES) {
+        const nx = stageInfo(act.id + 1);
+        if (act.id % STAGES_PER_DIFF === 0) this.addLog(`🔓 Dificuldade ${diffName(nx.diff)} liberada!`, '#f43f5e');
+        else if (act.isActBoss) { const nb = actDef(act.id + 1).biome; this.addLog(`Ato liberado: ${BIOME_BY_ID[nb].icon} ${BIOME_BY_ID[nb].name}!`, '#c084fc'); }
       }
     }
   }
@@ -456,10 +535,13 @@ export class GameEngine {
       p.maxHp = this.stats.maxHp;
       p.hp = this.stats.maxHp;
       this.fx({ kind: 'text', x: p.x, z: 0, y: 3, ttl: 1.4, color: '#fbbf24', text: `NÍVEL ${s.level}!`, size: 1.6 });
-      this.addLog(`Subiu para o nível ${s.level}!${levelGivesTalentPoint(s.level) ? ' +1 ponto de talento' : ''}`, '#fbbf24');
-      if (s.level === 100) this.addLog('👑 NÍVEL 100! Ponto Supremo liberado (Personagem › Talentos)', '#fde047');
+      this.addLog(`Subiu para o nível ${s.level}!`, '#fbbf24');
+      for (const pk of PERKS) if (pk.unlock.level === s.level && perkUnlocked(s, pk)) this.addLog(`🌟 Perk liberado: ${pk.icon} ${pk.name}`, '#fde047');
+      if (COMBAT_SLOTS.some((u) => u.level === s.level && !u.promo && !u.act) && s.level > 1) this.addLog(`🌟 Novo slot de perk liberado! (menu Perks)`, '#fde047');
+      if (s.level % CORE_LEVEL_STEP === 0) this.addLog(`🔷 +1 Núcleo de Perk (Nv ${s.level})`, '#7dd3fc');
+      if (PET_SLOT_LEVELS.includes(s.level)) { this.addLog('🐾 Novo slot de pet liberado! (menu Pets)', '#86efac'); this.autoPets(); }
       const asc = CLASSES[s.classId];
-      if (asc.ascendLevel && s.level === asc.ascendLevel) this.addLog('Ascensão disponível! (Personagem › Classe)', '#c084fc');
+      if (asc.ascendLevel && s.level === asc.ascendLevel) this.addLog('Ascensão disponível! (menu Classe)', '#c084fc');
     }
   }
 
@@ -481,6 +563,7 @@ export class GameEngine {
 
   private lootItem(item: Item) {
     const s = this.save;
+    if (!this.quiet) this.trackRate('drops', 1);
     const color = RARITY_INFO[item.rarity].color;
     s.stats.itemsLooted++;
     // VIP: auto-quebrar as raridades escolhidas (opcionalmente guardando o que for melhoria)
@@ -507,33 +590,33 @@ export class GameEngine {
   }
 
   private addLog(text: string, color: string) {
+    if (this.quiet) return;
     this.log = [...this.log.slice(-7), { id: this.nextId++, text, color }];
   }
 
   // ------------------------------------------------------------------
   //  Ações públicas (chamadas pela UI via store)
   // ------------------------------------------------------------------
-  /** Começa uma run. Início do ato é grátis; checkpoint custa ouro. Retorna false se não puder. */
-  startRun(startPct: StartPoint, actId = this.save.currentAct, free = false): boolean {
-    if (!isPointUnlocked(this.save, actId, startPct)) return false;
-    const cost = free ? 0 : checkpointCost(actId, startPct, this.save);
-    if (cost > this.save.gold) return false;
-    this.save.gold -= cost;
+  /** Começa uma run na fase global `g` (qualquer fase liberada, sem custo). Retorna false se não puder. */
+  startRun(g = this.save.currentAct): boolean {
+    const actId = g;
+    if (!isActUnlocked(this.save, actId)) return false;
+    const startPct: StartPoint = 0;
+    this.arenaReturn = null; // viajar no meio de uma arena abandona a arena
     this.save.currentAct = actId;
     this.autoT = 0;
     this.endReason = null;
     this.stats = computePlayerStats(this.save);
-    // cenário fixo do ato: só muda quando você passa de ato (morrer não troca o cenário)
-    const biome = biomeForAct(actId);
+    // cenário fixo do ato (1..10) da fase
+    const biome = actDef(actId).biome;
     this.save.lastBiome = biome;
     this.run = this.createRun(startPct, undefined, undefined, biome);
     this.save.run = { startPct, x: this.run.player.x, hp: this.run.player.hp, biome };
-    const where = `${BIOME_BY_ID[biome].icon} ${BIOME_BY_ID[biome].name}, ${startPct === 0 ? `partindo de ${this.act.townName}` : `checkpoint ${startPct}%`}`;
-    this.addLog(`${this.act.short}: ${where}${cost ? ` (−${cost} ouro)` : ''}`, cost ? '#fbbf24' : '#a1a1aa');
+    this.addLog(`${stageLabel(actId)} — ${BIOME_BY_ID[biome].icon} ${BIOME_BY_ID[biome].name}${this.act.isActBoss ? ' · CHEFE DO ATO' : ''}`, '#a1a1aa');
     return true;
   }
 
-  /** Pausa e abre a escolha de checkpoint (botão "Reiniciar"). */
+  /** Pausa e abre a escolha de fase (botão "Viajar"). */
   requestRestart() {
     if (this.run.status === 'running') this.run.status = 'choosing';
   }
@@ -663,9 +746,9 @@ export class GameEngine {
     const found = this.findItem(itemId);
     if (!found) return;
     const cost = upgradeCost(found.item, s);
-    if (!cost || s.gold < cost.gold || s.materials[found.item.rarity] < cost.mats) return;
+    if (!cost || s.gold < cost.gold || s.materials[cost.rarity] < cost.mats) return;
     s.gold -= cost.gold;
-    s.materials[found.item.rarity] -= cost.mats;
+    s.materials[cost.rarity] -= cost.mats;
     found.item.upgrade++;
     this.refreshStats();
     if (!found.slot) this.autoEquipIfOn();
@@ -700,63 +783,551 @@ export class GameEngine {
     this.save.skins[base] = skinId;
   }
 
-  // ---------- atributos (comprados com ouro) ----------
-  /** Compra até `n` pontos no atributo; para quando o ouro acabar. Retorna quantos comprou. */
+  // ---------- treino com ouro (7 trilhas) ----------
+  /** Compra até `n` níveis na trilha (para quando o ouro acabar). Retorna quantos comprou. */
   buyAttribute(attr: AttrKey, n = 1) {
-    let bought = 0;
-    for (let i = 0; i < n; i++) {
-      const c = attrCost(this.save, attr, 1);
-      if (c > this.save.gold) break;
-      this.save.gold -= c;
-      this.save.attributes[attr]++;
-      bought++;
-    }
-    if (bought) this.refreshStats();
-    return bought;
+    const { k } = attrMaxAffordable(this.save, attr);
+    const buy = Math.min(n, k);
+    if (buy <= 0) return 0;
+    this.save.gold -= attrCost(this.save, attr, buy);
+    this.save.attributes[attr] = (this.save.attributes[attr] ?? 0) + buy;
+    this.refreshStats();
+    return buy;
   }
 
-  /** Compra automática pela build da classe gastando até `budget` de ouro (usado no simulador). */
+  /** Compra automática gastando até `budget`: sempre a trilha com menor custo ÷ peso da classe. */
   autoBuyAttributes(budget: number) {
     const build = AUTO_BUILD[CLASSES[this.save.classId].base];
-    const total = Object.values(build).reduce((a, b) => a + (b ?? 0), 0);
-    const reserve = this.save.gold - budget;
-    for (;;) {
-      // escolhe o atributo mais "atrasado" em relação ao peso desejado
-      const spent = Object.keys(build).reduce((a, k) => a + this.save.attributes[k as AttrKey], 0) + 1;
-      let best: AttrKey | null = null, gap = -Infinity;
+    let left = Math.min(budget, this.save.gold);
+    const lv = { ...this.save.attributes };
+    for (let guard = 0; guard < 20000; guard++) {
+      let best: AttrKey | null = null, bestScore = Infinity;
       for (const [k, w] of Object.entries(build) as [AttrKey, number][]) {
-        const g = (w / total) * spent - this.save.attributes[k];
-        if (g > gap) { gap = g; best = k; }
+        const t = TRACK_BY_KEY[k];
+        if (t.max !== undefined && (lv[k] ?? 0) >= t.max) continue;
+        const sc = trackCostAt(k, lv[k] ?? 0) / w;
+        if (sc < bestScore) { bestScore = sc; best = k; }
       }
-      if (!best || attrCost(this.save, best, 1) > this.save.gold - Math.max(0, reserve)) break;
-      if (!this.buyAttribute(best, 1)) break;
+      if (!best) break;
+      const c = trackCostAt(best, lv[best] ?? 0);
+      if (c > left) break;
+      left -= c; this.save.gold -= c; lv[best] = (lv[best] ?? 0) + 1;
+    }
+    this.save.attributes = lv;
+    this.refreshStats();
+  }
+
+  // ---------- progresso offline (ouro + XP a 50%, até 12 h) ----------
+  private trackRate(k: keyof PlayerSaveState['offline']['rate'], v: number) {
+    if (this.quiet) return;
+    const r = this.save.offline.rate;
+    r[k] += v;
+    if (r.secs > OFFLINE_RATE_WINDOW) {
+      // janela deslizante: mantém só ~a última hora de jogo
+      const f = OFFLINE_RATE_WINDOW / r.secs;
+      r.secs *= f; r.gold *= f; r.xp *= f; r.kills *= f; r.drops *= f;
     }
   }
 
-  // ---------- talentos ----------
-  /** Aprende `n` ranks (limitado aos pontos livres e ao máximo do nó). */
-  learnTalent(id: string, n = 1) {
-    const t = TALENT_BY_ID[id];
+  /** Tempo real com o jogo aberto: marca a última presença (base do cálculo offline). */
+  tickOnline(_realDt: number) {
+    const o = this.save.offline;
+    o.lastSeen = Date.now();
+  }
+
+  /**
+   * Aba aberta mas em segundo plano (o navegador pausa o jogo): joga de verdade o tempo
+   * perdido, em alta velocidade. Conta como tempo online (não é offline).
+   */
+  advance(realSecs: number) {
+    const STEP = 0.25; // mesmo limite por chamada do update normal
+    let left = realSecs;
+    while (left > 0) {
+      const d = Math.min(STEP, left);
+      this.update(d);
+      left -= d;
+    }
+    this.tickOnline(realSecs);
+  }
+
+  /**
+   * Converte tempo fora (aba FECHADA) em ganhos, pagando com stamina. Usa o ritmo da última hora de jogo
+   * (ouro, XP, abates e drops por segundo) no ato atual. Devolve o relatório para a tela de boas-vindas.
+   */
+  /**
+   * Jogo FECHADO: rende 50% (VIP: 75%) do ritmo online de ouro e XP, até 12 h fora.
+   * Não avança fases, não derrota chefes/elites, não dá itens nem pets —
+   * isso fica para quem joga com o jogo aberto.
+   */
+  applyOffline(awaySecs: number): OfflineReport | null {
     const s = this.save;
-    if (!t || freeTalentPoints(s) <= 0) return;
-    const r = talentRank(s, id);
-    if (r >= t.max) return;
-    if (t.req && talentRank(s, t.req) < reqRank(t)) return;
-    s.talents[id] = r + Math.max(1, Math.min(n, freeTalentPoints(s), t.max - r));
+    const o = s.offline;
+    o.lastSeen = Date.now();
+    if (awaySecs < OFFLINE_MIN_AWAY) return null;
+    const used = Math.min(awaySecs, OFFLINE_CAP_SECS);
+    const rep: OfflineReport = { away: awaySecs, used: 0, staminaLeft: 0, gold: 0, xp: 0, levels: 0, kills: 0, items: {}, salvaged: 0, noRate: o.rate.secs < 60 };
+    if (rep.noRate) return rep;
+    const rate = offlineRate(!!s.settings.vip);
+    const k = (used / o.rate.secs) * rate;
+    this.quiet = true;
+    try {
+      rep.gold = Math.round(o.rate.gold * k);
+      rep.xp = Math.round(o.rate.xp * k);
+      s.gold += rep.gold;
+      const lv0 = s.level;
+      this.gainXp(rep.xp);
+      rep.levels = s.level - lv0;
+    } finally {
+      this.quiet = false;
+    }
+    rep.used = used;
+    this.refreshStats();
+    this.addLog(`🌙 Offline: ${Math.round(used / 60)} min (${Math.round(rate * 100)}% do ritmo) → +${rep.gold.toLocaleString('pt-BR')} ouro, +${rep.levels} nível(is)`, '#93c5fd');
+    return rep;
+  }
+
+  // ---------- arenas cronometradas (promoção · bosses diários · World Boss) ----------
+  /** Guarda a run atual e abre uma arena só com o chefe. */
+  private openArena(arena: RunState['arena'] & {}, boss: { def: MonsterDef; hp: number; atk: number; armor: number; level: number }, biome: BiomeId) {
+    const s = this.save;
+    this.arenaReturn = { run: this.run, saveRun: s.run };
+    s.run = null; // recarregar a página no meio da arena volta para a escolha de ponto
+    this.stats = computePlayerStats(s);
+    const run = this.createRun(0, 20, this.stats.maxHp, biome);
+    const x = run.player.x + 7;
+    run.monsters.push({
+      id: this.nextId++, def: boss.def, level: boss.level, x, z: 0, laneZ: 0, prevX: x, prevZ: 0,
+      hp: boss.hp, maxHp: boss.hp, atk: boss.atk, armor: boss.armor, attackCd: 1, specialCd: 5, engageDist: 2.2,
+      isBoss: true, isElite: false, bornAt: 0, lastAttackAt: -9, lastHitAt: -9,
+    });
+    run.bossSpawned = true;
+    run.nextSpawnX = Infinity;
+    run.arena = arena;
+    this.run = run;
+  }
+
+  /** Começa o desafio da próxima promoção. */
+  startPromotionTrial() {
+    const s = this.save;
+    const promo = nextPromotion(s);
+    if (!promo || !canChallenge(s) || this.run.arena) return false;
+    const b = trialBoss(promo);
+    this.openArena({ kind: 'promo', rank: promo.rank, left: PROMO_TIME, bar: 1, damage: 0 }, b, biomeForAct(promo.act));
+    this.addLog(`${promo.icon} Desafio de Promoção (${promo.name}): derrote ${b.def.name} em ${PROMO_TIME}s!`, promo.color);
+    this.fx({ kind: 'text', x: this.run.player.x + 3, z: 0, y: 4, ttl: 2, color: promo.color, text: `PROMOÇÃO ${promo.name.toUpperCase()}: ${PROMO_TIME}s!`, size: 1.6 });
+    return true;
+  }
+
+  /** Zera o contador diário se o dia (Brasília) virou. */
+  private rollDaily() {
+    const s = this.save;
+    const today = dayKey();
+    if (s.daily.day !== today) s.daily = { ...s.daily, day: today, used: { gold: 0, xp: 0 }, best: { gold: 0, xp: 0 } };
+    const g = s.guild;
+    if (g && g.day !== today) Object.assign(g, { day: today, checkedIn: false, donatedGold: 0, donatedMats: 0 });
+  }
+
+  /** Semana do World Boss: se virou, guarda a semana anterior para o fechamento (o ranking é do serviço). */
+  rollWorldBossWeek(): { week: string; damage: number; bars: number } | null {
+    const s = this.save;
+    const wk = weekKey(WB_RESET_WEEKDAY);
+    const today = dayKey();
+    let closed: { week: string; damage: number; bars: number } | null = null;
+    if (s.worldBoss.week !== wk) {
+      if (s.worldBoss.damage > 0) closed = { week: s.worldBoss.week, damage: s.worldBoss.damage, bars: s.worldBoss.bars };
+      s.worldBoss = { ...s.worldBoss, week: wk, day: today, usedToday: 0, damage: 0, bars: 0, bestBars: 0, attempts: 0, milestones: 0 };
+    }
+    if (s.worldBoss.day !== today) { s.worldBoss.day = today; s.worldBoss.usedToday = 0; }
+    return closed;
+  }
+
+  /** Tentativas restantes hoje. */
+  dailyLeft(kind: DailyKind) { this.rollDaily(); return DAILY_ATTEMPTS - this.save.daily.used[kind]; }
+  worldBossLeft() { this.rollWorldBossWeek(); return WB_ATTEMPTS_PER_DAY - this.save.worldBoss.usedToday; }
+
+  /** Ouro de 1 chefe do ato mais avançado (base das recompensas que acompanham a sua progressão). */
+  bossGoldUnit() {
+    const s = this.save;
+    const a = actDef(maxUnlockedAct(s));
+    const lv = a.levelRange[1];
+    return Math.round(BIOME_BY_ID[a.biome].boss.gold * (1 + (lv - 1) * 0.3) * a.refBoss.reward * modeOf(s).goldMult);
+  }
+  xpUnit() { return modeOf(this.save).xpToNext(this.save.level); }
+
+  /** Boss Diário (Ouro ou XP): 60 s, vida infinita; gasta 1 tentativa. */
+  startDailyBoss(kind: DailyKind) {
+    const s = this.save;
+    if (this.run.arena || this.dailyLeft(kind) <= 0) return false;
+    s.daily.used[kind]++;
+    const def = DAILY_BOSSES[kind];
+    const a = actDef(maxUnlockedAct(s));
+    const bp = a.refBoss;
+    const look = BIOME_BY_ID[def.biome].boss;
+    const bossDef = { ...look, id: `daily_${kind}`, name: def.name, color: def.color };
+    const hp = look.hp * bp.hp * DAILY_BAR1_HP;
+    this.openArena({ kind: kind === 'gold' ? 'dailyGold' : 'dailyXp', left: DAILY_TIME, bar: 1, damage: 0 },
+      { def: bossDef, hp, atk: look.atk * bp.atk * DAILY_BAR1_ATK, armor: look.def * bp.def, level: a.levelRange[1] }, def.biome);
+    this.addLog(`${def.icon} Boss Diário: ${def.name} — tire o máximo de barras em ${DAILY_TIME}s!`, def.color);
+    this.fx({ kind: 'text', x: this.run.player.x + 3, z: 0, y: 4, ttl: 2, color: def.color, text: `${def.name.toUpperCase()}: ${DAILY_TIME}s!`, size: 1.5 });
+    return true;
+  }
+
+  /** World Boss da semana: 60 s, vida infinita, 1ª barra igual para todos; 2 tentativas por dia. */
+  startWorldBoss() {
+    const s = this.save;
+    if (this.run.arena || this.worldBossLeft() <= 0) return false;
+    s.worldBoss.usedToday++;
+    const wb = wbBossOf(s.worldBoss.week);
+    const look = BIOME_BY_ID[wb.biome].boss;
+    const bossDef = { ...look, id: `world_${wb.biome}`, name: wb.name, color: wb.color, spriteScale: (look.spriteScale ?? 1) * 1.3 };
+    this.openArena({ kind: 'world', left: WB_TIME, bar: 1, damage: 0 }, { def: bossDef, hp: wbBarHp(1), atk: wbBarAtk(1), armor: 10, level: 1 }, wb.biome);
+    this.addLog(`🌍 World Boss: ${wb.name}! ${WB_TIME}s — cada barra conta para o ranking da semana.`, wb.color);
+    this.fx({ kind: 'text', x: this.run.player.x + 3, z: 0, y: 4, ttl: 2, color: wb.color, text: `WORLD BOSS: ${wb.name.toUpperCase()}!`, size: 1.5 });
+    return true;
+  }
+
+  /** Barra zerada (vida infinita): abre a próxima, mais forte. */
+  private breakBar(m: MonsterEntity) {
+    const ar = this.run.arena!;
+    ar.bar++;
+    const world = ar.kind === 'world';
+    const hp = world ? wbBarHp(ar.bar) : m.maxHp * BAR_HP_GROWTH;
+    m.atk = world ? wbBarAtk(ar.bar) : m.atk * BAR_ATK_GROWTH;
+    m.armor = world ? 10 * Math.pow(1.08, ar.bar - 1) : m.armor;
+    m.hp = hp; m.maxHp = hp;
+    this.fx({ kind: 'death', x: m.x, z: m.z, y: m.def.height / 2, ttl: 0.4, color: m.def.color, size: 2 });
+    this.fx({ kind: 'text', x: m.x, z: m.z, y: m.def.height + 2, ttl: 1.2, color: '#fde047', text: `BARRA x${ar.bar}!`, size: 1.5 });
+  }
+
+  /** Fim da arena: entrega a recompensa e volta para a run de antes. */
+  private endArena(win: boolean, why = '') {
+    const ar = this.run.arena;
+    if (!ar) return;
+    const s = this.save;
+    if (ar.kind === 'promo') {
+      const promo = PROMOTIONS[(ar.rank ?? 1) - 1];
+      if (win && promo) {
+        s.promotionRank = Math.max(s.promotionRank ?? 0, ar.rank ?? 0);
+        this.addLog(`${promo.icon} PROMOVIDO a ${promo.name}! ATQ e Vida ×${promotionMult(s.promotionRank).toFixed(2).replace('.', ',')} (permanente)`, promo.color);
+        this.addLog('🔷 +2 Núcleos de Perk (promoção)', '#7dd3fc');
+      } else if (promo) this.addLog(`${why} no desafio ${promo.name}. Sem punição: tente de novo quando quiser.`, '#fb923c');
+    } else {
+      // vida infinita: barras inteiras + fração da barra atual
+      const boss = this.run.monsters.find((m) => m.isBoss);
+      const partial = boss ? 1 - Math.max(0, boss.hp) / boss.maxHp : 0;
+      const broken = ar.bar - 1;
+      const units = barUnits(broken, partial);
+      this.guildActivity += GUILD_ACTIVITY_XP;
+      if (ar.kind === 'dailyGold' || ar.kind === 'dailyXp') {
+        const kind: DailyKind = ar.kind === 'dailyGold' ? 'gold' : 'xp';
+        s.daily.best[kind] = Math.max(s.daily.best[kind], broken + partial);
+        s.daily.bestEver[kind] = Math.max(s.daily.bestEver[kind], broken + partial);
+        const def = DAILY_BOSSES[kind];
+        if (kind === 'gold') {
+          const gold = Math.round(units * DAILY_GOLD_K * this.bossGoldUnit() * (1 + guildBonus(s, 'gold')));
+          s.gold += gold;
+          this.addLog(`${def.icon} ${why}! ${broken} barra(s) + ${Math.round(partial * 100)}% → +${gold.toLocaleString('pt-BR')} de ouro`, def.color);
+        } else {
+          const xp = Math.round(units * DAILY_XP_K * this.xpUnit() * (1 + guildBonus(s, 'xp')));
+          this.addLog(`${def.icon} ${why}! ${broken} barra(s) + ${Math.round(partial * 100)}% → +${xp.toLocaleString('pt-BR')} de XP`, def.color);
+          this.gainXp(xp);
+        }
+      } else {
+        const w = s.worldBoss;
+        w.damage += ar.damage;
+        w.bars += broken;
+        w.bestBars = Math.max(w.bestBars, broken + partial);
+        w.attempts++;
+        const wu = wbAttemptUnits(broken + partial);
+        const gold = Math.round(wu * WB_GOLD_K * this.bossGoldUnit());
+        const xp = Math.round(wu * WB_XP_K * this.xpUnit());
+        s.gold += gold;
+        this.addLog(`🌍 ${why}! World Boss: ${broken} barra(s), ${Math.round(ar.damage).toLocaleString('pt-BR')} de dano → +${gold.toLocaleString('pt-BR')} ouro, +${xp.toLocaleString('pt-BR')} XP`, '#7dd3fc');
+        this.gainXp(xp);
+        // marcos da semana (barras somadas)
+        while (w.milestones < WB_MILESTONES.length && w.bars >= WB_MILESTONES[w.milestones].bars) {
+          const ms = WB_MILESTONES[w.milestones];
+          this.grantReward(ms.gold, ms.xp, ms.mats, `🏁 Marco do World Boss (${ms.bars} barras)`);
+          w.milestones++;
+        }
+      }
+    }
+    const back = this.arenaReturn;
+    this.arenaReturn = null;
+    if (back) {
+      this.run = back.run;
+      s.run = back.saveRun;
+      this.refreshStats();
+      if (win && ar.kind === 'promo') {
+        const promo = PROMOTIONS[(ar.rank ?? 1) - 1];
+        this.fx({ kind: 'text', x: this.run.player.x, z: 0, y: 3.6, ttl: 2.2, color: promo?.color ?? '#fde047', text: `PROMOVIDO: ${promo?.name.toUpperCase()}!`, size: 1.6 });
+      }
+    } else {
+      // sem run para voltar (ex.: veio de um save recarregado): abre a escolha de ponto
+      this.run = this.createRun(0);
+      this.run.status = 'choosing';
+    }
+  }
+
+  /** Recompensa em "chefes do seu ato" (ouro), "níveis" (XP) e materiais. */
+  private grantReward(goldBosses: number, xpLevels: number, mats: { rarity: Rarity; n: number }[], label: string) {
+    const s = this.save;
+    const gold = Math.round(goldBosses * this.bossGoldUnit());
+    const xp = Math.round(xpLevels * this.xpUnit());
+    s.gold += gold;
+    for (const m of mats) s.materials[m.rarity] += m.n;
+    this.addLog(`${label}: +${gold.toLocaleString('pt-BR')} ouro, +${xp.toLocaleString('pt-BR')} XP, ${mats.map((m) => `${m.n} ${RARITY_INFO[m.rarity].label}`).join(', ')}`, '#fde047');
+    this.gainXp(xp);
+  }
+
+  /** Fechamento semanal: o serviço calculou sua posição na semana anterior. */
+  setWorldBossResult(week: string, rank: number, total: number) {
+    this.save.worldBoss.pending = { week, rank, total, tier: tierFor(rank) };
+    this.addLog(`🌍 Semana do World Boss encerrada: você ficou em ${rank}º de ${total}. Resgate a recompensa (menu Arenas).`, '#7dd3fc');
+  }
+
+  claimWorldBossReward() {
+    const p = this.save.worldBoss.pending;
+    if (!p) return;
+    const t = WB_TIERS[p.tier];
+    this.grantReward(t.gold, t.xp, t.mats, `${t.icon} Recompensa ${t.label} do World Boss`);
+    this.save.worldBoss.pending = null;
+  }
+
+  // ---------- perfil e guilda (o serviço online guarda os dados; aqui só ouro/limites e a cópia local) ----------
+  setNickname(name: string) {
+    const n = name.trim().slice(0, 16);
+    if (n.length < 3) return false;
+    this.save.profile.nickname = n;
+    return true;
+  }
+
+  /** Cópia local da guilda (vinda do serviço) — o nível vale para os bônus. */
+  setGuild(g: { id: string; name: string; tag: string; icon: string; color: string; level: number; role: GuildMembership['role'] } | null) {
+    const s = this.save;
+    if (!g) { s.guild = null; this.refreshStats(); return; }
+    const keep = s.guild && s.guild.id === g.id ? s.guild : null;
+    s.guild = { ...g, day: keep?.day ?? dayKey(), checkedIn: keep?.checkedIn ?? false, donatedGold: keep?.donatedGold ?? 0, donatedMats: keep?.donatedMats ?? 0 };
+    this.rollDaily();
     this.refreshStats();
   }
 
-  /** Ascensão Suprema: custa o Ponto Supremo do nível 100. */
-  learnSupreme() {
-    if (!supremeAvailable(this.save)) return;
-    this.save.talents[SUPREME_ID] = 1;
-    this.addLog('👑 Ascensão Suprema desperta!', '#fde047');
-    this.fx({ kind: 'buff', x: this.run.player.x, z: 0, ttl: 1.4, color: '#fde047', size: 2.4 });
+  /** Paga a criação da guilda (ouro + nível mínimo). */
+  payGuildCreation() {
+    const s = this.save;
+    if (s.guild || s.level < GUILD_CREATE_LEVEL || s.gold < GUILD_CREATE_COST) return false;
+    s.gold -= GUILD_CREATE_COST;
+    return true;
+  }
+
+  /** Custo da doação de ouro (acompanha o seu ato). */
+  guildDonateGoldCost() { return Math.round(GUILD_DONATE_GOLD_K * this.bossGoldUnit()); }
+
+  /** Contribuições diárias: devolvem o XP de guilda gerado (0 = não deu). */
+  guildCheckIn() {
+    this.rollDaily();
+    const g = this.save.guild;
+    if (!g || g.checkedIn) return 0;
+    g.checkedIn = true;
+    return GUILD_CHECKIN_XP;
+  }
+  guildDonateGold() {
+    this.rollDaily();
+    const s = this.save, g = s.guild;
+    const cost = this.guildDonateGoldCost();
+    if (!g || g.donatedGold >= GUILD_DONATIONS_PER_DAY || s.gold < cost) return 0;
+    s.gold -= cost;
+    g.donatedGold++;
+    return GUILD_DONATE_GOLD_XP;
+  }
+  guildDonateMats(r: keyof typeof GUILD_DONATE_MATS_XP) {
+    this.rollDaily();
+    const s = this.save, g = s.guild;
+    if (!g || g.donatedMats >= GUILD_DONATIONS_PER_DAY || s.materials[r] < GUILD_DONATE_MATS_N) return 0;
+    s.materials[r] -= GUILD_DONATE_MATS_N;
+    g.donatedMats++;
+    return GUILD_DONATE_MATS_XP[r];
+  }
+
+  // ---------- pets ----------
+  private get pets() { return this.save.pets ?? (this.save.pets = emptyPets()); }
+
+  /** Habilidades automáticas dos pets equipados (só em combate). */
+  private petsAct(target: MonsterEntity, st: Stats) {
+    const list = equippedPets(this.save);
+    if (!list.length) return;
+    const run = this.run;
+    const p = run.player;
+    const dtype = CLASSES[this.save.classId].damageType;
+    list.forEach((pet, i) => {
+      if ((run.petCds[i] ?? 0) > 0 || target.hp <= 0) return;
+      run.petCds[i] = pet.skill.cooldown;
+      const pw = skillPower(pet, petStar(this.save, pet.id)) * (1 + petBoost(this.save));
+      const ox = p.x - 1.2 - i * 0.8, oz = i % 2 ? 0.9 : -0.9; // onde o pet anda (mesma conta do renderer)
+      this.fx({ kind: 'text', x: ox, z: oz, y: 1.6, ttl: 0.9, color: pet.color, text: pet.skill.name, size: 0.8 });
+      if (pet.skill.kind === 'strike') {
+        this.fx({ kind: 'projectile', x: ox, z: oz, toX: target.x, toZ: target.z, ttl: 0.25, color: pet.color });
+        this.dealDamage(target, pw, dtype, st);
+      } else if (pet.skill.kind === 'aoe') {
+        const r = pet.skill.radius ?? 2.5;
+        this.fx({ kind: 'aoe', x: target.x, z: target.z, radius: r, ttl: 0.5, color: pet.color });
+        for (const m of run.monsters) if (m.hp > 0 && Math.hypot(m.x - target.x, (m.z - target.z) * 0.5) <= r) this.dealDamage(m, pw, dtype, st);
+      } else if (pet.skill.kind === 'heal') {
+        p.hp = Math.min(p.maxHp, p.hp + p.maxHp * pw);
+        this.fx({ kind: 'buff', x: p.x, z: p.z, ttl: 0.9, color: pet.color, size: 1.6 });
+        this.fx({ kind: 'text', x: p.x, z: p.z, y: 2.6, ttl: 0.9, color: '#86efac', text: `+${Math.round(p.maxHp * pw)}` });
+      } else if (pet.skill.kind === 'haste') {
+        p.buffs = p.buffs.filter((b) => b.src !== 'pet-haste');
+        p.buffs.push({ stat: 'atkSpeed', pct: pw, until: run.time + PET_HASTE_SECS, src: 'pet-haste' });
+        this.fx({ kind: 'buff', x: p.x, z: p.z, ttl: 0.9, color: pet.color, size: 1.6 });
+      }
+    });
+  }
+
+  /** Ganha um pet (ou +1 estrela se já tiver). Equipa sozinho se houver slot aberto vazio. */
+  givePet(id: string) {
+    const def = PET_BY_ID[id];
+    if (!def) return;
+    const own = this.pets.owned;
+    if (own[id]) {
+      if (own[id].star >= Math.min(PET_MAX_STAR, petStarCap(this.save) + 2)) return; // repetido também respeita o teto (com folga de 2)
+      own[id].star++;
+      this.addLog(`🐾 ${def.name} repetido: agora ${own[id].star}★!`, def.color);
+    } else {
+      own[id] = { star: 1 };
+      this.addLog(`🐾 Novo pet: ${def.name}!`, def.color);
+      this.fx({ kind: 'text', x: this.run.player.x, z: 0, y: 3.6, ttl: 2, color: def.color, text: `NOVO PET: ${def.name.toUpperCase()}!`, size: 1.4 });
+      const slots = this.pets.slots;
+      const i = slots.slice(0, openPetSlots(this.save)).indexOf(null);
+      if (i >= 0) slots[i] = id;
+    }
     this.refreshStats();
   }
 
-  resetTalents() {
-    this.save.talents = {};
+  /** Preenche slots abertos vazios com os pets de mais estrelas que estão guardados. */
+  autoPets() {
+    const s = this.save;
+    const slots = this.pets.slots;
+    const n = openPetSlots(s);
+    // prioriza passivas de combate (ouro/XP não aumentam o Poder) e mais estrelas
+    const val = (id: string) => petStar(s, id) * (['gold', 'xp'].includes(PET_BY_ID[id]?.passive.kind) ? 1 : 2);
+    const free = Object.keys(this.pets.owned).filter((id) => !slots.includes(id)).sort((a, b) => val(b) - val(a));
+    for (let i = 0; i < n && free.length; i++) if (!slots[i]) slots[i] = free.shift()!;
+    this.refreshStats();
+  }
+
+  /** Custo da invocação de pet (acompanha a economia). */
+  invokeCost() { return Math.round(INVOKE_GOLD_K * this.bossGoldUnit()); }
+
+  /** Invocação: pet aleatório entre os cenários dos atos já liberados (repetido = +1★). */
+  invokePet() {
+    const s = this.save;
+    const cost = this.invokeCost();
+    if (s.gold < cost) return null;
+    const biomes = new Set<string>();
+    for (let g = 1; g <= maxUnlockedAct(s); g += 10) biomes.add(actDef(g).biome);
+    const pool = PETS.filter((p) => biomes.has(p.biome));
+    if (!pool.length) return null;
+    s.gold -= cost;
+    const p = pick(pool);
+    this.givePet(p.id);
+    return p.id;
+  }
+
+  equipPet(id: string, slot: number) {
+    if (petStar(this.save, id) <= 0 || slot < 0 || slot >= openPetSlots(this.save)) return;
+    const slots = this.pets.slots;
+    while (slots.length < 3) slots.push(null);
+    const from = slots.indexOf(id);
+    if (from >= 0) slots[from] = slots[slot];
+    slots[slot] = id;
+    this.refreshStats();
+  }
+
+  unequipPet(slot: number) {
+    if (this.pets.slots[slot] === undefined) return;
+    this.pets.slots[slot] = null;
+    this.refreshStats();
+  }
+
+  /** Evolui +1 estrela pagando ouro + materiais. */
+  evolvePet(id: string) {
+    const s = this.save;
+    const star = petStar(s, id);
+    if (star <= 0 || star >= PET_MAX_STAR || star >= petStarCap(s)) return false;
+    const c = evolveCost(star, this.bossGoldUnit());
+    if (s.gold < c.gold || s.materials[c.rarity] < c.mats) return false;
+    s.gold -= c.gold;
+    s.materials[c.rarity] -= c.mats;
+    this.pets.owned[id].star = star + 1;
+    this.addLog(`🐾 ${PET_BY_ID[id].name} evoluiu para ${star + 1}★`, PET_BY_ID[id].color);
+    this.refreshStats();
+    return true;
+  }
+
+  // ---------- perks (núcleos por marcos; combate em slots + passivas) ----------
+  private get perks() {
+    const p = this.save.perks ?? (this.save.perks = emptyPerks());
+    p.ranks ??= {}; p.slots ??= [null, null, null, null];
+    while (p.slots.length < 4) p.slots.push(null);
+    return p;
+  }
+
+  /** Sobe 1 rank (custa 1 + ⌊rank/5⌋ núcleos). Perk de combate novo entra num slot livre. */
+  learnPerk(id: string) {
+    const s = this.save;
+    const def = PERK_BY_ID[id];
+    if (!def || !perkUnlocked(s, def)) return false;
+    const r = perkRank(s, id);
+    if (freeTalentPoints(s) < rankCost(r)) return false;
+    this.perks.ranks[id] = r + 1;
+    if (def.kind === 'combat' && !this.perks.slots.includes(id)) {
+      const i = this.perks.slots.slice(0, openCombatSlots(s)).indexOf(null);
+      if (i >= 0) this.perks.slots[i] = id;
+    }
+    if ((r + 1) % 5 === 0) this.addLog(`✨ ${def.icon} ${def.name} despertou!`, def.color);
+    this.refreshStats();
+    return true;
+  }
+
+  /** Coloca um perk de combate aprendido no slot (se já estava em outro slot, os dois trocam). */
+  equipPerk(id: string, slot: number) {
+    const s = this.save;
+    const def = PERK_BY_ID[id];
+    if (!def || def.kind !== 'combat' || perkRank(s, id) <= 0 || !perkUnlocked(s, def)) return;
+    if (slot < 0 || slot >= openCombatSlots(s)) return;
+    const slots = this.perks.slots;
+    const from = slots.indexOf(id);
+    if (from >= 0) slots[from] = slots[slot];
+    slots[slot] = id;
+    this.refreshStats();
+  }
+
+  unequipPerk(slot: number) {
+    if (this.perks.slots[slot] === undefined) return;
+    this.perks.slots[slot] = null;
+    this.refreshStats();
+  }
+
+  /** Devolve todos os núcleos (ranks e slots). */
+  resetPerks() {
+    this.save.perks = emptyPerks();
+    this.refreshStats();
+  }
+
+  /**
+   * Auto: monta a build recomendada da classe. Se liberou um perk de combate que a classe prefere a algum
+   * dos equipados (ou abriu slot), refaz a build do zero (resetar é grátis); senão só gasta os núcleos livres.
+   */
+  autoPerks() {
+    const s = this.save;
+    const plan = AUTO_PERKS[CLASSES[s.classId].base];
+    const p = this.perks;
+    const open = openCombatSlots(s);
+    const want = plan.combat.filter((id) => perkUnlocked(s, PERK_BY_ID[id])).slice(0, open);
+    const have = p.slots.slice(0, open);
+    if (want.some((id) => !have.includes(id))) { this.save.perks = emptyPerks(); allocatePerks(s, plan.combat, plan.passive, false); }
+    else allocatePerks(s, plan.combat, plan.passive, true);
     this.refreshStats();
   }
 
@@ -769,11 +1340,12 @@ export class GameEngine {
   }
 
   // ---------- debug ----------
-  /** Libera os atos até o V (marca I–IV como concluídos) e abre a escolha de ato. */
+  /** Debug: libera a próxima dificuldade inteira (marca todas as fases dela como vencidas) e abre a escolha de fase. */
   debugUnlockActs() {
-    for (let n = 1; n <= 4; n++) {
-      const ap = actProgress(this.save, n);
-      if (ap.clears === 0) { ap.clears = 1; ap.cleared = true; }
+    const from = Math.floor((maxUnlockedAct(this.save) - 1) / STAGES_PER_DIFF) * STAGES_PER_DIFF;
+    for (let g = 1; g <= Math.min(TOTAL_STAGES, from + STAGES_PER_DIFF); g++) {
+      const ap = actProgress(this.save, g);
+      if (ap.clears === 0) { ap.clears = 1; ap.cleared = true; ap.bestProgress = 100; }
     }
     this.requestRestart();
   }
@@ -796,50 +1368,33 @@ export class GameEngine {
 
   /**
    * Próxima parada (banner "Continuar" e modo Auto-continuar):
-   * - venceu o chefe: ♾ Avançar → próximo ato (grátis) | 🔁 Farmar → mesmo ato do início (grátis);
-   * - morreu: ↩ último checkpoint alcançado | 🏠 início do ato (pagos, exceto o Ato I);
-   * - sem ouro → Ato I início (grátis).
+   * - venceu o chefe: ♾ Avançar → próxima fase | 🔁 Farmar → a mesma fase;
+   * - caiu: 🔁 Repetir a fase | ↩ Voltar uma fase.
    */
   nextTarget(): AutoTarget {
     const s = this.save;
-    const idle = s.settings.idle ?? { onBoss: 'advance', onDeath: 'actStart' };
-    const mk = (actId: number, start: StartPoint, kind: AutoTarget['kind'], free = false): AutoTarget =>
-      ({ actId, start, kind, cost: free ? 0 : checkpointCost(actId, start, s) });
-    const ok = (t: AutoTarget) => isPointUnlocked(s, t.actId, t.start) && t.cost <= s.gold;
+    const idle = s.settings.idle ?? { onBoss: 'advance', onDeath: 'back' };
     const at = this.endReason ? this.endAt.actId : s.currentAct;
+    const mk = (actId: number, kind: AutoTarget['kind']): AutoTarget => ({ actId, start: 0, kind, cost: 0 });
     if (this.endReason === 'boss') {
-      const t = idle.onBoss === 'advance' ? mk(at + 1, 0, 'next', true) : mk(at, 0, 'farm', true);
-      if (ok(t)) return t;
+      if (idle.onBoss === 'advance' && at < TOTAL_STAGES && isActUnlocked(s, at + 1)) return mk(at + 1, 'next');
+      return mk(at, 'farm');
     }
-    if (this.endReason === 'dead' && idle.onDeath === 'checkpoint') {
-      const cps = actProgress(s, at).checkpointsUnlocked.filter((c) => c <= this.endAt.pct);
-      if (cps.length) {
-        const t = mk(at, Math.max(...cps) as StartPoint, 'checkpoint');
-        if (ok(t)) return t;
-      }
-    }
-    const t = mk(at, 0, 'actStart');
-    if (ok(t)) return t;
-    // sem ouro: o ponto mais longe (até este ato) que o ouro ainda paga
-    for (let n = at; n >= 1; n--) for (const p of [80, 60, 40, 20, 0] as StartPoint[]) {
-      if (n === at && p > (this.endReason === 'dead' ? this.endAt.pct : 0)) continue;
-      const f = mk(n, p, 'fallback');
-      if (ok(f)) return f;
-    }
-    return mk(1, 0, 'fallback');
+    if (this.endReason === 'dead' && idle.onDeath === 'back' && at > 1) return mk(at - 1, 'back');
+    return mk(at, 'retry');
   }
 
   /** Vai para a próxima parada (automático ou pelo botão "Continuar"). */
   autoRestart() {
     const t = this.nextTarget();
     if (this.save.settings.autoEquipOnRestart) this.autoEquip();
-    this.startRun(t.start, t.actId, t.kind === 'next' || t.kind === 'farm');
-    const msg = { next: '♾ Avançando para o próximo ato', farm: '🔁 Farmando o ato de novo', checkpoint: '↩ De volta ao último checkpoint', actStart: '🏠 De volta ao início do ato', fallback: '🪙 Sem ouro: voltando ao ponto mais longe que dá pra pagar' }[t.kind];
+    this.startRun(t.actId);
+    const msg = { next: '♾ Avançando para a próxima fase', farm: '🔁 Farmando a fase de novo', retry: '🔁 Tentando a fase de novo', back: '↩ Voltando uma fase para farmar' }[t.kind];
     this.addLog(msg, '#86efac');
   }
 
   setIdle(patch: Partial<IdleSettings>) {
-    this.save.settings.idle = { ...(this.save.settings.idle ?? { onBoss: 'advance', onDeath: 'actStart' }), ...patch };
+    this.save.settings.idle = { ...(this.save.settings.idle ?? { onBoss: 'advance', onDeath: 'back' }), ...patch };
   }
   debugLevelUp() {
     this.gainXp(xpToNext(this.save.level, this.save) - this.save.xp);
@@ -877,6 +1432,8 @@ export class GameEngine {
       autoTarget: this.run.status === 'running' ? null : this.nextTarget(),
       autoRestartIn: (this.run.status === 'dead' || this.run.status === 'cleared') && this.save.settings.autoRun
         ? Math.max(0, AUTO_RESTART_DELAY - this.autoT) : null,
+      power: computeCombatPower(this.save),
+      arena: this.run.arena ? { ...this.run.arena } : null,
     };
   }
 }

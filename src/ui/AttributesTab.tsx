@@ -1,96 +1,69 @@
-import { attrBought, attrCost, attrInfo, attrMaxAffordable, MAIN_ATTR_DMG_PCT } from '../data/attributes';
+// Treino com ouro: 7 trilhas contínuas (sem teto por nível), compra +1 / +10 / +100 / Máx.
+import { attrCost, attrMaxAffordable, TRACKS, trackDesc, trackLabel, trackLevel, trackText } from '../data/attributes';
 import { CLASSES } from '../data/classes';
 import { STAT_LABEL } from '../data/constants';
 import { useGame } from '../state/gameStore';
-import { ATTRIBUTES } from '../types';
 import type { StatKey } from '../types';
 import { fmtStat, SectionTitle } from './common';
+import { fmtNum } from './format';
 
-const SHOWN: StatKey[] = ['atk', 'matk', 'maxHp', 'def', 'atkSpeed', 'moveSpeed', 'critChance', 'critMult', 'hpRegen'];
-
-const fmt = (n: number) => n.toLocaleString('pt-BR');
+const SHOWN: StatKey[] = ['atk', 'matk', 'maxHp', 'def', 'atkSpeed', 'critChance', 'critMult', 'hpRegen', 'moveSpeed'];
 
 export function AttributesTab() {
   const snap = useGame((s) => s.snap)!;
   const dispatch = useGame((s) => s.dispatch);
   const { save, stats } = snap;
   const cls = CLASSES[save.classId];
-  const bought = attrBought(save);
-
   return (
     <div className="flex flex-col gap-2">
-      {/* treino com ouro */}
-      <div className="g-inset p-2.5 flex items-center gap-3">
-        <div className="w-12 h-12 rounded-xl flex items-center justify-center text-[24px] border-[3px] border-[#0d0912] shrink-0" style={{ background: 'linear-gradient(#ffe08a,#d4931c)' }}>🪙</div>
-        <div className="flex-1 min-w-0">
-          <div className="font-black text-[15px]">Treino de atributos</div>
-          <div className="text-[11px] text-[#b9a6cc] leading-snug">Atributos sobem <b className="text-amber-200">só com ouro</b>. Cada atributo tem <b className="text-amber-200">o próprio preço</b>, que só sobe quando você compra aquele atributo ({bought} pontos no total). O nível dá talentos e ascensões.</div>
-        </div>
-        <div className="text-right shrink-0">
-          <div className="g-label">Seu ouro</div>
-          <div className="font-black text-[16px] text-amber-200">🪙 {fmt(save.gold)}</div>
-        </div>
+      <div className="ui-card p-2.5 text-[12px] text-[var(--ui-dim)] leading-snug">
+        O ouro vira <b className="text-[var(--ui-gold)]">treino contínuo</b>: cada trilha tem o próprio preço, que sobe a cada nível. Marcos a cada 25 e 100 níveis dão saltos extras.
       </div>
-
-      {/* atributos */}
-      <div className="flex flex-col gap-1.5">
-        {ATTRIBUTES.map((a) => {
-          const info = attrInfo(a, cls.base);
-          const val = save.attributes[a];
-          const main = a === 'main';
-          const c1 = attrCost(save, a, 1);
-          const c5 = attrCost(save, a, 5);
-          const max = attrMaxAffordable(save, a);
+      {TRACKS.map((t) => {
+        const n = trackLevel(save, t.key);
+        const maxed = t.max !== undefined && n >= t.max;
+        const max = attrMaxAffordable(save, t.key);
+        const btn = (k: number, label: string) => {
+          const c = attrCost(save, t.key, k);
+          const ok = !maxed && Number.isFinite(c) && c <= save.gold;
           return (
-            <div key={a} className="g-inset p-2 flex items-center gap-2.5"
-              style={main ? { boxShadow: `inset 0 0 0 2px ${cls.color}` } : undefined}>
-              <div className="w-11 h-11 shrink-0 rounded-lg flex items-center justify-center text-[22px] border-2 border-[#0d0912]"
-                style={{ background: `radial-gradient(circle, ${info.color}55, #140d1c 80%)` }}>
-                {info.icon}
-              </div>
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <span className="font-bold text-[15px] g-shadow-text" style={{ color: info.color }}>{info.label}</span>
-                  {main && <span className="text-[9px] font-bold uppercase px-1.5 py-px rounded" style={{ background: cls.color, color: '#0d0912' }}>Principal</span>}
-                </div>
-                <div className="text-[11px] text-[#d8c9e8] leading-tight">
-                  {info.desc}{main && <> · <b className="text-amber-300">+{Math.round(MAIN_ATTR_DMG_PCT * 100)}% dano</b></>} por ponto
-                </div>
-              </div>
-              <div className="w-10 text-center font-bold text-[20px] g-shadow-text">{val}</div>
-              <div className="flex gap-1">
-                <button className="g-btn g-green g-sm px-2 leading-tight" disabled={save.gold < c1} title={`+1 ${info.label} por ${fmt(c1)} de ouro`} onClick={() => dispatch((e) => e.buyAttribute(a, 1))}>
-                  🪙 +1<div className="text-[9px] opacity-90">{fmt(c1)}</div>
-                </button>
-                <button className="g-btn g-dark g-sm px-2 leading-tight" disabled={save.gold < c5} title={`+5 ${info.label} por ${fmt(c5)} de ouro`} onClick={() => dispatch((e) => e.buyAttribute(a, 5))}>
-                  🪙 +5<div className="text-[9px] opacity-90">{fmt(c5)}</div>
-                </button>
-                <button className="g-btn g-gold g-sm px-2 leading-tight" disabled={max.k === 0}
-                  title={max.k ? `+${max.k} ${info.label} (tudo que o ouro paga) por ${fmt(max.cost)} de ouro` : 'Ouro insuficiente'}
-                  onClick={() => dispatch((e) => e.buyAttribute(a, max.k))}>
-                  🪙 Máx<div className="text-[9px] opacity-90">{max.k ? `+${fmt(max.k)}` : '—'}</div>
-                </button>
-              </div>
-            </div>
+            <button key={label} className={`ui-btn ui-btn-sm ui-btn-stack ${ok ? 'ui-btn-primary' : ''}`} disabled={!ok} title={Number.isFinite(c) ? `${label} por ${c.toLocaleString('pt-BR')} de ouro` : 'Máximo'}
+              onClick={() => dispatch((e) => e.buyAttribute(t.key, k))}>
+              <span>{label}</span><span className="text-[10px] opacity-80 tabular-nums">{Number.isFinite(c) ? fmtNum(c) : '—'}</span>
+            </button>
           );
-        })}
-      </div>
-      <p className="text-[11px] text-[#9d8ab3]">
-        Atributo Principal do {cls.name}: <b style={{ color: attrInfo('main', cls.base).color }}>{attrInfo('main', cls.base).label}</b> —
-        cada ponto também aumenta o {cls.damageType === 'physical' ? 'ATQ' : 'ATQ Mág'} em {Math.round(MAIN_ATTR_DMG_PCT * 100)}%.
-        Chance de crítico vem só da classe, talentos e itens (teto de 75%; o excesso vira Dano Crítico).
-      </p>
+        };
+        return (
+          <div key={t.key} className="ui-card p-2 flex flex-col gap-1.5">
+            <div className="flex items-center gap-2">
+              <span className="w-9 h-9 rounded-lg flex items-center justify-center text-[18px] shrink-0" style={{ background: `${t.color}22`, boxShadow: `inset 0 0 0 1px ${t.color}55` }}>{t.icon}</span>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-baseline gap-2"><span className="font-bold text-[14px]" style={{ color: t.color }}>{trackLabel(t.key, cls.base)}</span><span className="text-[12px] tabular-nums text-[var(--ui-dim)]">Nv {n}{t.max ? `/${t.max}` : ''}</span></div>
+                <div className="text-[11px] text-[var(--ui-dim)] leading-tight">{trackDesc(t.key, cls.base)}</div>
+              </div>
+              <div className="text-right font-black tabular-nums text-[15px]" style={{ color: t.color }}>{trackText(t.key, n)}</div>
+            </div>
+            <div className="grid grid-cols-4 gap-1">
+              {btn(1, '+1')}{btn(10, '+10')}{btn(100, '+100')}
+              <button className={`ui-btn ui-btn-sm ui-btn-stack ${max.k ? 'ui-btn-gold' : ''}`} disabled={!max.k || maxed} onClick={() => dispatch((e) => e.buyAttribute(t.key, max.k))}
+                title={max.k ? `+${max.k} por ${max.cost.toLocaleString('pt-BR')} de ouro` : 'Ouro insuficiente'}>
+                <span>Máx</span><span className="text-[10px] opacity-80 tabular-nums">{max.k ? `+${max.k}` : '—'}</span>
+              </button>
+            </div>
+          </div>
+        );
+      })}
+      <button className="ui-btn ui-btn-gold" onClick={() => dispatch((e) => e.autoBuyAttributes(e.save.gold))} title="Gasta todo o ouro pela distribuição recomendada da classe">✨ Treinar automático (todo o ouro)</button>
 
-      {/* resultado */}
-      <SectionTitle>Status atual</SectionTitle>
-      <div className="grid grid-cols-2 gap-1.5">
-        {SHOWN.filter((k) => k !== (cls.damageType === 'magic' ? 'atk' : 'matk')).map((k) => (
-          <div key={k} className="g-inset flex justify-between px-2.5 py-1 text-[13px]">
-            <span className="text-[#b9a6cc]">{STAT_LABEL[k]}</span><span className="font-bold">{fmtStat(k, stats[k])}</span>
+      <SectionTitle>Status atuais</SectionTitle>
+      <div className="grid grid-cols-2 gap-1">
+        {SHOWN.filter((k) => !(k === 'atk' && cls.damageType === 'magic') && !(k === 'matk' && cls.damageType === 'physical')).map((k) => (
+          <div key={k} className="ui-row flex justify-between text-[12px]">
+            <span className="text-[var(--ui-dim)]">{STAT_LABEL[k]}</span>
+            <b className="tabular-nums">{fmtStat(k, stats[k])}</b>
           </div>
         ))}
       </div>
-
     </div>
   );
 }

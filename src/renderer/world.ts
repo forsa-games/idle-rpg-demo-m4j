@@ -1,13 +1,12 @@
-// Monta o cenário estático: cidade (Vila Aurora), floresta por biomas, checkpoints,
-// arena do boss e camadas de parallax. Tudo com texturas pixel art procedurais.
+// Monta o cenário estático: cidade (Vila Aurora), floresta por biomas,
+// arena do boss e camadas de parallax em estilo animação 2D cel-shaded.
 import * as THREE from 'three';
-import { CHECKPOINTS } from '../types';
-import type { ActDef, BiomeId, CheckpointPct, GroundKind, ViewMode } from '../types';
+import type { ActDef, BiomeId, GroundKind, ViewMode } from '../types';
 import { seeded, textSprite, tiledBox } from './pixel';
 import { propSprite, villagerSprite, type PropKind, type SpriteSet } from './sprites';
 import {
-  ashTex, cloudSoilTex, cloudTex, cobblePathTex, dirtPathTex, facadeTex, grassTex, lavaGlowTex, lavaSoilTex, lavaTex, mountainsTex,
-  rockSoilTex, roofTex, sandSoilTex, sandTex, snowSoilTex, snowTex, soilTex, stoneTileTex, treelineTex, wallTex,
+  ashTex, cloudSoilTex, cloudTex, cobblePathTex, dirtPathTex, facadeTex, forestRowTex, grassTex, lavaGlowTex, lavaSoilTex, lavaTex, mountainRangeTex,
+  rockSoilTex, roofTex, sandSoilTex, sandTex, snowSoilTex, snowTex, soilTex, stoneTileTex, wallTex,
   type WallStyle,
 } from './textures';
 
@@ -18,7 +17,7 @@ export interface World {
   biome: BiomeId;
   dispose: () => void;
   front: THREE.Group; // decoração à frente da trilha: só no 2.5D (no 2D taparia os personagens)
-  obelisks: { pct: CheckpointPct; sprite: THREE.Sprite; on: THREE.SpriteMaterial; off: THREE.SpriteMaterial }[];
+  obelisks: { pct: number; sprite: THREE.Sprite; on: THREE.SpriteMaterial; off: THREE.SpriteMaterial }[];
   villagers: { sprite: THREE.Sprite; set: SpriteSet; phase: number; baseY: number }[];
   setViewMode: (m: ViewMode) => void;
   update: (camX: number, time: number) => void;
@@ -27,7 +26,7 @@ export interface World {
 const spriteMats = new Map<THREE.Texture, THREE.SpriteMaterial>();
 export function spriteMat(tex: THREE.Texture) {
   let m = spriteMats.get(tex);
-  if (!m) { m = new THREE.SpriteMaterial({ map: tex, alphaTest: 0.5, transparent: false }); spriteMats.set(tex, m); }
+  if (!m) { m = new THREE.SpriteMaterial({ map: tex, alphaTest: 0.03, transparent: true }); spriteMats.set(tex, m); }
   return m;
 }
 
@@ -81,7 +80,7 @@ export function buildWorld(parentScene: THREE.Scene, act: ActDef): World {
     const uv = pathGeo.attributes.uv as THREE.BufferAttribute;
     for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * (len / 2));
     const path = new THREE.Mesh(pathGeo, new THREE.MeshLambertMaterial({
-      map: bm.path === 'cobble' ? cobblePathTex() : dirtPathTex(), alphaTest: 0.5, color: bm.town && th.path === 'dirt' ? '#ffffff' : th.pathTint,
+      map: bm.path === 'cobble' ? cobblePathTex() : dirtPathTex(), alphaTest: 0.05, transparent: true, color: bm.town && th.path === 'dirt' ? '#ffffff' : th.pathTint,
     }));
     path.rotation.x = -Math.PI / 2;
     path.position.set((bm.a + bm.b) / 2, 0.01, 0);
@@ -171,16 +170,8 @@ export function buildWorld(parentScene: THREE.Scene, act: ActDef): World {
     placeSprite(front, propSprite(x < 0 ? (snow ? 'rock' : smallFor(x)) : smallFor(x)), x, 2.7 + r() * 2.8);
   }
 
-  // ---------------- checkpoints (obeliscos) ----------------
-  const onSet = propSprite('obeliskOn', 1.3), offSet = propSprite('obeliskOff', 1.3);
-  const obelisks = CHECKPOINTS.map((pct) => {
-    const x = (pct / 100) * L;
-    const sprite = placeSprite(scene, offSet, x, -2.9);
-    const label = textSprite(`${pct}%`, '#e4e4e7', 0.9);
-    label.position.set(x, offSet.h + 0.5, -2.9);
-    scene.add(label);
-    return { pct, sprite, on: spriteMat(onSet.frames[0]), off: spriteMat(offSet.frames[0]) };
-  });
+  // sem checkpoints: as fases são curtas e cada uma termina num chefe
+  const obelisks: World['obelisks'] = [];
 
   // ---------------- arena do boss ----------------
   for (const dx of [-1, 10]) {
@@ -193,21 +184,29 @@ export function buildWorld(parentScene: THREE.Scene, act: ActDef): World {
   bossLabel.position.set(L + 4.5, 7.6, -3.6);
   scene.add(bossLabel);
 
-  // ---------------- parallax ----------------
+  // ---------------- parallax pintado (montanhas com névoa + florestas distantes) ----------------
   const layer = (tex: THREE.Texture, tileW: number, factor: number, z: number) => {
     const t = tex.clone();
     t.needsUpdate = true;
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false }));
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, fog: false }));
     mesh.position.z = z;
     mesh.renderOrder = -1;
     scene.add(mesh);
     return { mesh, tex: t, tileW, factor };
   };
-  const mountains = layer(mountainsTex(th.mountains), 110, 0.12, -70);
-  const treeline = layer(treelineTex(th.treeline), 40, 0.35, -32);
-  const layout: Record<ViewMode, { m: [number, number, number]; t: [number, number, number] }> = {
-    '2d': { m: [260, 26, -2], t: [180, 8, -1] },     // [largura, altura, base y]
-    '2.5d': { m: [300, 40, -8], t: [220, 13, -1.5] },
+  const peaks = th.ground === 'snow' || th.ground === 'cloud' || th.ground === 'grass';
+  const conifer = th.ground === 'snow' || th.ground === 'grass';
+  const layers = [
+    layer(mountainRangeTex(th.mountains[0], th.fog, peaks, true, act.id * 3), 90, 0.05, -95),
+    layer(mountainRangeTex(th.mountains[1], th.fog, peaks, false, act.id * 5 + 1), 70, 0.1, -75),
+    layer(forestRowTex(th.treeline, th.fog, th.ground === 'snow', 0.55, act.id * 7), 46, 0.22, -48),
+    layer(forestRowTex(th.treeline, th.fog, th.ground === 'snow', 0.25, act.id * 11 + 2), 36, 0.36, -30),
+  ];
+  if (!conifer) { layers[2].mesh.visible = false; }
+  // [largura, altura, base y] por câmera
+  const layout: Record<ViewMode, [number, number, number][]> = {
+    '2d': [[200, 8.4, 0.6], [180, 7.2, 0.2], [140, 4.2, 0.2], [120, 3.4, -0.2]],
+    '2.5d': [[420, 22, -2], [340, 17, -2.5], [240, 8, -1.5], [190, 6, -1]],
   };
 
   return {
@@ -226,22 +225,22 @@ export function buildWorld(parentScene: THREE.Scene, act: ActDef): World {
           (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => m.dispose());
         }
       });
-      mountains.tex.dispose();
-      treeline.tex.dispose();
+      for (const ly of layers) ly.tex.dispose();
     },
     front,
     obelisks,
     villagers,
     setViewMode(mode) {
       front.visible = mode === '2.5d';
-      for (const [ly, [w, h, y]] of [[mountains, layout[mode].m], [treeline, layout[mode].t]] as const) {
+      layers.forEach((ly, i) => {
+        const [w, h, y] = layout[mode][i];
         ly.mesh.scale.set(w, h, 1);
         ly.mesh.position.y = y + h / 2;
         ly.tex.repeat.set(w / ly.tileW, 1);
-      }
+      });
     },
     update(camX, time) {
-      for (const ly of [mountains, treeline]) {
+      for (const ly of layers) {
         ly.mesh.position.x = camX;
         ly.tex.offset.x = (camX * ly.factor) / ly.tileW;
       }
