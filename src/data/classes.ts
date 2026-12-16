@@ -2,7 +2,7 @@ import type { BaseClassId, ClassDef, ClassId } from '../types';
 
 const swordsman: ClassDef = {
   id: 'swordsman', base: 'swordsman', tier: 0, name: 'Espadachim', role: 'Físico / Tanque / AoE',
-  ascendsTo: 'knight', ascendLevel: 8,
+  ascendsTo: 'knight', ascendLevel: 28,
   damageType: 'physical', mainAttr: 'str', attackRange: 1.6, ranged: false,
   baseStats: { maxHp: 130, atk: 12, matk: 2, def: 8, hpRegen: 1.5, atkSpeed: 1.0, critChance: 0.05, critMult: 1.5, moveSpeed: 3.6 },
   growth: { maxHp: 22, atk: 3.5, def: 1.7, hpRegen: 0.4 },
@@ -17,7 +17,7 @@ const swordsman: ClassDef = {
 
 const knight: ClassDef = {
   ...swordsman, id: 'knight', tier: 1, name: 'Cavaleiro', role: 'Tanque / AoE pesado',
-  ascendsTo: 'paladin', ascendLevel: 50,
+  ascendsTo: 'paladin', ascendLevel: 75,
   baseStats: { ...swordsman.baseStats, maxHp: 200, def: 14, atk: 16 },
   growth: { maxHp: 34, atk: 5.2, def: 2.7, hpRegen: 0.8 },
   skills: [
@@ -30,7 +30,7 @@ const knight: ClassDef = {
 
 const mage: ClassDef = {
   id: 'mage', base: 'mage', tier: 0, name: 'Mago', role: 'Dano Mágico / Explosão',
-  ascendsTo: 'archmage', ascendLevel: 8,
+  ascendsTo: 'archmage', ascendLevel: 28,
   damageType: 'magic', mainAttr: 'int', attackRange: 6.5, ranged: true,
   baseStats: { maxHp: 120, atk: 3, matk: 15, def: 7, hpRegen: 1, atkSpeed: 0.9, critChance: 0.05, critMult: 1.5, moveSpeed: 3.8 },
   growth: { maxHp: 18, matk: 3.6, def: 1.1, hpRegen: 0.3 },
@@ -45,7 +45,7 @@ const mage: ClassDef = {
 
 const archmage: ClassDef = {
   ...mage, id: 'archmage', tier: 1, name: 'Arquimago', role: 'Explosão em área',
-  ascendsTo: 'arcanist', ascendLevel: 50,
+  ascendsTo: 'arcanist', ascendLevel: 75,
   baseStats: { ...mage.baseStats, maxHp: 135, matk: 22, def: 7 },
   growth: { maxHp: 28, matk: 4.9, def: 1.8, hpRegen: 0.6 },
   skills: [
@@ -58,7 +58,7 @@ const archmage: ClassDef = {
 
 const archer: ClassDef = {
   id: 'archer', base: 'archer', tier: 0, name: 'Arqueiro', role: 'Vel. de Ataque / Crítico',
-  ascendsTo: 'hunter', ascendLevel: 8,
+  ascendsTo: 'hunter', ascendLevel: 28,
   damageType: 'physical', mainAttr: 'dex', attackRange: 7, ranged: true,
   baseStats: { maxHp: 100, atk: 10, matk: 2, def: 5, hpRegen: 1, atkSpeed: 1.3, critChance: 0.12, critMult: 1.6, moveSpeed: 3.8 },
   growth: { maxHp: 18, atk: 2.0, def: 1.3, hpRegen: 0.2 },
@@ -73,7 +73,7 @@ const archer: ClassDef = {
 
 const hunter: ClassDef = {
   ...archer, id: 'hunter', tier: 1, name: 'Caçador', role: 'Crítico extremo',
-  ascendsTo: 'sharpshooter', ascendLevel: 50,
+  ascendsTo: 'sharpshooter', ascendLevel: 75,
   baseStats: { ...archer.baseStats, maxHp: 140, atk: 14, def: 7, atkSpeed: 1.3, critChance: 0.15 },
   growth: { maxHp: 22, atk: 2.7, def: 1.6, hpRegen: 0.3 },
   skills: [
@@ -91,7 +91,7 @@ const hunter: ClassDef = {
 // ---------------------------------------------------------------------
 const paladin: ClassDef = {
   ...knight, id: 'paladin', tier: 2, name: 'Paladino', role: 'Tanque sagrado / AoE',
-  ascendsTo: 'sovereign', ascendLevel: 100,
+  ascendsTo: 'sovereign', ascendLevel: 150,
   growth: { maxHp: 40, atk: 5.8, def: 3.0, hpRegen: 1.0 },
   skills: [
     { id: 'hammer', name: 'Martelo Divino', description: '450% ATQ em um alvo.', kind: 'strike', damageType: 'physical', multiplier: 4.5, cooldown: 4, color: '#fef08a' },
@@ -102,7 +102,7 @@ const paladin: ClassDef = {
 };
 const sovereign: ClassDef = {
   ...paladin, id: 'sovereign', tier: 3, name: 'Soberano', role: 'Rei da linha de frente',
-  ascendsTo: 'warlord', ascendLevel: 150,
+  ascendsTo: 'warlord', ascendLevel: 250,
   growth: { maxHp: 46, atk: 5.8, def: 3.4, hpRegen: 1.2 },
   skills: [
     { id: 'judgment', name: 'Julgamento do Rei', description: '600% ATQ em um alvo, sempre crítico.', kind: 'strike', damageType: 'physical', multiplier: 6, cooldown: 4, guaranteedCrit: true, color: '#fbbf24' },
@@ -114,7 +114,7 @@ const sovereign: ClassDef = {
 
 const arcanist: ClassDef = {
   ...archmage, id: 'arcanist', tier: 2, name: 'Arcanista', role: 'Devastação arcana',
-  ascendsTo: 'etherlord', ascendLevel: 100,
+  ascendsTo: 'etherlord', ascendLevel: 150,
   growth: { maxHp: 27, matk: 5.2, def: 1.8, hpRegen: 0.6 },
   skills: [
     { id: 'comet', name: 'Cometa', description: '440% ATQ Mág em área (raio 3.5).', kind: 'aoe', damageType: 'magic', multiplier: 4.4, cooldown: 6, radius: 3.5, color: '#38bdf8' },
@@ -125,7 +125,7 @@ const arcanist: ClassDef = {
 };
 const etherlord: ClassDef = {
   ...arcanist, id: 'etherlord', tier: 3, name: 'Senhor do Éter', role: 'Domínio do éter',
-  ascendsTo: 'primordial', ascendLevel: 150,
+  ascendsTo: 'primordial', ascendLevel: 250,
   growth: { maxHp: 30, matk: 5.9, def: 2.0, hpRegen: 0.7 },
   skills: [
     { id: 'starfall', name: 'Colapso Estelar', description: '560% ATQ Mág em área (raio 4).', kind: 'aoe', damageType: 'magic', multiplier: 5.6, cooldown: 6, radius: 4, color: '#a78bfa' },
@@ -137,7 +137,7 @@ const etherlord: ClassDef = {
 
 const sharpshooter: ClassDef = {
   ...hunter, id: 'sharpshooter', tier: 2, name: 'Atirador de Elite', role: 'Precisão letal',
-  ascendsTo: 'shadow', ascendLevel: 100,
+  ascendsTo: 'shadow', ascendLevel: 150,
   growth: { maxHp: 25, atk: 3.1, def: 1.8, hpRegen: 0.4 },
   skills: [
     { id: 'pierceshot', name: 'Disparo Perfurante', description: '320% ATQ, sempre crítico.', kind: 'strike', damageType: 'physical', multiplier: 3.2, cooldown: 3, guaranteedCrit: true, color: '#fde047' },
@@ -148,7 +148,7 @@ const sharpshooter: ClassDef = {
 };
 const shadow: ClassDef = {
   ...sharpshooter, id: 'shadow', tier: 3, name: 'Sombra Letal', role: 'Assassino à distância',
-  ascendsTo: 'reaper', ascendLevel: 150,
+  ascendsTo: 'reaper', ascendLevel: 250,
   growth: { maxHp: 28, atk: 3.5, def: 2.0, hpRegen: 0.5 },
   skills: [
     { id: 'deathmark', name: 'Marca da Morte', description: '420% ATQ, sempre crítico.', kind: 'strike', damageType: 'physical', multiplier: 4.2, cooldown: 3, guaranteedCrit: true, color: '#f43f5e' },
@@ -166,7 +166,7 @@ const shadow: ClassDef = {
 // ---------------------------------------------------------------------
 const warlord: ClassDef = {
   ...sovereign, id: 'warlord', tier: 4, name: 'Imperador da Guerra', role: 'Conquistador imparável',
-  ascendsTo: 'wargod', ascendLevel: 250,
+  ascendsTo: 'wargod', ascendLevel: 400,
   growth: { maxHp: 52, atk: 6.5, def: 3.8, hpRegen: 1.4 },
   skills: [
     { id: 'conquest', name: 'Golpe do Conquistador', description: '750% ATQ em um alvo, sempre crítico.', kind: 'strike', damageType: 'physical', multiplier: 7.5, cooldown: 4, guaranteedCrit: true, color: '#fb923c' },
@@ -189,7 +189,7 @@ const wargod: ClassDef = {
 
 const primordial: ClassDef = {
   ...etherlord, id: 'primordial', tier: 4, name: 'Arcano Primordial', role: 'Magia da origem',
-  ascendsTo: 'cosmic', ascendLevel: 250,
+  ascendsTo: 'cosmic', ascendLevel: 400,
   growth: { maxHp: 34, matk: 6.6, def: 2.3, hpRegen: 0.8 },
   skills: [
     { id: 'genesis', name: 'Gênese', description: '700% ATQ Mág em área (raio 4.5).', kind: 'aoe', damageType: 'magic', multiplier: 7.0, cooldown: 6, radius: 4.5, color: '#2dd4bf' },
@@ -212,7 +212,7 @@ const cosmic: ClassDef = {
 
 const reaper: ClassDef = {
   ...shadow, id: 'reaper', tier: 4, name: 'Ceifador Fantasma', role: 'Morte silenciosa',
-  ascendsTo: 'eclipse', ascendLevel: 250,
+  ascendsTo: 'eclipse', ascendLevel: 400,
   growth: { maxHp: 31, atk: 3.9, def: 2.2, hpRegen: 0.55 },
   skills: [
     { id: 'soulreap', name: 'Ceifar Almas', description: '520% ATQ, sempre crítico.', kind: 'strike', damageType: 'physical', multiplier: 5.2, cooldown: 3, guaranteedCrit: true, color: '#94a3b8' },
@@ -240,7 +240,20 @@ export const CLASSES: Record<ClassId, ClassDef> = {
 };
 
 /** Nível de cada ascensão por tier (0 = classe base). */
-export const TIER_LEVEL = [0, 8, 50, 100, 150, 250] as const;
+/** Nível de cada ascensão (playtest: mais espaçadas — antes 8/50/100/150/250). */
+/**
+ * Ajuste fino por classe (balanceamento no simulador): Dano (ATQ e ATQ Mág.) e Vida.
+ * O Poder fica parecido entre as classes; o que muda é o ritmo de farm — o Mago (só área) limpa
+ * os grupos rápido demais e o Espadachim (tanque) devagar demais. Aplicado no fim dos stats.
+ */
+export const CLASS_TUNE: Record<BaseClassId, { dmg: readonly number[]; hp: number }> = {
+  // dano por tier (0 = base, 1..5 = ascensões)
+  swordsman: { dmg: [1.35, 1.35, 1.45, 1.45, 1.05, 1.05], hp: 0.9 },
+  mage: { dmg: [0.85, 0.85, 0.85, 0.9, 1.2, 1.2], hp: 1 },
+  archer: { dmg: [1.25, 1.25, 1.25, 1.35, 1.4, 1.4], hp: 1 },
+};
+
+export const TIER_LEVEL = [0, 28, 75, 150, 250, 400] as const;
 
 /** Linha de evolução completa de uma classe base (base → Nv 8 → 50 → 100 → 150 → 250). */
 export function classLine(base: BaseClassId): ClassDef[] {

@@ -1,6 +1,10 @@
 // Pets: 3 slots (por nível) + coleção dos 10 pets (1 por cenário).
 // Obtidos como drop raro do chefe do cenário; evoluem com ouro + materiais.
+import { ArtIcon } from './artIcons';
+import { infoTip } from './Tooltip';
 import { useState } from 'react';
+import { CoinIcon } from './artIcons';
+import { Panel, StatTile } from './menuKit';
 import { RARITY_INFO } from '../data/constants';
 import { BIOME_BY_ID } from '../data/biomes';
 import {
@@ -73,35 +77,38 @@ export function PetsTab() {
   };
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="ui-card p-2.5 text-[12px] text-[var(--ui-dim)] leading-snug">
-        Cada cenário tem um pet. Ele cai do <b className="text-amber-200">chefe do cenário</b> ({Math.round(PET_DROP_CHANCE * 100)}% por vitória); repetido vira +1★.
-        Pets equipados dão a <b className="text-emerald-300">passiva</b> e usam a <b className="text-amber-200">habilidade</b> sozinhos no combate. Estrelas: até <b className="text-amber-200">{petStarCap(save)}★</b> agora (o limite sobe com as promoções). Coleção: <b>{owned}/{PETS.length}</b>
-      </div>
-
-      {/* slots */}
-      <div>
-        <div className="ui-label mb-1">{sel ? `Escolha o slot para ${PETS.find((p) => p.id === sel)?.name}` : 'Pets ativos (clique para tirar)'}</div>
-        <div className="grid grid-cols-3 gap-1.5">
+    <div className="grid gap-3 h-full min-h-0" style={{ gridTemplateColumns: '300px minmax(0,1fr)' }}>
+    <div className="flex flex-col gap-3 min-h-0 overflow-y-auto ui-scroll pr-0.5">
+    <Panel title={`Pets ativos · ${slots.slice(0, open).filter(Boolean).length}/${open}`} icon="pets">
+      <div className="ui-label mb-1.5">{sel ? `Escolha o slot para ${PETS.find((p) => p.id === sel)?.name}` : 'Clique num pet ativo para tirar'}</div>
+      <div className="flex flex-col gap-1.5">
           {PET_SLOT_LEVELS.map((lv, i) => {
             const locked = i >= open;
             const p = PETS.find((x) => x.id === slots[i]);
             return (
               <button key={i} disabled={locked} onClick={() => onSlot(i)} {...(p ? tip(() => <PetTip p={p} save={save} />) : {})}
-                className={`ui-slot h-[78px] ${sel && !locked ? 'ui-slot-target' : ''}`}
-                style={p ? { borderStyle: 'solid', borderColor: `${p.color}99`, background: `linear-gradient(${p.color}22, transparent)` } : undefined}>
-                {locked ? <><span className="text-[18px]">🔒</span><span className="text-[11px] font-bold text-[var(--ui-dim)]">Nv {lv}</span></>
-                  : p ? <><PetImg p={p} size={34} /><span className="text-[11px] font-black leading-tight">{p.name}</span><span className="text-[10px] font-bold text-amber-200">{'★'.repeat(Math.min(5, petStar(save, p.id)))}{petStar(save, p.id) > 5 ? `+${petStar(save, p.id) - 5}` : ''}</span></>
-                  : <><span className="text-[18px] opacity-60">＋</span><span className="text-[11px] font-bold text-[var(--ui-dim)]">vazio</span></>}
+                className={`ui-slot !flex-row !justify-start gap-3 px-3 h-[76px] ${sel && !locked ? 'ui-slot-target' : ''}`}
+                style={p ? { borderStyle: 'solid', borderColor: `${p.color}99`, background: `linear-gradient(90deg, ${p.color}26, transparent)` } : undefined}>
+                {locked ? <><span className="text-[22px] w-[52px] text-center">🔒</span><span className="text-[12px] font-bold text-[var(--ui-dim)]">Libera no Nv {lv}</span></>
+                  : p ? <><PetImg p={p} size={52} /><span className="flex flex-col items-start min-w-0"><span className="text-[13px] font-black leading-tight truncate">{p.name}</span><span className="text-[11px] font-bold text-amber-200">{'★'.repeat(Math.min(5, petStar(save, p.id)))}{petStar(save, p.id) > 5 ? `+${petStar(save, p.id) - 5}` : ''}</span><span className="text-[10.5px] text-[var(--ui-dim)] text-left leading-tight line-clamp-2">{passiveText(p, petStar(save, p.id))}</span></span></>
+                  : <><span className="text-[22px] opacity-60 w-[52px] text-center">＋</span><span className="text-[12px] font-bold text-[var(--ui-dim)]">vazio</span></>}
               </button>
             );
           })}
-        </div>
-        {sel && <button className="ui-btn ui-btn-ghost ui-btn-sm mt-1.5 w-full" onClick={() => setSel(null)}>Cancelar troca</button>}
       </div>
-
-      {/* coleção */}
-      <div className="flex flex-col gap-1.5">
+      {sel && <button className="ui-btn ui-btn-ghost ui-btn-sm mt-1.5 w-full" onClick={() => setSel(null)}>Cancelar troca</button>}
+    </Panel>
+    <div className="grid grid-cols-2 gap-2">
+      <StatTile icon="bond" label="Coleção" value={`${owned}/${PETS.length}`} />
+      <StatTile icon="perks" label="Estrelas" value={`${petStarCap(save)}★`} sub="máx. · sobe c/ promoção" />
+    </div>
+    <div className="flex flex-wrap gap-1.5">
+      <span className="ui-chip cursor-help text-[12px]" {...infoTip('Como conseguir', ['Cada cenário tem um pet.', `Cai do chefe do ato (${Math.round(PET_DROP_CHANCE * 100)}% por vitória).`, 'Repetido vira +1★.'])}><ArtIcon name="skull" size={14} /> como conseguir ⓘ</span>
+      <span className="ui-chip cursor-help text-[12px]" {...infoTip('Pets ativos', ['Dão a passiva o tempo todo.', 'Usam a habilidade sozinhos no combate.'])}><ArtIcon name="pets" size={14} /> o que fazem ⓘ</span>
+    </div>
+    </div>
+    <Panel title={`Coleção · ${owned}/${PETS.length}`} icon="bond" scroll className="h-full">
+      <div className="grid gap-2" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(330px, 1fr))' }}>
         {PETS.map((p) => {
           const star = petStar(save, p.id);
           const eq = slots.slice(0, open).includes(p.id);
@@ -109,9 +116,9 @@ export function PetsTab() {
           const c = star > 0 && star < PET_MAX_STAR ? evolveCost(star, engine.bossGoldUnit()) : null;
           const can = !!c && !capped && save.gold >= c.gold && save.materials[c.rarity] >= c.mats;
           return (
-            <div key={p.id} {...tip(() => <PetTip p={p} save={save} />)} className="ui-card p-2 flex items-center gap-2"
-              style={{ opacity: star > 0 ? 1 : 0.55, borderColor: eq ? `${p.color}aa` : sel === p.id ? 'var(--ui-gold)' : undefined }}>
-              <PetImg p={p} size={36} locked={star === 0} />
+            <div key={p.id} {...tip(() => <PetTip p={p} save={save} />)} className="ui-card p-2.5 flex items-center gap-2.5"
+              style={{ opacity: star > 0 ? 1 : 0.55, borderColor: eq ? `${p.color}aa` : sel === p.id ? 'var(--ui-gold)' : undefined, background: star > 0 ? `linear-gradient(90deg, ${p.color}1c, transparent 60%)` : undefined }}>
+              <div className="w-[58px] h-[58px] rounded-xl flex items-center justify-center shrink-0 bg-black/25 border border-white/10"><PetImg p={p} size={50} locked={star === 0} /></div>
               <div className="flex-1 min-w-0">
                 <div className="text-[13px] font-black leading-tight truncate">{star > 0 ? p.name : '???'} <span className="text-[11px] text-amber-200">{star > 0 ? `${star}★` : ''}</span></div>
                 <div className="text-[11px] text-[var(--ui-dim)] truncate">{BIOME_BY_ID[p.biome].icon} {star > 0 ? passiveText(p, star) : `chefe: ${BIOME_BY_ID[p.biome].boss.name}`}</div>
@@ -121,7 +128,7 @@ export function PetsTab() {
                 <button className={`ui-btn ui-btn-sm ${can ? 'ui-btn-gold' : 'ui-btn-ghost'} flex flex-col leading-tight`} disabled={!can} onClick={() => dispatch((e) => e.evolvePet(p.id))}
                   title={capped ? `Limite de ${petStarCap(save)}★ pela promoção: suba de rank para evoluir` : `Evoluir para ${star + 1}★`}>
                   <span className="text-[11px]">{capped ? '🔒 Promoção' : 'Evoluir'}</span>
-                  <span className="text-[10px] flex items-center gap-1">🪙 {fmt(c.gold)} · <Gem color={RARITY_INFO[c.rarity].color} size={9} />{c.mats}</span>
+                  <span className="text-[10px] flex items-center gap-1"><CoinIcon size={11} />{fmt(c.gold)} · <Gem color={RARITY_INFO[c.rarity].color} size={9} />{c.mats}</span>
                 </button>
               )}
               {star >= PET_MAX_STAR && <span className="text-[11px] font-black text-amber-300">MÁX.</span>}
@@ -129,6 +136,7 @@ export function PetsTab() {
           );
         })}
       </div>
+    </Panel>
     </div>
   );
 }

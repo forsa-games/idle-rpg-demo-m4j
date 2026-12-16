@@ -6,10 +6,13 @@
 // Por chefe de ATO (fase 10) imprime: tempo, nível, mortes (no chefe), tentativas de chefe V/D e duração média das vitórias,
 // TTK de monstro comum, ouro ganho/gasto/parado, Poder e rank de promoção.
 // Opcional: SIM_POWER=./power_report.ts (Poder por sistema) · SIM_ARENA=1 (barras nos bosses diários / World Boss)
-// · SIM_CAL=<arquivo> (calibração do Poder recomendado) · SIM_PROMO_MIN (padrão 0,9).
-import { enemyPower, recommendedStage } from '../src/data/acts';
-import { stageCompact, stageInfo } from '../src/data/stages';
-import { appendFileSync } from 'node:fs';
+// · SIM_CAL=<arquivo> (calibração do Poder recomendado) · SIM_PROMO_MIN (padrão 0,9)
+// · SIM_SNAP=<pasta> (saves na chegada a cada ato, para scripts/calibrate.ts).
+import { actDef, enemyPower, recommendedStage } from '../src/data/acts';
+import { craftsByMats } from '../src/data/constants';
+import { CLASSES } from '../src/data/classes';
+import { globalActReached, maxStage, stageCompact, stageInfo } from '../src/data/stages';
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { combatProfile, itemScore } from '../src/engine/stats';
 import { freeTalentPoints } from '../src/data/talents';
 import { evolveCost, petStar, petStarCap } from '../src/data/pets';
@@ -21,14 +24,17 @@ import type { BaseClassId } from '../src/types';
 
 const cls = (process.argv[2] ?? 'swordsman') as BaseClassId;
 const MAX_ACT = Number(process.argv[3] ?? 4);
-const HOURS = Number(process.argv[4] ?? 2);
+const HOURS = Number(process.argv[4] ?? 2); // hora final (com SIM_FROM, conta desde 0h do save original)
 const QUIET = process.argv.includes('--quiet');
-const eng = new GameEngine(createNewSave(cls));
-eng.startRun(1);
+// SIM_FROM=<snapshot.json>: continua de um save do SIM_SNAP (mesma classe), a partir da hora dele
+const FROM = process.env.SIM_FROM ? JSON.parse(readFileSync(process.env.SIM_FROM, 'utf8')) as { t: number; save: ReturnType<typeof createNewSave> } : null;
+const eng = new GameEngine(FROM ? FROM.save : createNewSave(cls));
+eng.startRun(FROM ? eng.save.currentAct : 1);
 const DT = 1 / 30;
-let t = 0, actStart = 0;
+let t = FROM?.t ?? 0, actStart = t;
 const EVERY = Number(process.env.SIM_EVERY ?? 10) * 3600;
-let nextMark = EVERY;
+let nextMark = Math.ceil((t + 1) / EVERY) * EVERY;
+let lastGa = 0;
 const fmt = (n: number) => (n >= 1e12 ? `${(n / 1e12).toFixed(1)}T` : n >= 1e9 ? `${(n / 1e9).toFixed(1)}B` : n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}k` : `${Math.round(n)}`);
 const hms = (s: number) => `${Math.floor(s / 3600)}h${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}`;
 const mm = (s: number) => `${(s / 60).toFixed(1)}min`;
@@ -56,6 +62,8 @@ console.log(`classe=${cls} atoMax=${MAX_ACT} horas=${HOURS}`);
 
 // ---------- calibração (opcional) ----------
 const CAL = process.env.SIM_CAL;
+const SNAP = process.env.SIM_SNAP;
+if (SNAP) mkdirSync(SNAP, { recursive: true });
 // SIM_SEED=n: sorteios reproduzíveis (mulberry32) — compare classes com várias sementes, não uma rodada só.
 if (process.env.SIM_SEED) {
   let a = Number(process.env.SIM_SEED) >>> 0 || 1;
@@ -88,7 +96,8 @@ function manage() {
   };
   upgrades();
   // forja com o que sobrar (guarda 6 de cada raridade para upgrades/pets)
-  for (const r of ['common', 'uncommon', 'rare', 'epic'] as const) while (eng.save.materials[r] >= 11 && eng.save.inventory.length < 50) if (!eng.craft(r)) break;
+  // craft em cascata (a raridade + as de baixo): começa pela mais alta que der
+  for (const r of ['epic', 'rare', 'uncommon', 'common'] as const) while (craftsByMats(eng.save.materials, r) >= 2 && eng.save.inventory.length < 50) if (!eng.craft(r)) break;
   eng.autoEquip();
   upgrades();
   // treino com ouro: o resto (viajar entre fases é grátis)
@@ -105,8 +114,16 @@ while (t < 3600 * HOURS) {
   t += DT;
   trackGold();
   // registro periódico (SIM_EVERY horas; padrão 10): curva de nível × tempo para o balanceamento de longo prazo
+  // 1ª vez em cada ato global: nível de chegada (base dos requisitos das promoções)
+  { const ga = globalActReached(eng.save); if (ga > lastGa) {
+    lastGa = ga; console.log(`@@ ato=${ga} t=${hms(t)} lv=${eng.save.level} promo=${eng.save.promotionRank}`);
+    // SIM_SNAP=<pasta>: guarda o save na 1ª chegada a cada ato global (para scripts/calibrate.ts)
+    if (SNAP) writeFileSync(`${SNAP}/${cls}-${String(ga).padStart(2, '0')}.json`, JSON.stringify({ t, save: eng.save }));
+  } }
   if (t >= nextMark) {
-    console.log(`~~ t=${hms(t)} lv=${eng.save.level} fase=${stageCompact(eng.save.currentAct)} (${eng.save.currentAct}) promo=${eng.save.promotionRank} cp=${fmt(combatProfile(eng.save).cp)}`);
+    const front = actDef(maxStage(eng.save));
+    const fr = combatProfile(eng.save).cp / Math.max(1, recommendedStage(front, CLASSES[eng.save.classId].base));
+    console.log(`~~ t=${hms(t)} lv=${eng.save.level} fase=${stageCompact(eng.save.currentAct)} (${eng.save.currentAct}) promo=${eng.save.promotionRank} cp=${fmt(combatProfile(eng.save).cp)} fronteira=${(fr * 100).toFixed(0)}%`);
     nextMark += EVERY;
   }
   const st = eng.run.status;

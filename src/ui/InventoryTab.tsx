@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { ArtIcon } from './artIcons';
 import type { ReactNode } from 'react';
 import { create } from 'zustand';
 import {
@@ -14,9 +15,12 @@ import { itemScore } from '../engine/stats';
 import { useGame } from '../state/gameStore';
 import { RARITIES } from '../types';
 import type { EquipSlot, Item, ItemType, PlayerSaveState, Rarity } from '../types';
-import { Gem, ItemIcon, ItemRow } from './common';
+import { Gem, ItemIcon } from './common';
 import { ItemArt, slotBaseId } from './ItemArt';
-import { ItemTip, tip } from './Tooltip';
+import { ItemTip, tip, tipIf } from './Tooltip';
+import { Empty, Panel } from './menuKit';
+import { computeCombatPower } from '../engine/stats';
+import { fmtPower } from './Hud';
 
 // ---------------------------------------------------------------------
 //  Filtros da mochila (ficam guardados enquanto a página estiver aberta)
@@ -54,6 +58,11 @@ const useFilters = create<Filters & { set: (p: Partial<Filters>) => void; reset:
   ...DEFAULTS,
   set: (p) => set(p),
   reset: () => set((s) => ({ ...DEFAULTS, more: s.more })),
+}));
+
+/** Seleção da tela (item da mochila OU espaço equipado) — mostrada no painel de detalhes à direita. */
+const useInvSel = create<{ id: string | null; slot: EquipSlot | null; set: (p: { id?: string | null; slot?: EquipSlot | null }) => void }>()((set) => ({
+  id: null, slot: null, set: (p) => set(p),
 }));
 
 /** Ganho de pontuação contra o que está equipado no slot (anel compara com o mais fraco). */
@@ -97,25 +106,24 @@ const slotType = (s: EquipSlot): ItemType => (s === 'ring1' || s === 'ring2' ? '
 
 function PaperDoll() {
   const save = useGame((s) => s.snap!.save);
-  const dispatch = useGame((s) => s.dispatch);
   const f = useFilters();
-  const [sel, setSel] = useState<EquipSlot | null>(null);
+  const sel = useInvSel((x) => x.slot);
+  const setSel = useInvSel((x) => x.set);
   const cls = CLASSES[save.classId];
   const skin = save.skins[cls.base] ?? DEFAULT_SKIN[cls.base];
   const portrait = characterPreviewURL(save.classId, skin, activeCosmetic(save.wings, save)?.id ?? null, activeCosmetic(save.aura, save)?.id ?? null);
-  const selItem = sel ? save.equipment[sel] : null;
 
-  // clicar num espaço mostra o item equipado e filtra a mochila por aquele tipo
+  // clicar num espaço mostra o item equipado (painel de detalhes) e filtra a mochila por aquele tipo
   const pick = (s: EquipSlot) => {
-    if (sel === s) { setSel(null); f.set({ slot: 'all' }); return; }
-    setSel(s);
+    if (sel === s) { setSel({ slot: null }); f.set({ slot: 'all' }); return; }
+    setSel({ slot: s, id: null });
     f.set({ slot: slotType(s), category: 'all' });
   };
 
   const slot = (s: EquipSlot) => (
     <button key={s} onClick={() => pick(s)} {...(save.equipment[s] ? tip(() => <ItemTip item={save.equipment[s]!} hint="Clique: ver / remover" />) : { title: `${SLOT_LABEL[s]} (vazio)` })}
       className={`rounded-xl transition-transform hover:-translate-y-0.5 ${sel === s ? 'ring-2 ring-white ring-offset-2 ring-offset-[#1d1428]' : ''}`}>
-      <ItemIcon item={save.equipment[s]} size={48} empty={slotBaseId(s, cls.base)} />
+      <ItemIcon item={save.equipment[s]} size={50} empty={slotBaseId(s, cls.base)} />
     </button>
   );
 
@@ -124,22 +132,14 @@ function PaperDoll() {
       <div className="flex justify-between items-start gap-2">
         <div className="flex flex-col gap-1.5">{LEFT.map(slot)}</div>
         <div className="flex-1 flex flex-col items-center gap-1.5">
-          <div className="ui-card w-full flex items-end justify-center overflow-hidden" style={{ height: 214, background: `radial-gradient(circle at 50% 55%, ${cls.color}44, #0d0912 70%)` }}>
-            <img src={portrait} alt="" className="shrink-0 ui-float" style={{ width: 210 }} />
+          <div className="ui-card w-full flex items-end justify-center overflow-hidden" style={{ height: 222, background: `radial-gradient(circle at 50% 55%, ${cls.color}44, #0d0912 70%)` }}>
+            <img src={portrait} alt="" className="shrink-0 ui-float" style={{ width: 176 }} />
           </div>
           {slot('mainHand')}
         </div>
         <div className="flex flex-col gap-1.5">{RIGHT.map(slot)}</div>
       </div>
 
-      {sel && (
-        <div className="ui-anim-in">
-          {selItem ? (
-            <ItemRow item={selItem} extra={<span className="text-[10px] font-bold px-1.5 rounded bg-cyan-500/20 text-cyan-300">EQUIPADO</span>}
-              right={<button className="ui-btn ui-btn-danger ui-btn-sm" onClick={() => { dispatch((e) => e.unequip(sel)); setSel(null); f.set({ slot: 'all' }); }}>Remover</button>} />
-          ) : <div className="ui-card p-2.5 text-center text-[13px] text-[var(--ui-dim)]">{SLOT_LABEL[sel]} vazio — equipe algo da mochila abaixo.</div>}
-        </div>
-      )}
     </div>
   );
 }
@@ -168,7 +168,7 @@ function FilterPopover({ onClose }: { onClose: () => void }) {
             {RARITIES.map((r) => {
               const on = f.rarities.includes(r);
               return (
-                <button key={r} onClick={() => toggleRarity(r)} title={RARITY_INFO[r].label}
+                <button key={r} onClick={() => toggleRarity(r)} {...tipIf(RARITY_INFO[r].label)}
                   className="flex-1 flex flex-col items-center gap-0.5 py-1.5 rounded-lg border-2 transition-all"
                   style={{ borderColor: on ? RARITY_INFO[r].color : '#0d0912', background: on ? RARITY_INFO[r].color + '33' : 'rgba(10,6,14,.55)', opacity: countBy(r) === 0 && !on ? 0.45 : 1 }}>
                   <Gem color={RARITY_INFO[r].color} size={14} />
@@ -182,7 +182,7 @@ function FilterPopover({ onClose }: { onClose: () => void }) {
           <div className="ui-label mb-1">Tipo</div>
           <div className="grid grid-cols-4 gap-1.5">
             {CATEGORIES.map((c) => (
-              <button key={c.id} title={c.label} onClick={() => f.set({ category: c.id, slot: 'all' })}
+              <button key={c.id} {...tipIf(c.label)} onClick={() => f.set({ category: c.id, slot: 'all' })}
                 className={`ui-btn ui-btn-sm flex flex-col items-center py-1 ${f.category === c.id ? 'ui-btn-gold' : 'ui-btn-ghost'}`}>
                 <span className="text-[18px] leading-none">{c.icon}</span><span className="text-[10px]">{c.label}</span>
               </button>
@@ -199,7 +199,7 @@ function FilterPopover({ onClose }: { onClose: () => void }) {
           </div>
           <div className="grid grid-cols-5 gap-1">
             {SORTS.map((x) => (
-              <button key={x.id} onClick={() => f.set({ sort: x.id })} title={x.label}
+              <button key={x.id} onClick={() => f.set({ sort: x.id })} {...tipIf(x.label)}
                 className={`rounded-md border-2 border-[var(--ui-line)] text-[11px] font-bold py-1 ${f.sort === x.id ? 'bg-gradient-to-b from-[#ffe08a] to-[#d4931c] text-amber-950' : 'bg-[var(--ui-raise)] text-[var(--ui-text)]'}`}>
                 {SORT_SHORT[x.id]}
               </button>
@@ -217,7 +217,7 @@ function FilterPopover({ onClose }: { onClose: () => void }) {
 
 function ActiveChip({ children, onRemove, color }: { children: ReactNode; onRemove: () => void; color?: string }) {
   return (
-    <button onClick={onRemove} title="Remover filtro" className="ui-chip text-[11px] font-bold pl-2 py-0.5 hover:brightness-125" style={color ? { color } : undefined}>
+    <button onClick={onRemove} {...tipIf('Remover filtro')} className="ui-chip text-[11px] font-bold pl-2 py-0.5 hover:brightness-125" style={color ? { color } : undefined}>
       {children}<span className="text-[var(--ui-dim)]">✕</span>
     </button>
   );
@@ -235,65 +235,111 @@ export function InventoryTab() {
   const cat = CATEGORIES.find((c) => c.id === f.category)!;
 
   return (
-    <div className="flex flex-col gap-2">
-      <PaperDoll />
+    <div className="grid gap-3 h-full min-h-0" style={{ gridTemplateColumns: '336px minmax(0,1fr) 270px' }}>
+      {/* equipamento */}
+      <Panel title="Equipamento" icon="class" scroll className="h-full"
+        right={<span className="inline-flex items-center gap-1 text-[12px] font-black text-[var(--ui-gold)]"><ArtIcon name="power" size={16} />{fmtPower(computeCombatPower(save))}</span>}>
+        <PaperDoll />
+        <button className="ui-btn ui-btn-gold w-full mt-2.5" onClick={() => dispatch((e) => e.autoEquip())}>✨ Auto-equipar o melhor</button>
+        <div className="text-[11px] text-[var(--ui-dim)] text-center mt-1.5">Clique num espaço para ver o item e filtrar a mochila por ele.</div>
+      </Panel>
 
-      {/* cabeçalho em 1 linha */}
-      <div className="flex items-center gap-2">
-        <span className={`font-black text-[17px] ${save.inventory.length >= cap ? 'text-red-300' : ''}`}>🎒 {save.inventory.length}<span className="text-[var(--ui-dim)] text-[14px]"> / {cap}</span></span>
-        <span className="flex-1" />
-        <button className="ui-btn ui-btn-gold ui-btn-sm" onClick={() => dispatch((e) => e.autoEquip())}>✨ Auto-equipar</button>
-      </div>
-
-      {/* busca + filtro em 1 linha */}
-      <div className="relative flex gap-1.5">
-        <div className="relative flex-1">
-          <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[13px] opacity-70">🔍</span>
-          <input value={f.search} onChange={(e) => f.set({ search: e.target.value })} placeholder="Buscar..."
-            className="w-full ui-card pl-8 pr-7 py-1.5 text-[14px] text-white placeholder:text-[var(--ui-dim)] outline-none focus:shadow-[0_0_0_2px_#f5c451]" />
-          {f.search && <button className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--ui-dim)] hover:text-white" onClick={() => f.set({ search: '' })}>✕</button>}
+      {/* mochila */}
+      <Panel className="h-full" scroll icon="bag"
+        title={<span className={save.inventory.length >= cap ? 'text-red-300' : ''}>Mochila <span className="tabular-nums">{save.inventory.length}<span className="text-[var(--ui-dim)] font-bold"> / {cap}</span></span></span>}
+        right={<span className="text-[11px] text-[var(--ui-dim)]">clique duplo: equipar</span>}>
+        <div className="flex flex-col gap-2">
+          {/* busca + filtro */}
+          <div className="relative flex gap-1.5">
+            <div className="relative flex-1">
+              <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[13px] opacity-70">🔍</span>
+              <input value={f.search} onChange={(e) => f.set({ search: e.target.value })} placeholder="Buscar..."
+                className="w-full ui-card pl-8 pr-7 py-1.5 text-[14px] text-white placeholder:text-[var(--ui-dim)] outline-none focus:shadow-[0_0_0_2px_#f5c451]" />
+              {f.search && <button aria-label="Limpar busca" className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--ui-dim)] hover:text-white" onClick={() => f.set({ search: '' })}>✕</button>}
+            </div>
+            <button className={`ui-btn ui-btn-sm whitespace-nowrap ${f.onlyBetter ? 'ui-btn-primary' : 'ui-btn-ghost'}`} onClick={() => f.set({ onlyBetter: !f.onlyBetter })} {...tipIf('Só itens melhores que os equipados')}>
+              ▲ Melhorias{better > 0 && <span className="ml-1 opacity-80">{better}</span>}
+            </button>
+            <button className={`ui-btn ui-btn-sm relative whitespace-nowrap ${f.more ? 'ui-btn-gold' : 'ui-btn-ghost'}`} onClick={() => f.set({ more: !f.more })}>
+              ⚙ Filtros{nFilters > 0 && <span className="ui-badge">{nFilters}</span>}
+            </button>
+            {f.more && <FilterPopover onClose={() => f.set({ more: false })} />}
+          </div>
+          {/* categorias rápidas */}
+          <div className="grid grid-cols-4 gap-1">
+            {CATEGORIES.map((c) => (
+              <button key={c.id} onClick={() => f.set({ category: c.id, slot: 'all' })}
+                className={`ui-btn ui-btn-sm ${f.category === c.id && f.slot === 'all' ? 'ui-btn-gold' : 'ui-btn-ghost'}`}>{c.label}</button>
+            ))}
+          </div>
+          {/* filtros ativos como chips removíveis */}
+          {active && (
+            <div className="flex flex-wrap items-center gap-1">
+              {f.search && <ActiveChip onRemove={() => f.set({ search: '' })}>“{f.search}”</ActiveChip>}
+              {f.rarities.map((r) => (
+                <ActiveChip key={r} color={RARITY_INFO[r].color} onRemove={() => f.set({ rarities: f.rarities.filter((x) => x !== r) })}><Gem color={RARITY_INFO[r].color} size={9} />{RARITY_INFO[r].label}</ActiveChip>
+              ))}
+              {f.slot !== 'all' && <ActiveChip onRemove={() => f.set({ slot: 'all' })}><ItemArt baseId={slotBaseId(f.slot, CLASSES[save.classId].base)} size={14} /> {SLOT_LABEL[f.slot]}</ActiveChip>}
+              {f.onlyBetter && <ActiveChip onRemove={() => f.set({ onlyBetter: false })}>▲ Melhorias</ActiveChip>}
+              {f.onlyMine && <ActiveChip onRemove={() => f.set({ onlyMine: false })}>🛡 Minha classe</ActiveChip>}
+              {f.category !== 'all' && <span className="text-[11px] text-[var(--ui-dim)]">{cat.label}</span>}
+              <span className="text-[11px] text-[var(--ui-dim)] ml-auto">{items.length} de {save.inventory.length}</span>
+            </div>
+          )}
+          <InventoryGrid items={items} showEmpty={!active} />
         </div>
-        <button className={`ui-btn ui-btn-sm whitespace-nowrap ${f.onlyBetter ? 'ui-btn-primary' : 'ui-btn-ghost'}`} onClick={() => f.set({ onlyBetter: !f.onlyBetter })} title="Só itens melhores que os equipados">
-          ▲ Melhorias{better > 0 && <span className="ml-1 opacity-80">{better}</span>}
-        </button>
-        <button className={`ui-btn ui-btn-sm relative whitespace-nowrap ${f.more ? 'ui-btn-gold' : 'ui-btn-ghost'}`} onClick={() => f.set({ more: !f.more })}>
-          ⚙ Filtros{nFilters > 0 && <span className="ui-badge">{nFilters}</span>}
-        </button>
-        {f.more && <FilterPopover onClose={() => f.set({ more: false })} />}
-      </div>
+      </Panel>
 
-      {/* filtros ativos como chips removíveis */}
-      {active && (
-        <div className="flex flex-wrap items-center gap-1 -mt-0.5">
-          {f.search && <ActiveChip onRemove={() => f.set({ search: '' })}>“{f.search}”</ActiveChip>}
-          {f.rarities.map((r) => (
-            <ActiveChip key={r} color={RARITY_INFO[r].color} onRemove={() => f.set({ rarities: f.rarities.filter((x) => x !== r) })}><Gem color={RARITY_INFO[r].color} size={9} />{RARITY_INFO[r].label}</ActiveChip>
-          ))}
-          {f.category !== 'all' && <ActiveChip onRemove={() => f.set({ category: 'all' })}>{cat.icon} {cat.label}</ActiveChip>}
-          {f.slot !== 'all' && <ActiveChip onRemove={() => f.set({ slot: 'all' })}><ItemArt baseId={slotBaseId(f.slot, CLASSES[save.classId].base)} size={14} /> {SLOT_LABEL[f.slot]}</ActiveChip>}
-          {f.onlyBetter && <ActiveChip onRemove={() => f.set({ onlyBetter: false })}>▲ Melhorias</ActiveChip>}
-          {f.onlyMine && <ActiveChip onRemove={() => f.set({ onlyMine: false })}>🛡 Minha classe</ActiveChip>}
-          <span className="text-[11px] text-[var(--ui-dim)] ml-auto">{items.length} de {save.inventory.length}</span>
+      {/* detalhes do selecionado */}
+      <DetailPanel />
+    </div>
+  );
+}
+
+/** Painel da direita: o item selecionado (mochila ou equipado), comparação e ações. */
+function DetailPanel() {
+  const save = useGame((s) => s.snap!.save);
+  const dispatch = useGame((s) => s.dispatch);
+  const { id, slot, set } = useInvSel();
+  const f = useFilters();
+  const bagItem = id ? save.inventory.find((i) => i.id === id) ?? null : null;
+  const eqItem = !bagItem && slot ? save.equipment[slot] : null;
+  const item = bagItem ?? eqItem;
+  return (
+    <Panel title="Detalhes" icon="chest" scroll className="h-full">
+      {!item ? (
+        slot ? <Empty icon="bag">{SLOT_LABEL[slot]} vazio — escolha um item na mochila para equipar.</Empty>
+          : <Empty icon="bag">Selecione um item da mochila ou um espaço do equipamento para ver os atributos e comparar.</Empty>
+      ) : (
+        <div className="flex flex-col gap-2.5 ui-anim-in">
+          <div className="flex justify-center py-1"><ItemIcon item={item} size={84} /></div>
+          <ItemTip item={item} width="100%" />
+          {bagItem ? (
+            <div className="grid grid-cols-2 gap-1.5">
+              <button className="ui-btn ui-btn-primary" disabled={!canUse(bagItem, save.classId)} onClick={() => { dispatch((e) => e.equip(bagItem.id)); set({ id: null }); }}>Equipar</button>
+              <button className="ui-btn ui-btn-ghost" onClick={() => { dispatch((e) => e.salvage(bagItem.id)); set({ id: null }); }}>Quebrar</button>
+            </div>
+          ) : slot && (
+            <button className="ui-btn ui-btn-danger" onClick={() => { dispatch((e) => e.unequip(slot)); set({ slot: null }); f.set({ slot: 'all' }); }}>Remover</button>
+          )}
         </div>
       )}
-
-      {/* grade estilo Diablo: um quadrado por item */}
-      <InventoryGrid items={items} showEmpty={!active} />
-    </div>
+    </Panel>
   );
 }
 
 // ---------------------------------------------------------------------
 //  Grade estilo Diablo + balão de detalhes com comparação
 // ---------------------------------------------------------------------
-const CELL = 52; // 7 colunas x 5 linhas = 35 por aba
+const CELL = 50; // 7 colunas x 5 linhas = 35 por aba
 
 function InventoryGrid({ items, showEmpty }: { items: Item[]; showEmpty: boolean }) {
   const save = useGame((s) => s.snap!.save);
   const dispatch = useGame((s) => s.dispatch);
-  const [selId, setSelId] = useState<string | null>(null);
+  const selId = useInvSel((x) => x.id);
+  const setSel = useInvSel((x) => x.set);
+  const setSelId = (id: string | null) => setSel({ id, slot: null });
   const [page, setPage] = useState(0);
-  const sel = selId ? save.inventory.find((i) => i.id === selId) ?? null : null;
 
   // abas: 2 grátis + 2 do VIP (35 espaços cada). Itens além da capacidade (VIP desligado) continuam visíveis.
   const vip = save.settings.vip;
@@ -343,7 +389,7 @@ function InventoryGrid({ items, showEmpty }: { items: Item[]; showEmpty: boolean
           <button className="ui-btn ui-btn-gold ui-btn-sm" onClick={() => dispatch((e) => e.setSettings({ vip: true }))}>Ativar VIP</button>
         </div>
       ) : (
-      <div className="ui-card p-2 grid gap-1.5" style={{ gridTemplateColumns: `repeat(7, ${CELL}px)`, justifyContent: 'center' }}>
+      <div className="ui-card p-2 grid gap-1.5" style={{ gridTemplateColumns: `repeat(7, ${CELL}px)`, justifyContent: 'space-evenly' }}>
         {pageItems.map((it) => {
           const usable = canUse(it, save.classId);
           const better = usable && scoreDelta(it, save) > 0;
@@ -368,15 +414,6 @@ function InventoryGrid({ items, showEmpty }: { items: Item[]; showEmpty: boolean
       )}
       {locked && pageItems.length > 0 && <div className="text-[11px] text-amber-300 text-center -mt-1">VIP desligado: estes itens continuam aqui, mas novos drops não cabem nesta aba.</div>}
 
-      {/* item selecionado */}
-      {sel && (
-        <div className="ui-anim-in">
-          <ItemRow item={sel} right={<>
-            <button className="ui-btn ui-btn-primary ui-btn-sm" disabled={!canUse(sel, save.classId)} onClick={() => equip(sel)}>Equipar</button>
-            <button className="ui-btn ui-btn-ghost ui-btn-sm" onClick={() => { dispatch((e) => e.salvage(sel.id)); setSelId(null); }}>Quebrar</button>
-          </>} />
-        </div>
-      )}
     </div>
   );
 }

@@ -5,6 +5,7 @@
 //  Personagens/monstros/props = sprites pixel art (billboards) que
 //  funcionam nas duas câmeras; prédios e chão = 3D texturizado.
 // =====================================================================
+import { setPixelArt } from './pixelSprites';
 import * as THREE from 'three';
 import { CLASSES } from '../data/classes';
 import { actDef } from '../data/acts';
@@ -52,6 +53,8 @@ export class SceneRenderer {
 
   private player: EntityView;
   private playerKey = '';
+  private pixelArt: boolean | null = null;
+  private forceWorld = false;
   private aura: THREE.Sprite;
   private auraSet: SpriteSet | null = null;
   private camDir = new THREE.Vector3();
@@ -127,7 +130,8 @@ export class SceneRenderer {
 
   /** Troca o cenário quando muda o ato ou o cenário sorteado. */
   private ensureAct(actId: number, biome: BiomeId) {
-    if (this.world.actId === actId && this.world.biome === biome) return;
+    if (!this.forceWorld && this.world.actId === actId && this.world.biome === biome) return;
+    this.forceWorld = false;
     const act = actDef(actId, biome);
     this.world.dispose();
     for (const v of this.monsters.values()) { this.scene.remove(v.group); v.mat.dispose(); }
@@ -161,6 +165,16 @@ export class SceneRenderer {
 
   // ------------------------------------------------------------------
   render(run: RunState, save: PlayerSaveState) {
+    // estilo da arte (Configurações): ao trocar, refaz herói, monstros, pets e cenário
+    const pixel = save.settings.pixelArt !== false;
+    if (pixel !== this.pixelArt) {
+      this.pixelArt = pixel;
+      setPixelArt(pixel);
+      this.playerKey = '';
+      for (const v of this.pets) if (v) { this.scene.remove(v.sprite); v.mat.dispose(); }
+      this.pets.length = 0;
+      this.forceWorld = true;
+    }
     this.ensureAct(save.currentAct, run.biome);
     if (save.settings.viewMode !== this.mode) this.setViewMode(save.settings.viewMode);
     // tempo e posições interpolados entre passos fixos -> movimento liso em qualquer taxa de quadros
@@ -275,7 +289,9 @@ export class SceneRenderer {
       v.lastX = mx;
       const attacking = t - m.lastAttackAt < 0.18;
       const moving = t < v.movingUntil;
-      const frame = attacking ? 1 : moving ? Math.floor(t * 6 + m.id) % 2 : Math.floor(t * 1.5 + m.id) % 2;
+      // desenho antigo: 2 quadros (1 = ataque); pixel art: parado 0–1 e ataque 2–3
+      const four = v.set.frames.length >= 4;
+      const frame = attacking ? (four ? (t - m.lastAttackAt < 0.09 ? 2 : 3) : 1) : moving ? Math.floor(t * 6 + m.id) % 2 : Math.floor(t * 1.5 + m.id) % 2;
       v.mat.map = v.set.frames[frame];
       v.mat.color.set(t - m.lastHitAt < 0.08 ? '#ff8080' : '#ffffff');
       const lunge = attacking ? Math.sin(((t - m.lastAttackAt) / 0.18) * Math.PI) * 0.25 : 0;

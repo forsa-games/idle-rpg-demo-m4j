@@ -3,12 +3,12 @@
 //  A UI chama as ações públicas; o renderer só LÊ `run`.
 // =====================================================================
 import { CLASSES } from '../data/classes';
-import { actDef, actLevelAt, actProgress, isActUnlocked, maxUnlockedAct, packMax, poolPctAt } from '../data/acts';
+import { actDef, actLevelAt, actProgress, isActUnlocked, maxUnlockedAct, packMax, poolPctAt, rewardPace } from '../data/acts';
 import { diffName, stageInfo, stageLabel, STAGES_PER_DIFF, TOTAL_STAGES } from '../data/stages';
 import { BIOME_BY_ID, biomeForAct } from '../data/biomes';
-import { attrCost, attrMaxAffordable, AUTO_BUILD, TRACK_BY_KEY, trackCostAt, trainingEco } from '../data/attributes';
+import { attrCost, attrMaxAffordable, AUTO_BUILD, TRACK_BY_KEY, trackCostAt } from '../data/attributes';
 import {
-  AGGRO_RANGE, AUTO_RESTART_DELAY, BOSS_DROPS, BOSS_ENRAGE_AFTER, BOSS_ENRAGE_RAMP, OFFLINE_CAP_SECS, offlineRate, GRIT_MAX, gritMult, CRAFT_COST, CRAFT_RARITY_UP_CHANCE, DROP_CHANCE, ELITE_DROP_CHANCE, XP_GAIN_MULT, inventoryCapacity,
+  AGGRO_RANGE, AUTO_RESTART_DELAY, BOSS_DROPS, BOSS_ENRAGE_AFTER, BOSS_ENRAGE_RAMP, OFFLINE_CAP_SECS, offlineRate, GRIT_MAX, gritMult, craftMats, craftsByMats, CRAFT_RARITY_UP_CHANCE, DROP_CHANCE, ELITE_DROP_CHANCE, XP_GAIN_MULT, inventoryCapacity,
   OFFLINE_MIN_AWAY, OFFLINE_RATE_WINDOW,
   OUT_OF_COMBAT_REGEN, PACK_SPACING, RARITY_INFO, SIM_STEP, SPAWN_AHEAD, TOWN, VIP_BONUS,
 } from '../data/constants';
@@ -22,7 +22,7 @@ import { tierFor, wbAttemptUnits, WB_ATTEMPTS_PER_DAY, WB_GOLD_K, WB_MILESTONES,
 import { GUILD_ACTIVITY_XP, GUILD_CHECKIN_XP, GUILD_CREATE_COST, GUILD_CREATE_LEVEL, GUILD_DONATE_GOLD_K, GUILD_DONATE_GOLD_XP, GUILD_DONATE_MATS_N, GUILD_DONATE_MATS_XP, GUILD_DONATIONS_PER_DAY, guildBonus } from '../data/guilds';
 import { dayKey, weekKey } from '../data/time';
 import { emptyPets, equippedPets, evolveCost, INVOKE_GOLD_K, openPetSlots, PET_ELITE_CHANCE, PETS, petStarCap, PET_SLOT_LEVELS, PET_BY_BIOME, PET_BY_ID, PET_DROP_CHANCE, PET_HASTE_SECS, PET_MAX_STAR, petBonus, petStar, skillPower } from '../data/pets';
-import { activeAwaken, allocatePerks, AUTO_PERKS, COMBAT_SLOTS, CORE_LEVEL_STEP, emptyPerks, freeTalentPoints, openCombatSlots, PERK_BY_ID, perkRank, perkUnlocked, PERKS, petBoost, rankCost, salvageBonus, talent } from '../data/talents';
+import { activeAwaken, allocatePerks, perkMaxed, AUTO_PERKS, COMBAT_SLOTS, CORE_LEVEL_STEP, emptyPerks, freeTalentPoints, openCombatSlots, PERK_BY_ID, perkRank, perkUnlocked, PERKS, petBoost, rankCost, salvageBonus, talent } from '../data/talents';
 import type { TalentEffect } from '../data/talents';
 import { SKIN_BY_ID } from '../data/skins';
 import { ATK_SCALE_PER_LEVEL, HP_SCALE_PER_LEVEL } from '../data/monsters';
@@ -462,22 +462,24 @@ export class GameEngine {
     // chefe: XP escala menos que o ouro com o número do ato (antes o chefe do Ato IV dava ~4 níveis)
     const xpReward = m.isBoss ? this.act.bossPower.xpReward : 1;
     const actGold = m.isBoss ? 1 : this.act.goldMult;
-    const xp = Math.round(m.def.xp * (1 + (m.level - 1) * 0.3) * xpReward * vip * (1 + petBonus(s, 'xp') + guildBonus(s, 'xp') + trainingEco(s, 'xp') + this.tal('xpPct')) * XP_GAIN_MULT * mode.xpMult);
-    const gold = Math.round(m.def.gold * (1 + (m.level - 1) * 0.3) * rand(0.8, 1.2) * reward * actGold * vip * mode.goldMult * (1 + petBonus(s, 'gold') + guildBonus(s, 'gold') + trainingEco(s, 'gold') + this.tal('goldPct')));
+    const pace = rewardPace(this.act.pos); // ritmo da jornada (ver REWARD_PACE)
+    const xp = Math.round(pace * m.def.xp * (1 + (m.level - 1) * 0.3) * xpReward * vip * (1 + petBonus(s, 'xp') + guildBonus(s, 'xp') + this.tal('xpPct')) * XP_GAIN_MULT * mode.xpMult);
+    const gold = Math.round(pace * m.def.gold * (1 + (m.level - 1) * 0.3) * rand(0.8, 1.2) * reward * actGold * vip * mode.goldMult * (1 + petBonus(s, 'gold') + guildBonus(s, 'gold') + this.tal('goldPct')));
     s.gold += gold;
     this.gainXp(xp);
     this.trackRate('gold', gold); this.trackRate('xp', xp); this.trackRate('kills', 1);
 
     const pct = this.progress;
     const act = this.act;
-    const dropChance = DROP_CHANCE;
+    const dropChance = DROP_CHANCE * pace;
     // elite: 50% de chance de 1 drop, sorteado na tabela do FIM da fase.
     // chefe do ato (fase 10): vários drops na tabela de chefe; chefe da fase: 1 drop na tabela do fim da fase.
     const actBoss = m.isBoss && act.isActBoss;
     const extra = chance(this.tal('bossExtraDrop')) ? 1 : 0;
-    const drops = actBoss ? BOSS_DROPS + extra : m.isBoss ? 1 + extra : m.isElite ? (chance(ELITE_DROP_CHANCE) ? 1 : 0) : chance(dropChance) ? 1 : 0;
+    const drops = actBoss ? BOSS_DROPS + extra : m.isBoss ? 1 + extra : m.isElite ? (chance(ELITE_DROP_CHANCE * pace) ? 1 : 0) : chance(dropChance) ? 1 : 0;
     const rollPct = m.isElite || m.isBoss ? 100 : pct;
     for (let i = 0; i < drops; i++) {
+      if (m.isBoss && !chance(pace)) continue;
       let rarity = rollRarity(act, rollPct, actBoss);
       // Sorte Grande: rola 2x na MESMA tabela do ato e fica com a melhor (nunca passa do teto da tabela)
       let boost = 0;
@@ -495,7 +497,7 @@ export class GameEngine {
     if (m.isElite) {
       this.addLog(`★ Elite derrotado: ${m.def.name}!`, '#fbbf24');
       const ep = PET_BY_BIOME[this.act.biome];
-      if (ep && chance(PET_ELITE_CHANCE)) this.givePet(ep.id);
+      if (ep && chance(PET_ELITE_CHANCE * pace)) this.givePet(ep.id);
     }
     if (m.isBoss) {
       const ap = actProgress(s);
@@ -513,7 +515,7 @@ export class GameEngine {
       // pet do cenário: drop raro do CHEFE DO ATO (repetido = +1 estrela); o 1º pet vem garantido no 1º chefe
       const pet = PET_BY_BIOME[act.biome];
       const first = Object.keys(s.pets?.owned ?? {}).length === 0;
-      if (pet && (first || (act.isActBoss && chance(PET_DROP_CHANCE)))) this.givePet(pet.id);
+      if (pet && (first || (act.isActBoss && chance(PET_DROP_CHANCE * pace)))) this.givePet(pet.id);
       if (firstClear && act.id < TOTAL_STAGES) {
         const nx = stageInfo(act.id + 1);
         if (act.id % STAGES_PER_DIFF === 0) this.addLog(`🔓 Dificuldade ${diffName(nx.diff)} liberada!`, '#f43f5e');
@@ -705,17 +707,17 @@ export class GameEngine {
   /**
    * Ferreiro: cria um item da raridade escolhida com TIPO SORTEADO
    * (arma/mão secundária sempre da sua classe). `type` só existe para testes.
-   * Custo: CRAFT_COST materiais da mesma raridade + gold.
+   * Custo: materiais em cascata (craftMats: a própria raridade + as de baixo) + gold.
    */
   craft(rarity: Rarity, forceType?: ItemType): Item | null {
     const s = this.save;
     const ilvl = craftItemLevel(s);
     const gold = craftGold(rarity, ilvl, s);
-    if (s.materials[rarity] < CRAFT_COST || s.gold < gold || s.inventory.length >= inventoryCapacity(s.settings.vip)) return null;
-    s.materials[rarity] -= CRAFT_COST;
+    if (craftsByMats(s.materials, rarity) < 1 || s.gold < gold || s.inventory.length >= inventoryCapacity(s.settings.vip)) return null;
+    for (const c of craftMats(rarity)) s.materials[c.rarity] -= c.n;
     s.gold -= gold;
     const type = forceType ?? pick(CRAFT_TYPES);
-    // sorte do ferreiro: 5% de chance de o item sair 1 raridade acima (Lendário não sobe)
+    // sorte do ferreiro: 2% de chance de o item sair 1 raridade acima (Lendário não sobe)
     const lucky = rarity !== 'legendary' && chance(CRAFT_RARITY_UP_CHANCE);
     const outRarity = lucky ? RARITIES[RARITIES.indexOf(rarity) + 1] : rarity;
     const item = generateItem(outRarity, ilvl, CLASSES[s.classId].base, { type, baseId: craftBaseFor(type, s.classId).id });
@@ -1277,7 +1279,7 @@ export class GameEngine {
   learnPerk(id: string) {
     const s = this.save;
     const def = PERK_BY_ID[id];
-    if (!def || !perkUnlocked(s, def)) return false;
+    if (!def || !perkUnlocked(s, def) || perkMaxed(s, def)) return false;
     const r = perkRank(s, id);
     if (freeTalentPoints(s) < rankCost(r)) return false;
     this.perks.ranks[id] = r + 1;

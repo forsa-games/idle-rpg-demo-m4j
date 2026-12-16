@@ -1,9 +1,11 @@
 import { useState } from 'react';
+import { setPixelArt } from '../renderer/pixelSprites';
+import { tipIf } from './Tooltip';
 import { maxUnlockedAct } from '../data/acts';
 import { stageCompact } from '../data/stages';
 import { BASE_CLASSES, CLASSES } from '../data/classes';
 import { useGame } from '../state/gameStore';
-import { SectionTitle } from './common';
+import { Panel } from './menuKit';
 import { NicknameField } from './NicknameModal';
 import { wbDevEnabled } from './SocialTab';
 
@@ -16,12 +18,34 @@ export function SettingsTab() {
   const [confirmWipe, setConfirmWipe] = useState(false); // confirmação na própria página (confirm() é bloqueado em iframes)
 
   return (
+    <div className="grid gap-3 h-full min-h-0" style={{ gridTemplateColumns: 'repeat(3, minmax(0,1fr))' }}>
+    <Panel title="Perfil" icon="class" scroll className="h-full">
     <div className="flex flex-col gap-2">
-      <SectionTitle>Perfil</SectionTitle>
       <NicknameField />
       <p className="text-[11px] text-[var(--ui-dim)]">O nickname aparece nos Rankings, no World Boss e na Guilda (modo Rápido).</p>
 
-      <SectionTitle>Câmera</SectionTitle>
+      <div className="ui-label mt-2">Estatísticas</div>
+      <div className="grid grid-cols-1 gap-1 text-[13px]">
+        {[['⚔️ Abates', save.stats.kills], ['💀 Mortes', save.stats.deaths], ['🎁 Itens', save.stats.itemsLooted], ['🏆 Fase mais longe', stageCompact(maxUnlockedAct(save))], ['👑 Chefes vencidos', Object.values(save.acts).reduce((t, p) => t + p.clears, 0)]].map(([k, v]) => (
+          <div key={k} className="ui-card flex justify-between px-2.5 py-1.5"><span className="text-[var(--ui-dim)]">{k}</span><b>{v}</b></div>
+        ))}
+      </div>
+
+      <div className="mt-2">
+        {confirmWipe ? (
+          <div className="flex gap-2">
+            <button className="ui-btn ui-btn-danger flex-1" onClick={wipe}>Sim, apagar tudo</button>
+            <button className="ui-btn ui-btn-ghost flex-1" onClick={() => setConfirmWipe(false)}>Cancelar</button>
+          </div>
+        ) : (
+          <button className="ui-btn ui-btn-danger w-full" onClick={() => setConfirmWipe(true)}>🗑 Apagar save</button>
+        )}
+      </div>
+    </div>
+    </Panel>
+    <Panel title="Jogo" icon="settings" scroll className="h-full">
+    <div className="flex flex-col gap-2">
+      <div className="ui-label">Câmera</div>
       <div className="grid grid-cols-2 gap-2">
         {(['2d', '2.5d'] as const).map((m) => (
           <button key={m} className={`ui-btn ui-btn-lg ${viewMode === m ? 'ui-btn-cyan' : 'ui-btn-ghost'}`} onClick={() => dispatch((e) => e.setSettings({ viewMode: m }))}>
@@ -30,9 +54,22 @@ export function SettingsTab() {
           </button>
         ))}
       </div>
+      <div className="ui-label mt-2">Estilo da arte</div>
+      <div className="grid grid-cols-2 gap-2">
+        {([[true, 'Pixel art', 'Sprites novos (PixelLab)'], [false, 'Clássico', 'Desenho anterior']] as const).map(([on, name, sub]) => {
+          const cur = save.settings.pixelArt !== false;
+          return (
+            <button key={name} aria-pressed={cur === on} className={`ui-btn ui-btn-lg ${cur === on ? 'ui-btn-cyan' : 'ui-btn-ghost'}`}
+              onClick={() => { setPixelArt(on); dispatch((e) => e.setSettings({ pixelArt: on })); }}>
+              {name}
+              <div className="text-[11px] font-normal opacity-80">{sub}</div>
+            </button>
+          );
+        })}
+      </div>
       <p className="text-[12px] text-[var(--ui-dim)]">Atalhos: <b>V</b> câmera · <b>M</b> viajar · <b>T I F P J C A R G K O</b> menus (<b>E</b> mochila) · <b>Esc</b> fecha.</p>
 
-      <SectionTitle>Modo idle (correr sem parar)</SectionTitle>
+      <div className="ui-label mt-2">Modo idle (correr sem parar)</div>
       {([
         ['autoRun', '♾ Correr sem parar (segue a rota automática)'],
         ['autoEquipOnRestart', '✨ Auto-equipar melhores itens a cada volta'],
@@ -46,19 +83,22 @@ export function SettingsTab() {
           </span>
         </button>
       ))}
-      <p className="text-[11px] text-[var(--ui-dim)]">Ao morrer ou terminar o mapa você volta ao <b>Ato I (grátis)</b>. Com um ponto de retorno definido, o jogo paga e leva você até ele; se faltar ouro, volta ao Ato I.</p>
+      <p className="text-[11px] text-[var(--ui-dim)]">Ao vencer uma fase o jogo avança (ou farma a mesma); ao cair, volta uma fase (ou repete). Ajuste isso na tela de <b>Viajar</b> (M).</p>
 
-      <SectionTitle>Debug (teste)</SectionTitle>
+    </div>
+    </Panel>
+    <Panel title="Teste (debug)" icon="forge" scroll className="h-full" accent="#5ec8ff">
+    <div className="flex flex-col gap-2">
       <div className="grid grid-cols-2 gap-2">
-        <button className={`ui-btn ${save.settings.speed === 5 ? 'ui-btn-gold' : 'ui-btn-ghost'}`} title="Velocidade do jogo (teste)"
+        <button className={`ui-btn ${save.settings.speed === 5 ? 'ui-btn-gold' : 'ui-btn-ghost'}`} {...tipIf('Velocidade do jogo (teste)')}
           onClick={() => dispatch((e) => e.setSettings({ speed: save.settings.speed === 5 ? 1 : 5 }))}>⏩ Velocidade {save.settings.speed}x</button>
-        <button className={`ui-btn ${save.settings.vip ? 'ui-btn-gold' : 'ui-btn-ghost'}`} title="VIP de teste: +20% XP e ouro, offline a 75%, mochila maior"
+        <button className={`ui-btn ${save.settings.vip ? 'ui-btn-gold' : 'ui-btn-ghost'}`} {...tipIf('VIP de teste: +20% XP e ouro, offline a 75%, mochila maior')}
           onClick={() => dispatch((e) => e.setSettings({ vip: !save.settings.vip }))}>👑 VIP {save.settings.vip ? 'ON' : 'OFF'}</button>
         <button className="ui-btn ui-btn-blue" onClick={() => dispatch((e) => e.debugLevelUp())}>⬆ +1 Nível</button>
         <button className="ui-btn ui-btn-blue" onClick={() => dispatch((e) => e.debugResources())}>🪙 +Gold / Materiais</button>
         <button className="ui-btn ui-btn-blue col-span-2" onClick={() => dispatch((e) => e.debugUnlockSkins())}>✨ Liberar todos os visuais</button>
         <button className="ui-btn ui-btn-blue col-span-2" onClick={() => dispatch((e) => e.debugUnlockActs())}>🗺️ Liberar a próxima dificuldade</button>
-        <button className={`ui-btn col-span-2 ${devTools ? 'ui-btn-cyan' : 'ui-btn-ghost'}`} title="Mostra os botões de teste do World Boss (simular fim da semana, +1 dia)"
+        <button className={`ui-btn col-span-2 ${devTools ? 'ui-btn-cyan' : 'ui-btn-ghost'}`} {...tipIf('Mostra os botões de teste do World Boss (simular fim da semana, +1 dia)')}
           onClick={() => { const v = !devTools; try { localStorage.setItem('idle-roguelike-dev-tools', v ? '1' : '0'); } catch { /* ok */ } setDevTools(v); }}>
           🧪 Ferramentas de teste do World Boss: {devTools ? 'ON' : 'OFF'}
         </button>
@@ -70,23 +110,8 @@ export function SettingsTab() {
         ))}
       </div>
 
-      <SectionTitle>Estatísticas</SectionTitle>
-      <div className="grid grid-cols-2 gap-1.5 text-[13px]">
-        {[['⚔️ Abates', save.stats.kills], ['💀 Mortes', save.stats.deaths], ['🎁 Itens', save.stats.itemsLooted], ['🏆 Fase mais longe', stageCompact(maxUnlockedAct(save))], ['👑 Chefes vencidos', Object.values(save.acts).reduce((t, p) => t + p.clears, 0)]].map(([k, v]) => (
-          <div key={k} className="ui-card flex justify-between px-2.5 py-1.5"><span className="text-[var(--ui-dim)]">{k}</span><b>{v}</b></div>
-        ))}
-      </div>
-
-      <div className="mt-3">
-        {confirmWipe ? (
-          <div className="flex gap-2">
-            <button className="ui-btn ui-btn-danger flex-1" onClick={wipe}>Sim, apagar tudo</button>
-            <button className="ui-btn ui-btn-ghost flex-1" onClick={() => setConfirmWipe(false)}>Cancelar</button>
-          </div>
-        ) : (
-          <button className="ui-btn ui-btn-danger w-full" onClick={() => setConfirmWipe(true)}>🗑 Apagar save</button>
-        )}
-      </div>
+    </div>
+    </Panel>
     </div>
   );
 }

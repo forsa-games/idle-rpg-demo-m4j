@@ -4,7 +4,8 @@ import { DEFAULT_SKIN, SKIN_UNLOCK_LABEL, SKINS, type SkinUnlock } from '../data
 import { activeCosmetic } from '../engine/GameEngine';
 import { characterPreviewURL } from '../renderer/sprites';
 import { useGame } from '../state/gameStore';
-import { SectionTitle } from './common';
+import { useState } from 'react';
+import { KV, Panel, SubTabs } from './menuKit';
 
 function Tile({ img, name, unlock, active, unlocked, onClick, none }: {
   img?: string; name: string; unlock: SkinUnlock; active: boolean; unlocked: boolean; onClick: () => void; none?: boolean;
@@ -33,36 +34,46 @@ export function VisualTab() {
   const skin = save.skins[cls.base] ?? DEFAULT_SKIN[cls.base];
   const wings = activeCosmetic(save.wings, save)?.id ?? null;
   const aura = activeCosmetic(save.aura, save)?.id ?? null;
+  const [tab, setTab] = useState<'skin' | 'wings' | 'aura'>('skin');
+  const skinList = SKINS.filter((s) => s.base === cls.base);
+  const count = (kind: 'wings' | 'aura') => COSMETICS.filter((c) => c.kind === kind && isUnlocked(c.unlock, save)).length;
 
   return (
-    <div className="flex flex-col gap-2">
-      <div className="ui-card flex items-end justify-center overflow-hidden" style={{ height: 170, background: `radial-gradient(circle at 50% 60%, ${cls.color}44, #0d0912 70%)` }}>
-        <img src={characterPreviewURL(save.classId, skin, wings, aura)} alt="" className="shrink-0 ui-float" style={{ width: 190 }} />
-      </div>
-      <div className="text-[11px] text-center text-[var(--ui-dim)]">Só visual, sem bônus. Asas e aura valem para todas as classes.</div>
-
-      <SectionTitle>Roupa — {cls.name}</SectionTitle>
-      <div className="grid grid-cols-3 gap-2">
-        {SKINS.filter((s) => s.base === cls.base).map((s) => (
-          <Tile key={s.id} img={characterPreviewURL(save.classId, s.id)} name={s.name} unlock={s.unlock}
-            unlocked={isUnlocked(s.unlock, save)} active={s.id === skin} onClick={() => dispatch((e) => e.setSkin(s.id))} />
-        ))}
-      </div>
-
-      {(['wings', 'aura'] as const).map((kind) => (
-        <div key={kind}>
-          <SectionTitle>{kind === 'wings' ? 'Asas' : 'Aura'}</SectionTitle>
-          <div className="grid grid-cols-3 gap-2">
-            <Tile none name="Nenhuma" unlock="free" unlocked active={(kind === 'wings' ? wings : aura) === null}
-              onClick={() => dispatch((e) => e.setCosmetic(kind, null))} />
-            {COSMETICS.filter((c) => c.kind === kind).map((c) => (
-              <Tile key={c.id} name={c.name} unlock={c.unlock} unlocked={isUnlocked(c.unlock, save)}
-                img={kind === 'wings' ? characterPreviewURL(save.classId, skin, c.id) : characterPreviewURL(save.classId, skin, null, c.id)}
-                active={(kind === 'wings' ? wings : aura) === c.id} onClick={() => dispatch((e) => e.setCosmetic(kind, c.id))} />
-            ))}
-          </div>
+    <div className="grid gap-3 h-full min-h-0" style={{ gridTemplateColumns: '340px minmax(0,1fr)' }}>
+      <Panel title="Seu visual" icon="visual" className="h-full" scroll>
+        <div className="rounded-xl flex items-end justify-center overflow-hidden border border-white/10" style={{ height: 330, background: `radial-gradient(circle at 50% 62%, ${cls.color}55, #0d0912 72%)` }}>
+          <img src={characterPreviewURL(save.classId, skin, wings, aura)} alt="" className="shrink-0 ui-float" style={{ width: 300 }} />
         </div>
-      ))}
+        <KV k="Roupa" v={SKINS.find((x) => x.id === skin)?.name ?? '—'} />
+        <KV k="Asas" v={COSMETICS.find((x) => x.id === wings)?.name ?? 'Nenhuma'} />
+        <KV k="Aura" v={COSMETICS.find((x) => x.id === aura)?.name ?? 'Nenhuma'} />
+        <div className="text-[11px] text-center text-[var(--ui-dim)] mt-2">Só visual, sem bônus. Asas e aura valem para todas as classes.</div>
+      </Panel>
+      <Panel className="h-full" scroll
+        title={<SubTabs value={tab} onChange={setTab} items={[
+          ['skin', `Roupas · ${skinList.filter((s) => isUnlocked(s.unlock, save)).length}/${skinList.length}`, 'visual'],
+          ['wings', `Asas · ${count('wings')}/${COSMETICS.filter((c) => c.kind === 'wings').length}`, 'second'],
+          ['aura', `Auras · ${count('aura')}/${COSMETICS.filter((c) => c.kind === 'aura').length}`, 'perks'],
+        ]} />}>
+        <div className="grid gap-2.5" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))' }}>
+          {tab === 'skin' && skinList.map((s) => (
+            <Tile key={s.id} img={characterPreviewURL(save.classId, s.id)} name={s.name} unlock={s.unlock}
+              unlocked={isUnlocked(s.unlock, save)} active={s.id === skin} onClick={() => dispatch((e) => e.setSkin(s.id))} />
+          ))}
+          {tab !== 'skin' && (() => {
+            const kind = tab;
+            return [
+              <Tile key="none" none name="Nenhuma" unlock="free" unlocked active={(kind === 'wings' ? wings : aura) === null}
+                onClick={() => dispatch((e) => e.setCosmetic(kind, null))} />,
+              ...COSMETICS.filter((c) => c.kind === kind).map((c) => (
+                <Tile key={c.id} name={c.name} unlock={c.unlock} unlocked={isUnlocked(c.unlock, save)}
+                  img={kind === 'wings' ? characterPreviewURL(save.classId, skin, c.id) : characterPreviewURL(save.classId, skin, null, c.id)}
+                  active={(kind === 'wings' ? wings : aura) === c.id} onClick={() => dispatch((e) => e.setCosmetic(kind, c.id))} />
+              )),
+            ];
+          })()}
+        </div>
+      </Panel>
     </div>
   );
 }

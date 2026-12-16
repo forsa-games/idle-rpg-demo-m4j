@@ -47,7 +47,7 @@ const LATE_EXP = 1;
  * Calibrado no simulador para o Éter (Nv 550 + Tormento V) cair em ~300 h; depois dele subir de nível é bem lento.
  */
 const ENDGAME_FROM = 400;
-const ENDGAME_SCALE = 75;
+const ENDGAME_SCALE = 1e9; // (desligado na recalibração do playtest: XP 8,5×)
 const endgameMult = (level: number) => (level <= ENDGAME_FROM ? 1 : Math.exp((level - ENDGAME_FROM) / ENDGAME_SCALE));
 const midCurve = (level: number) => normalCurve(FAST_SOFT_FROM) * Math.pow(level / FAST_SOFT_FROM, FAST_EXP_AFTER);
 const fastCurve = (level: number) =>
@@ -60,7 +60,7 @@ export const MODES: Record<GameMode, ModeDef> = {
   fast: {
     id: 'fast', name: 'Rápido', icon: '⚡',
     desc: '15x XP e ouro, nível sem limite.',
-    xpMult: 15, goldMult: 15, levelCap: Infinity, xpToNext: fastCurve,
+    xpMult: 8.5 /* playtest: XP 15× → 8,5× */, goldMult: 15, levelCap: Infinity, xpToNext: fastCurve,
   },
 };
 

@@ -79,11 +79,11 @@ export const diffUnlocked = (save: PlayerSaveState, d: number) => d === 0 || sta
 /**
  * Posição na escala de dificuldade "contínua" (a mesma dos antigos Atos): monstros, chefes, XP, ouro
  * e drops saem daqui, então cada fase (e cada dificuldade) paga um pouco mais que a anterior, sem
- * paredes de ato. A curva é por trechos e foi calibrada pela simulação (3 classes, jogo ativo) para:
- * Fácil ~3 h · Médio até ~40–70 h · Difícil até ~200 h · Tormento V ~300 h (Éter, junto com o Nv 550);
- * Tormento VI–X fica como perseguição de longo prazo.
+ * paredes de ato. Curva por trechos, calibrada no simulador depois do playtest (XP 8,5×, sem trilhas de
+ * economia, monstros 2,2× mais fortes, 15 promoções): Fácil ~7–9 h · Difícil I ~50–85 h ·
+ * Éter (Nv 260 + Tormento V) ~250–280 h para Arqueiro/Espadachim (o Mago ainda chega bem antes, ~100 h).
  */
-export const POS_KNOTS: [number, number][] = [[1, 1], [101, 5], [201, 12.5], [301, 14.2], [341, 14.8], [400, 16.5]];
+export const POS_KNOTS: [number, number][] = [[1, 1], [101, 4.1], [201, 9.5], [301, 11.5], [341, 12.3], [400, 14]];
 export function stagePos(gIn: number) {
   const g = Math.max(1, Math.min(TOTAL_STAGES, gIn));
   for (let i = 1; i < POS_KNOTS.length; i++) {

@@ -8,6 +8,8 @@ import { AURA_FRAMES, buildCharacterFrames, buildVillagerFrames, CH, CHAR_ANCHOR
 import { buildMonsterFrames } from './monsterArt';
 import { capsule, celEllipse, celPoly, ellipse, INK, logicalH, logicalW, makeCanvas, setInk, starPath, toTexture } from './pixel';
 import { buildPropCanvas, type PropKind } from './propArt';
+import { CLASSES } from '../data/classes';
+import { contentBox, pixelArtOn, pxCanvas, pxFrames, pxImage, pxTexture, PX_BOSSES, PX_MONSTER_SHAPES, PX_PROPS } from './pixelSprites';
 
 export { AURA_FRAMES, type PropKind };
 
@@ -27,7 +29,23 @@ export interface SpriteSet {
 const CHAR_WORLD_SCALE = (1.15 / 13) * (40 / CW) * 1.35;
 export const CHAR_HEAD_Y = CHAR_HEAD_TOP_PX * CHAR_WORLD_SCALE;
 
+/** Herói em pixel art: 8 quadros na ordem das POSES (parado 0–1, corrida 2–5, golpe 6, recuperação 7). */
+function pixelHeroFrames(classId: ClassId) {
+  const base = CLASSES[classId].base;
+  const idle = pxFrames('heroes', base, 'idle', 2), walk = pxFrames('heroes', base, 'walk', 4), atk = pxFrames('heroes', base, 'attack', 2);
+  return idle.length && walk.length && atk.length ? [...idle, ...walk, ...atk] : null;
+}
+/** Mundo por pixel do herói: a altura do desenho casa com a do herói desenhado por código. */
+const heroPixel = (im: HTMLImageElement) => (CHAR_HEAD_TOP_PX * CHAR_WORLD_SCALE * 0.95) / (contentBox(im).bottom - contentBox(im).top);
+
 export function characterSprite(classId: ClassId, skinId?: string, wingsId?: string | null): SpriteSet {
+  const px = pixelArtOn() ? pixelHeroFrames(classId) : null;
+  if (px) {
+    return memo(`pxchar|${classId}`, () => {
+      const p = heroPixel(px[0]);
+      return { frames: px.map((im) => pxTexture(pxCanvas(im))), w: px[0].naturalWidth * p, h: px[0].naturalHeight * p, centerX: 0.5 };
+    });
+  }
   return memo(`char|${classId}|${skinId}|${wingsId}`, () => {
     const frames = buildCharacterFrames(classId, skinId, wingsId).map((c) => toTexture(c));
     return { frames, w: CW * CHAR_WORLD_SCALE, h: CH * CHAR_WORLD_SCALE, centerX: CHAR_ANCHOR_X / CW };
@@ -36,6 +54,8 @@ export function characterSprite(classId: ClassId, skinId?: string, wingsId?: str
 
 /** Prévia em alta definição para a UI (Personagem + Asas + Aura opcional). */
 export function characterPreviewURL(classId: ClassId, skinId?: string, wingsId?: string | null, auraId?: string | null): string {
+  const px = pixelArtOn() ? pixelHeroFrames(classId) : null;
+  if (px) return memo(`pxprev|${classId}`, () => scaledURL(px[0], 3));
   return memo(`prev|${classId}|${skinId}|${wingsId}|${auraId}`, () => {
     const char = buildCharacterFrames(classId, skinId, wingsId)[0];
     if (!auraId) return char.toDataURL();
@@ -52,6 +72,9 @@ export function characterPreviewURL(classId: ClassId, skinId?: string, wingsId?:
 
 /** Prévia do Pet para a aba Pets (substitui emojis). */
 export function petPreviewURL(pet: PetDef): string {
+  const def = petSpriteDef(pet);
+  const px = pixelArtOn() ? pixelMonster(def) : null;
+  if (px) return memo(`pxpetprev|${pet.id}`, () => scaledURL(pxCanvas(px.frames[0], { tint: px.tint }), 3));
   return memo(`petprev|${pet.id}`, () => mirror(buildMonsterFrames(petSpriteDef(pet)).frames[0]).toDataURL());
 }
 
@@ -82,8 +105,44 @@ function mirror(src: HTMLCanvasElement) {
   return c;
 }
 
-/** Monstros são desenhados olhando para a esquerda; `faceRight` espelha (pets andam para a direita). */
+/** Imagem ampliada N× sem borrar (prévias da interface). */
+function scaledURL(src: HTMLImageElement | HTMLCanvasElement, k: number) {
+  const w = src instanceof HTMLImageElement ? src.naturalWidth : src.width, h = src instanceof HTMLImageElement ? src.naturalHeight : src.height;
+  const c = document.createElement('canvas');
+  c.width = w * k; c.height = h * k;
+  const ctx = c.getContext('2d')!;
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(src, 0, 0, w * k, h * k);
+  return c.toDataURL();
+}
+
+/** PNG do monstro: chefe com arte própria (sem tinta) ou corpo genérico em cinza (tingido pela cor dele). */
+function pixelMonster(def: MonsterDef) {
+  const boss = PX_BOSSES[def.id];
+  const name = boss ?? (PX_MONSTER_SHAPES.has(def.shape) ? def.shape : null);
+  if (!name) return null;
+  const folder = boss ? 'bosses' : 'monsters';
+  const idle = pxFrames(folder, name, 'idle', 2);
+  if (!idle.length) return null;
+  const atk = pxFrames(folder, name, 'attack', 2);
+  return { frames: [...idle, ...(atk.length ? atk : idle)], tint: boss ? undefined : def.color, boss: !!boss };
+}
+
+/**
+ * Monstros são desenhados olhando para a esquerda; `faceRight` espelha (pets andam para a direita).
+ * Em pixel art os quadros são 4: parado 0–1 e ataque 2–3.
+ */
 export function monsterSprite(def: MonsterDef, faceRight = false): SpriteSet {
+  const px = pixelArtOn() ? pixelMonster(def) : null;
+  if (px) {
+    return memo(`pxmon|${def.id}|${def.color}|${def.spriteScale}|${faceRight}`, () => {
+      const built = buildMonsterFrames(def); // só para casar o tamanho com o desenho antigo
+      const box = contentBox(px.frames[0]);
+      const p = (built.h * (px.boss ? 0.9 : 0.8)) / (box.bottom - box.top);
+      const im = px.frames[0];
+      return { frames: px.frames.map((f) => pxTexture(pxCanvas(f, { flip: !faceRight, tint: px.tint }))), w: im.naturalWidth * p, h: im.naturalHeight * p, centerX: 0.5 };
+    });
+  }
   return memo(`mon|${def.id}|${faceRight}`, () => {
     const built = buildMonsterFrames(def);
     return { frames: built.frames.map((c) => toTexture(faceRight ? mirror(c) : c)), w: built.w, h: built.h, centerX: 0.5 };
@@ -91,6 +150,15 @@ export function monsterSprite(def: MonsterDef, faceRight = false): SpriteSet {
 }
 
 export function propSprite(kind: PropKind, scale = 1): SpriteSet {
+  const im = pixelArtOn() && PX_PROPS.has(kind) ? pxImage(`props/${kind}`) : null;
+  if (im) {
+    return memo(`pxprop|${kind}|${scale}`, () => {
+      const built = buildPropCanvas(kind);
+      const box = contentBox(im);
+      const p = (built.h * 0.92 * scale) / (box.bottom - box.top);
+      return { frames: [pxTexture(pxCanvas(im))], w: im.naturalWidth * p, h: im.naturalHeight * p, centerX: 0.5 };
+    });
+  }
   return memo(`prop|${kind}|${scale}`, () => {
     const built = buildPropCanvas(kind);
     return { frames: [toTexture(built.c)], w: built.w * scale, h: built.h * scale, centerX: 0.5 };

@@ -1,12 +1,17 @@
-// Menu Arenas: tudo que é luta cronometrada fora da jornada — Promoção, Bosses Diários e World Boss.
-// Cada card mostra o que custa, o que rende e o Poder recomendado; nada aqui pune derrota.
+// Menu Arenas: lutas cronometradas fora da jornada, uma sub-aba por modo (Promoção · Bosses Diários · World Boss).
+// Cada modo mostra o que fazer agora, o que falta, o que custa e o que rende; detalhes de cálculo ficam nos balões.
+import { ArtIcon, CoinIcon, PerkArt } from './artIcons';
+import { Check, Empty, Meter, Panel, Reward, StatTile, SubTabs } from './menuKit';
+import { infoTip } from './Tooltip';
+import { globalActLabel, globalActReached } from '../data/stages';
 import { useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
 import { RARITY_INFO } from '../data/constants';
 import { BAR_REWARD_GROWTH, barUnits, DAILY_ATTEMPTS, DAILY_BOSSES, DAILY_GOLD_K, DAILY_KINDS, DAILY_TIME, DAILY_XP_K } from '../data/dailyBosses';
 import type { DailyKind } from '../data/dailyBosses';
 import { dayKey, devAdvance, devOffsetMs, devResetClock, fmtLeft, nextDayAt, nextWeekAt, now } from '../data/time';
 import { WB_ATTEMPTS_PER_DAY, WB_MILESTONES, WB_RESET_WEEKDAY, WB_TIERS, WB_TIME, wbBossOf } from '../data/worldBoss';
-import { canChallenge, currentPromotion, promoActLabel, MAX_PROMOTION, nextPromotion, PROMO_MULT, PROMO_TIME, PROMOTIONS, promotionMult, promotionRank, trialBoss, trialPower } from '../data/promotions';
+import { canChallenge, currentPromotion, promoActLabel, MAX_PROMOTION, nextPromotion, PROMO_MULTS, PROMO_TIME, PROMOTIONS, promotionMult, promotionRank, trialBoss, trialPower } from '../data/promotions';
 import { powerRisk } from '../data/acts';
 import { CORES_PER_PROMO, PERKS } from '../data/talents';
 import { computeCombatPower } from '../engine/stats';
@@ -14,17 +19,38 @@ import { online } from '../services/onlineService';
 import type { RankingPage } from '../services/onlineService';
 import { useGame } from '../state/gameStore';
 import type { PlayerSaveState } from '../types';
-import { Gem, SectionTitle } from './common';
+import { Gem } from './common';
 import { fmtPower } from './Hud';
-import { Card, useResync, wbDevEnabled } from './SocialTab';
+import { useResync, wbDevEnabled } from './SocialTab';
 
 const fmt = (n: number) => Math.round(n).toLocaleString('pt-BR');
 const bars = (v: number) => `x${v.toFixed(1).replace('.', ',')}`;
 
-const x2 = (v: number) => `×${v.toFixed(2).replace('.', ',')}`;
 
-/** Card de Promoção: rank atual, próximo, bônus permanente e Poder recomendado do desafio. */
-function PromotionCard() {
+/** Pontinhos de tentativas (cheio = disponível). */
+function Pips({ left, total, color }: { left: number; total: number; color: string }) {
+  return (
+    <span className="inline-flex gap-1" aria-label={`${left} de ${total} tentativas`}>
+      {Array.from({ length: total }, (_, i) => (
+        <span key={i} className="w-3 h-3 rounded-full border" style={{ background: i < left ? color : 'transparent', borderColor: i < left ? color : 'rgba(255,255,255,.25)' }} />
+      ))}
+    </span>
+  );
+}
+
+/** Botão de ação principal das arenas (texto muda com o estado). */
+function ActionBtn({ ok, arena, onClick, children, locked }: { ok: boolean; arena: boolean; onClick: () => void; children: ReactNode; locked?: ReactNode }) {
+  return (
+    <button className={`ui-btn ui-btn-lg w-full ${ok && !arena ? 'ui-btn-gold' : 'ui-btn-ghost'}`} disabled={!ok || arena} onClick={onClick}>
+      {arena ? '⏱ Arena em andamento…' : ok ? children : locked}
+    </button>
+  );
+}
+
+// ---------------------------------------------------------------------
+//  Promoção
+// ---------------------------------------------------------------------
+function PromotionView() {
   const snap = useGame((s) => s.snap!);
   const dispatch = useGame((s) => s.dispatch);
   const { save } = snap;
@@ -34,54 +60,101 @@ function PromotionCard() {
   const power = computeCombatPower(save);
   const rec = next ? trialPower(next) : 0;
   const rk = powerRisk(power, rec);
-  const ok = canChallenge(save) && !snap.arena;
+  const ga = globalActReached(save);
+  const lvOk = !!next && save.level >= next.level;
+  const actOk = !!next && ga >= next.act;
+
   return (
-    <div className="ui-card p-3 flex flex-col gap-2" style={{ borderColor: `${(next ?? cur)?.color ?? '#4d3569'}88` }}>
-      <div className="flex items-center gap-2">
-        <span className="text-[30px]">{cur?.icon ?? '🪖'}</span>
-        <div className="flex-1">
-          <div className="ui-label">Promoção</div>
-          <div className="text-[18px] font-black" style={{ color: cur?.color ?? '#d8c9e8' }}>{cur?.name ?? 'Recruta'} <span className="text-[12px] text-[var(--ui-dim)]">· rank {rank}/{MAX_PROMOTION}</span></div>
+    <div className="grid gap-3 h-full min-h-0" style={{ gridTemplateColumns: 'minmax(0,1fr) 340px' }}>
+      <Panel title="Próxima promoção" icon="crown" scroll className="h-full" accent={(next ?? cur)?.color}>
+        {/* rank atual → próximo */}
+        <div className="flex items-center gap-3">
+          <div className="flex flex-col items-center w-[110px] shrink-0">
+            <span className="text-[40px] leading-none">{cur?.icon ?? '🪖'}</span>
+            <span className="font-black text-[15px] mt-1" style={{ color: cur?.color ?? 'var(--ui-text)' }}>{cur?.name ?? 'Recruta'}</span>
+            <span className="text-[11px] text-[var(--ui-dim)]">atual</span>
+          </div>
+          <div className="flex-1 flex flex-col gap-1.5">
+            <Meter value={rank} max={MAX_PROMOTION} color={(next ?? cur)?.color ?? '#f2c35b'} height={10} label={`${rank}/${MAX_PROMOTION}`} />
+            <div className="flex justify-center"><span className="ui-chip text-emerald-300 font-black" {...infoTip('Bônus permanente', ['Multiplica ATQ e Vida. Cada promoção soma um degrau.'])}>×{fmtX(promotionMult(rank))} ATQ e Vida</span></div>
+          </div>
+          <div className="flex flex-col items-center w-[110px] shrink-0">
+            <span className="text-[40px] leading-none" style={{ filter: next ? undefined : 'grayscale(1)' }}>{next?.icon ?? '🌌'}</span>
+            <span className="font-black text-[15px] mt-1" style={{ color: next?.color ?? 'var(--ui-dim)' }}>{next?.name ?? 'Máximo'}</span>
+            <span className="text-[11px] text-[var(--ui-dim)]">{next ? 'próxima' : '—'}</span>
+          </div>
         </div>
-        <div className="text-right">
-          <div className="ui-label">Bônus permanente</div>
-          <div className="text-[14px] font-black text-emerald-300">{x2(promotionMult(rank))} ATQ e Vida</div>
-        </div>
+
+        {next ? (
+          <div className="flex flex-col gap-3 mt-4">
+            <div>
+              <div className="ui-label mb-1.5">Requisitos</div>
+              <div className="flex flex-col gap-1.5">
+                <Check ok={lvOk} detail={`${save.level} / ${next.level}`}>Nível {next.level}</Check>
+                <Check ok={actOk} detail={actOk ? 'alcançado' : `você: ${globalActLabel(ga)}`}>{promoActLabel(next)}</Check>
+              </div>
+            </div>
+            <div>
+              <div className="ui-label mb-1.5">Desafio</div>
+              <div className="ui-card p-2.5 flex items-center gap-3">
+                <ArtIcon name="skull" size={36} />
+                <div className="flex-1 min-w-0">
+                  <div className="font-black text-[15px] truncate">{trialBoss(next).def.name}</div>
+                  <div className="text-[12px] text-[var(--ui-dim)]">derrote em {PROMO_TIME}s · perder não tem punição</div>
+                </div>
+                <div className="text-right" {...infoTip('Poder no desafio', [`Seu Poder: ${fmtPower(power)}`, `Recomendado: ${fmtPower(rec)}`, '100% ≈ luta equilibrada.'], rk.color)}>
+                  <div className="text-[12px] font-black tabular-nums" style={{ color: rk.color }}>{Math.round(rk.ratio * 100)}% · {rk.label}</div>
+                  <div className="text-[11px] tabular-nums text-[var(--ui-dim)]">⚡ {fmtPower(power)} / {fmtPower(rec)}</div>
+                </div>
+              </div>
+            </div>
+            <ActionBtn ok={canChallenge(save)} arena={!!snap.arena} onClick={() => dispatch((e) => e.startPromotionTrial())}
+              locked={`🔒 Falta: ${[!lvOk && `Nv ${next.level}`, !actOk && promoActLabel(next)].filter(Boolean).join(' e ')}`}>
+              ⚔️ Desafiar: {next.name}
+            </ActionBtn>
+          </div>
+        ) : (
+          <Empty icon="crown">Você chegou ao rank máximo.</Empty>
+        )}
+      </Panel>
+
+      <div className="flex flex-col gap-3 min-h-0">
+        {next && (
+          <Panel title="Ao vencer" icon="chest" accent="#86efac">
+            <Reward icon={<ArtIcon name="power" size={20} />}>ATQ e Vida ×{fmtX(PROMO_MULTS[rank] ?? PROMO_MULTS[PROMO_MULTS.length - 1])}</Reward>
+            <Reward icon={<ArtIcon name="core" size={20} />} color="#7dd3fc">+{CORES_PER_PROMO} Núcleos de Perk</Reward>
+            <Reward icon={<ArtIcon name="forge" size={20} />}>Upgrade máx. +{Math.min(15, 6 + rank)}</Reward>
+            <Reward icon={<ArtIcon name="pets" size={20} />}>Pets até {Math.min(10, 2 + rank)}★</Reward>
+            {PERKS.filter((pk) => pk.unlock.promo === rank + 1).map((pk) => (
+              <Reward key={pk.id} icon={<PerkArt id={pk.id} size={20} />} color={pk.color}>Perk {pk.name}</Reward>
+            ))}
+          </Panel>
+        )}
+        <Panel title="Todas as promoções" icon="ranking" scroll className="flex-1">
+          <div className="flex flex-col gap-0.5">
+            {PROMOTIONS.map((p) => {
+              const done = p.rank <= rank;
+              const isNext = next?.rank === p.rank;
+              return (
+                <div key={p.rank} className={`flex items-center gap-2 px-2 py-1 rounded-lg text-[12.5px] ${isNext ? 'bg-amber-300/10 ring-1 ring-amber-300/40' : ''}`}
+                  style={{ opacity: done || isNext ? 1 : 0.6 }}>
+                  <span className="w-6 text-center text-[16px]" style={{ filter: done || isNext ? undefined : 'grayscale(1)' }}>{p.icon}</span>
+                  <span className="flex-1 font-black truncate" style={{ color: done || isNext ? p.color : undefined }}>{p.name}</span>
+                  <span className="tabular-nums text-[11.5px] text-[var(--ui-dim)]">Nv {p.level} · {globalActLabel(p.act).replace(' · Ato ', ' ')}</span>
+                  <span className="w-4 text-center text-emerald-300 font-black">{done ? '✓' : ''}</span>
+                </div>
+              );
+            })}
+          </div>
+        </Panel>
       </div>
-      <div className="flex gap-1 justify-center">
-        {PROMOTIONS.map((p) => (
-          <span key={p.rank} title={`${p.name} · Nv ${p.level}`} className="text-[16px]" style={{ opacity: p.rank <= rank ? 1 : 0.3, filter: p.rank <= rank ? undefined : 'grayscale(1)' }}>{p.icon}</span>
-        ))}
-      </div>
-      {next ? (
-        <>
-          <div className="text-[12px] text-[var(--ui-text)] leading-snug">
-            Próximo: <b style={{ color: next.color }}>{next.icon} {next.name}</b> · requer <b>Nv {next.level}</b> e <b>{promoActLabel(next)}</b> alcançado · derrote <b>{trialBoss(next).def.name}</b> em <b>{PROMO_TIME}s</b>.
-            Perder não tem punição.
-          </div>
-          <div className="text-[12px] leading-snug flex flex-col gap-0.5">
-            <div className="ui-label">Vencer libera</div>
-            <div>⚔️ ATQ e Vida <b className="text-emerald-300">{x2(PROMO_MULT)}</b> <span className="text-[var(--ui-dim)]">(total {x2(promotionMult(rank + 1))})</span></div>
-            <div>🔨 upgrade máx. <b className="text-emerald-300">+{Math.min(15, 6 + rank)}</b> · 🐾 pets até <b className="text-emerald-300">{Math.min(10, 2 + rank)}★</b></div>
-            <div>🔷 <b className="text-sky-200">+{CORES_PER_PROMO} Núcleos de Perk</b></div>
-            {PERKS.filter((pk) => pk.unlock.promo === rank + 1).map((pk) => <div key={pk.id}>🌟 Perk <b style={{ color: pk.color }}>{pk.icon} {pk.name}</b></div>)}
-          </div>
-          <div className="flex items-center gap-2 text-[12px] font-bold">
-            <span className="text-amber-200">⚡ Seu Poder {fmtPower(power)}</span>
-            <span className="text-[var(--ui-dim)]">· Recomendado {fmtPower(rec)}</span>
-            <span className="ml-auto" style={{ color: rk.color }}>{rk.label}</span>
-          </div>
-          <button className={`ui-btn ui-btn-lg ${ok ? 'ui-btn-gold' : 'ui-btn-ghost'}`} disabled={!ok} onClick={() => dispatch((e) => e.startPromotionTrial())}>
-            {snap.arena ? '⏱ Arena em andamento…' : !canChallenge(save) ? `🔒 Requer Nv ${next.level} e ${promoActLabel(next)}` : `⚔️ Desafiar Promoção: ${next.name}`}
-          </button>
-        </>
-      ) : (
-        <div className="text-center text-amber-300 font-bold">🌌 Rank máximo alcançado!</div>
-      )}
     </div>
   );
 }
 
+// ---------------------------------------------------------------------
+//  Bosses diários
+// ---------------------------------------------------------------------
 function DailyCard({ kind }: { kind: DailyKind }) {
   const snap = useGame((s) => s.snap!);
   const engine = useGame((s) => s.engine!);
@@ -91,30 +164,43 @@ function DailyCard({ kind }: { kind: DailyKind }) {
   const sameDay = d.day === dayKey();
   const used = sameDay ? d.used[kind] : 0;
   const left = DAILY_ATTEMPTS - used;
-  const per = kind === 'gold' ? `🪙 ~${fmt(DAILY_GOLD_K * engine.bossGoldUnit())}` : `✨ ~${fmt(DAILY_XP_K * engine.xpUnit())} XP`;
+  const unit = kind === 'gold' ? DAILY_GOLD_K * engine.bossGoldUnit() : DAILY_XP_K * engine.xpUnit();
+  const what = kind === 'gold' ? 'ouro' : 'XP';
   return (
-    <Card color={def.color}>
-      <div className="flex items-center gap-2">
-        <span className="text-[28px]">{def.icon}</span>
-        <div className="flex-1 min-w-0">
-          <div className="font-black text-[15px]" style={{ color: def.color }}>{def.name}</div>
-          <div className="text-[11px] text-[var(--ui-dim)] leading-snug">{def.desc} {DAILY_TIME}s, vida infinita: cada barra zerada abre outra mais forte.</div>
+    <Panel title={def.name} accent={def.color} className="h-full" fill>
+      <div className="flex flex-col gap-3 flex-1 justify-center">
+        <div className="flex items-center gap-3">
+          <span className="text-[48px] leading-none">{def.icon}</span>
+          <div className="flex-1 min-w-0">
+            <div className="text-[13px] font-black" style={{ color: def.color }}>Só dá {kind === 'gold' ? 'OURO' : 'XP'}</div>
+            <div className="text-[12px] text-[var(--ui-dim)]">{DAILY_TIME}s · cada barra zerada vale mais</div>
+          </div>
+        </div>
+        <div className="grid grid-cols-3 gap-2">
+          <StatTile label="Tentativas" value={<Pips left={left} total={DAILY_ATTEMPTS} color={def.color} />} sub={`${left}/${DAILY_ATTEMPTS} hoje`} />
+          <StatTile label="Melhor hoje" value={bars(sameDay ? d.best[kind] : 0)} sub="barras" />
+          <StatTile label="Reset" value={fmtLeft(nextDayAt() - now())} sub="00:00" />
+        </div>
+        <div className="ui-card px-3 py-2 flex items-center gap-2 text-[13px]"
+          {...infoTip('Recompensa', [`1ª barra ≈ ${fmt(unit)} de ${what}.`, `Cada barra seguinte vale ×${BAR_REWARD_GROWTH.toFixed(2).replace('.', ',')} da anterior.`, `3 barras ≈ ${fmt(unit * barUnits(3, 0))} de ${what}.`], def.color)}>
+          {kind === 'gold' ? <CoinIcon size={22} /> : <ArtIcon name="xp" size={22} />}
+          <span className="flex-1">3 barras ≈ <b className="tabular-nums" style={{ color: def.color }}>{fmt(unit * barUnits(3, 0))}</b> de {what}</span>
+          <span className="text-[var(--ui-dim)] text-[11px]">ⓘ</span>
+        </div>
+        <div className="mt-2">
+          <ActionBtn ok={left > 0} arena={!!snap.arena} onClick={() => dispatch((e) => e.startDailyBoss(kind))} locked={`Volte em ${fmtLeft(nextDayAt() - now())}`}>
+            ⚔️ Desafiar ({left} restante{left === 1 ? '' : 's'})
+          </ActionBtn>
         </div>
       </div>
-      <div className="grid grid-cols-3 gap-1 text-[11px] text-center">
-        <div className="ui-chip justify-center py-1">🎟 {left}/{DAILY_ATTEMPTS} hoje</div>
-        <div className="ui-chip justify-center py-1" title="Melhor avanço de hoje (barras)">🏁 {bars(sameDay ? d.best[kind] : 0)}</div>
-        <div className="ui-chip justify-center py-1" title="Próximo reset (00:00 de Brasília)">⏳ {fmtLeft(nextDayAt() - now())}</div>
-      </div>
-      <div className="text-[11px] text-[var(--ui-dim)]">1ª barra ≈ {per} · cada barra seguinte vale ×{BAR_REWARD_GROWTH.toFixed(2).replace('.', ',')} · 3 barras ≈ {per.split(' ')[0]} ×{barUnits(3, 0).toFixed(1).replace('.', ',')}</div>
-      <button className={`ui-btn ${left > 0 && !snap.arena ? 'ui-btn-gold' : 'ui-btn-ghost'}`} disabled={left <= 0 || !!snap.arena} onClick={() => dispatch((e) => e.startDailyBoss(kind))}>
-        {snap.arena ? '⏱ Arena em andamento…' : left > 0 ? `⚔️ Desafiar (${left} restante${left === 1 ? '' : 's'})` : 'Volte amanhã'}
-      </button>
-    </Card>
+    </Panel>
   );
 }
 
-function WorldBossCard() {
+// ---------------------------------------------------------------------
+//  World Boss
+// ---------------------------------------------------------------------
+function WorldBossView() {
   const snap = useGame((s) => s.snap!);
   const dispatch = useGame((s) => s.dispatch);
   const resync = useResync();
@@ -129,66 +215,106 @@ function WorldBossCard() {
     online.getRanking({ category: 'worldBoss', base: 'all' }, 1).then((r) => { if (alive) { setMe(r.me); setTotal(r.total); } });
     return () => { alive = false; };
   }, [w.damage, w.week]);
-  const next = WB_MILESTONES[w.milestones];
   const pend = w.pending;
   return (
-    <Card color={boss.color}>
-      <div className="flex items-center gap-2">
-        <span className="text-[30px]">🌍</span>
-        <div className="flex-1 min-w-0">
-          <div className="ui-label">World Boss da semana</div>
-          <div className="font-black text-[16px]" style={{ color: boss.color }}>{boss.name}</div>
-          <div className="text-[11px] text-[var(--ui-dim)]">Vida infinita · {WB_TIME}s · {WB_ATTEMPTS_PER_DAY} tentativas por dia · reseta segunda 00:00 (em {fmtLeft(nextWeekAt(WB_RESET_WEEKDAY) - now())})</div>
-        </div>
-      </div>
-      {pend && (
-        <div className="ui-card p-2 flex items-center gap-2" style={{ boxShadow: `inset 0 0 0 2px ${WB_TIERS[pend.tier].color}` }}>
-          <span className="text-[24px]">{WB_TIERS[pend.tier].icon}</span>
-          <div className="flex-1 text-[12px]">Semana de {pend.week.split('-').reverse().join('/')}: você ficou em <b>{pend.rank}º</b> de {pend.total} · <b style={{ color: WB_TIERS[pend.tier].color }}>{WB_TIERS[pend.tier].label}</b></div>
-          <button className="ui-btn ui-btn-gold ui-btn-sm" onClick={() => dispatch((e) => e.claimWorldBossReward())}>Resgatar</button>
-        </div>
-      )}
-      <div className="grid grid-cols-2 gap-1 text-[12px]">
-        <div className="ui-chip py-1">💥 Dano na semana: <b className="ml-1">{fmtPower(Math.round(w.damage))}</b></div>
-        <div className="ui-chip py-1">🏁 Barras somadas: <b className="ml-1">{w.bars}</b></div>
-        <div className="ui-chip py-1">⭐ Melhor tentativa: <b className="ml-1">{bars(w.bestBars)}</b></div>
-        <div className="ui-chip py-1">🏆 Posição: <b className="ml-1">{me ? `${me.rank}º de ${total}` : '—'}</b></div>
-      </div>
-      <div className="text-[12px]">
-        <div className="ui-label mb-0.5">Marcos da semana ({w.milestones}/{WB_MILESTONES.length})</div>
-        {next ? (
-          <div className="flex items-center gap-2">
-            <div className="ui-bar h-2.5 flex-1"><div className="ui-fill" style={{ width: `${Math.min(100, (w.bars / next.bars) * 100)}%`, background: 'linear-gradient(#93c5fd,#2563eb)' }} /></div>
-            <span className="text-[11px] whitespace-nowrap">{w.bars}/{next.bars} barras → {next.mats.map((m) => <span key={m.rarity} className="inline-flex items-center gap-0.5 ml-1"><Gem color={RARITY_INFO[m.rarity].color} size={9} />{m.n}</span>)} + ouro/XP</span>
+    <div className="grid gap-3 h-full min-h-0" style={{ gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)' }}>
+      <Panel title="Boss da semana" icon="arenas" accent={boss.color} className="h-full" fill>
+        <div className="flex flex-col gap-3 flex-1">
+          {pend && (
+            <div className="ui-card p-2.5 flex items-center gap-2.5 ui-anim-in" style={{ boxShadow: `inset 0 0 0 2px ${WB_TIERS[pend.tier].color}` }}>
+              <span className="text-[30px]">{WB_TIERS[pend.tier].icon}</span>
+              <div className="flex-1 text-[13px]"><b style={{ color: WB_TIERS[pend.tier].color }}>{WB_TIERS[pend.tier].label}</b> na semana passada · {pend.rank}º de {pend.total}</div>
+              <button className="ui-btn ui-btn-gold" onClick={() => dispatch((e) => e.claimWorldBossReward())}>Resgatar</button>
+            </div>
+          )}
+          <div className="flex items-center gap-3">
+            <span className="text-[52px] leading-none">🌍</span>
+            <div className="flex-1 min-w-0">
+              <div className="font-black text-[22px] truncate" style={{ color: boss.color }}>{boss.name}</div>
+              <div className="text-[12px] text-[var(--ui-dim)]">vida infinita · {WB_TIME}s por tentativa</div>
+            </div>
           </div>
-        ) : <div className="text-amber-300 font-bold">Todos os marcos da semana concluídos!</div>}
-      </div>
-      <div className="text-[11px] text-[var(--ui-dim)]">Cada tentativa dá ouro e XP pelas barras tiradas. No reset: {(['top1', 'top10', 'top50', 'part'] as const).map((t) => `${WB_TIERS[t].icon} ${WB_TIERS[t].label}`).join(' · ')}.</div>
-      <button className={`ui-btn ${left > 0 && !snap.arena ? 'ui-btn-gold' : 'ui-btn-ghost'}`} disabled={left <= 0 || !!snap.arena} onClick={() => dispatch((e) => e.startWorldBoss())}>
-        {snap.arena ? '⏱ Arena em andamento…' : left > 0 ? `🌍 Enfrentar (${left}/${WB_ATTEMPTS_PER_DAY} hoje)` : `Volte amanhã (em ${fmtLeft(nextDayAt() - now())})`}
-      </button>
-      {wbDevEnabled() && (
-        <div className="flex gap-1.5">
-          <button className="ui-btn ui-btn-blue ui-btn-sm flex-1" title="Adianta o relógio do jogo até a próxima segunda 00:00 (teste)"
-            onClick={async () => { devAdvance(nextWeekAt(WB_RESET_WEEKDAY) - now() + 1000); await resync(); }}>⏩ Simular fim da semana</button>
-          <button className="ui-btn ui-btn-blue ui-btn-sm" title="Adianta 1 dia (novas tentativas)" onClick={async () => { devAdvance(nextDayAt() - now() + 1000); await resync(); }}>+1 dia</button>
-          {devOffsetMs() !== 0 && <button className="ui-btn ui-btn-ghost ui-btn-sm" title={`Relógio adiantado ${fmtLeft(devOffsetMs())}`} onClick={async () => { devResetClock(); await resync(); }}>Relógio real</button>}
+          <div className="grid grid-cols-2 gap-2">
+            <StatTile label="Tentativas hoje" value={<Pips left={left} total={WB_ATTEMPTS_PER_DAY} color={boss.color} />} sub={`${left}/${WB_ATTEMPTS_PER_DAY}`} />
+            <StatTile label="Nova semana em" value={fmtLeft(nextWeekAt(WB_RESET_WEEKDAY) - now())} sub="segunda 00:00" />
+          </div>
+          <div className="flex items-center gap-1.5 flex-wrap text-[12px]" {...infoTip('Prêmios do fim da semana', (['top1', 'top10', 'top50', 'part'] as const).map((t) => `${WB_TIERS[t].icon} ${WB_TIERS[t].label}: ouro, XP e materiais`), '#93c5fd')}>
+            <span className="ui-label">Prêmio semanal</span>
+            {(['top1', 'top10', 'top50', 'part'] as const).map((t) => <span key={t} className="ui-chip">{WB_TIERS[t].icon} {WB_TIERS[t].label}</span>)}
+          </div>
+          <div className="mt-auto flex flex-col gap-1.5">
+            <ActionBtn ok={left > 0} arena={!!snap.arena} onClick={() => dispatch((e) => e.startWorldBoss())} locked={`Volte em ${fmtLeft(nextDayAt() - now())}`}>
+              🌍 Enfrentar ({left}/{WB_ATTEMPTS_PER_DAY} hoje)
+            </ActionBtn>
+            {wbDevEnabled() && (
+              <div className="flex gap-1.5 opacity-70 hover:opacity-100">
+                <button className="ui-btn ui-btn-ghost ui-btn-sm flex-1" {...infoTip('Teste', ['Adianta o relógio do jogo até a próxima segunda 00:00.'])}
+                  onClick={async () => { devAdvance(nextWeekAt(WB_RESET_WEEKDAY) - now() + 1000); await resync(); }}>⏩ fim da semana</button>
+                <button className="ui-btn ui-btn-ghost ui-btn-sm" {...infoTip('Teste', ['Adianta 1 dia (novas tentativas).'])} onClick={async () => { devAdvance(nextDayAt() - now() + 1000); await resync(); }}>+1 dia</button>
+                {devOffsetMs() !== 0 && <button className="ui-btn ui-btn-ghost ui-btn-sm" {...infoTip('Teste', [`Relógio adiantado ${fmtLeft(devOffsetMs())}.`])} onClick={async () => { devResetClock(); await resync(); }}>relógio real</button>}
+              </div>
+            )}
+          </div>
         </div>
-      )}
-    </Card>
+      </Panel>
+
+      <div className="flex flex-col gap-3 min-h-0">
+        <Panel title="Sua semana" icon="ranking">
+          <div className="grid grid-cols-2 gap-2">
+            <StatTile icon="frenzy" label="Dano" value={fmtPower(Math.round(w.damage))} />
+            <StatTile icon="ranking" label="Posição" value={me ? `${me.rank}º` : '—'} sub={me ? `de ${total}` : undefined} />
+            <StatTile icon="arenas" label="Barras somadas" value={w.bars} />
+            <StatTile icon="perks" label="Melhor tentativa" value={bars(w.bestBars)} />
+          </div>
+        </Panel>
+        <Panel title={`Marcos da semana · ${w.milestones}/${WB_MILESTONES.length}`} icon="chest" scroll className="flex-1" accent="#93c5fd">
+          <div className="flex flex-col gap-1">
+            {WB_MILESTONES.map((m, i) => {
+              const done = i < w.milestones;
+              const cur = i === w.milestones;
+              return (
+                <div key={i} className={`flex items-center gap-2 px-2 py-1.5 rounded-lg ${cur ? 'bg-sky-400/10 ring-1 ring-sky-300/40' : ''}`} style={{ opacity: done || cur ? 1 : 0.55 }}>
+                  <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-black shrink-0 ${done ? 'bg-emerald-400 text-[#06281a]' : 'bg-white/10 text-[var(--ui-dim)]'}`}>{done ? '✓' : i + 1}</span>
+                  <span className="w-[72px] text-[12.5px] font-black tabular-nums shrink-0">{m.bars} barras</span>
+                  <span className="flex-1 min-w-0">{cur ? <Meter value={w.bars} max={m.bars} color="#60a5fa" height={6} /> : null}</span>
+                  <span className="flex items-center gap-1.5 text-[12px] shrink-0">
+                    {m.mats.map((x) => <span key={x.rarity} className="inline-flex items-center gap-0.5 tabular-nums"><Gem color={RARITY_INFO[x.rarity].color} size={10} />{x.n}</span>)}
+                    <CoinIcon size={13} />
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </Panel>
+      </div>
+    </div>
   );
 }
 
+const fmtX = (v: number) => v.toFixed(2).replace('.', ',');
 
 export function ArenasTab() {
+  const save = useGame((s) => s.snap!.save);
+  const today = dayKey();
+  const dailyLeft = DAILY_KINDS.reduce((a, k) => a + DAILY_ATTEMPTS - (save.daily.day === today ? save.daily.used[k] : 0), 0);
+  const wbLeft = WB_ATTEMPTS_PER_DAY - (save.worldBoss.day === today ? save.worldBoss.usedToday : 0);
+  const [view, setView] = useState<'promo' | 'daily' | 'wb'>(() => (canChallenge(save) ? 'promo' : save.worldBoss.pending ? 'wb' : dailyLeft > 0 ? 'daily' : 'promo'));
   return (
-    <div className="flex flex-col gap-2.5">
-      <SectionTitle>Promoção</SectionTitle>
-      <PromotionCard />
-      <SectionTitle>Bosses Diários</SectionTitle>
-      {DAILY_KINDS.map((k) => <DailyCard key={k} kind={k} />)}
-      <SectionTitle>World Boss</SectionTitle>
-      <WorldBossCard />
+    <div className="flex flex-col gap-3 h-full min-h-0">
+      <SubTabs value={view} onChange={setView} label="Modos de arena" items={[
+        ['promo', 'Promoção', 'crown', canChallenge(save) ? '!' : undefined],
+        ['daily', 'Bosses diários', 'skull', dailyLeft > 0 ? String(dailyLeft) : undefined],
+        ['wb', 'World Boss', 'arenas', save.worldBoss.pending ? '!' : wbLeft > 0 ? String(wbLeft) : undefined],
+      ]} />
+      <div className="flex-1 min-h-0">
+        {view === 'promo' && <PromotionView />}
+        {view === 'daily' && (
+          <div className="grid gap-3 h-full min-h-0" style={{ gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)' }}>
+            {DAILY_KINDS.map((k) => <DailyCard key={k} kind={k} />)}
+          </div>
+        )}
+        {view === 'wb' && <WorldBossView />}
+      </div>
     </div>
   );
 }

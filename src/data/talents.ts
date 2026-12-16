@@ -36,6 +36,8 @@ export interface PerkDef {
   desc: (v: number[], save: PlayerSaveState) => string;
   /** mecânica extra liberada em cada Despertar (índice 1 = Despertar I) */
   awaken?: Record<number, string>;
+  /** para de subir quando todos os efeitos batem o teto (não gasta núcleo à toa) */
+  maxAtCap?: boolean;
   flavor: string;
   unlock: PerkUnlock;
 }
@@ -83,11 +85,11 @@ export const PERKS: PerkDef[] = [
     awaken: { 2: 'salva você 2 vezes por run (antes 1)' }, flavor: 'Sobrevive a um erro por run.' },
   // ---------------- passivas (sem slot, sempre ativas) ----------------
   { id: 'fortune', kind: 'passive', name: 'Fortuna', icon: '💰', color: '#facc15', unlock: { level: 1 },
-    effects: [{ effect: 'goldPct', per: 0.04 }],
-    desc: (v) => `+${pct(v[0])} de ouro`, flavor: 'Mais treino por minuto.' },
+    effects: [{ effect: 'goldPct', per: 0.015, cap: 0.1 }], maxAtCap: true, // teto 10% (rank 6)
+    desc: (v) => `+${pct(v[0])} de ouro${v[0] >= 0.1 ? ' (máx.)' : ''}`, flavor: 'Mais treino por minuto.' },
   { id: 'wisdom', kind: 'passive', name: 'Sabedoria', icon: '📚', color: '#c4b5fd', unlock: { level: 10 },
-    effects: [{ effect: 'xpPct', per: 0.03 }],
-    desc: (v) => `+${pct(v[0])} de XP`, flavor: 'Níveis (e núcleos) mais rápido.' },
+    effects: [{ effect: 'xpPct', per: 0.01, cap: 0.1 }], maxAtCap: true, // teto 10% (rank 8)
+    desc: (v) => `+${pct(v[0])} de XP${v[0] >= 0.1 ? ' (máx.)' : ''}`, flavor: 'Níveis (e núcleos) mais rápido.' },
   { id: 'recycle', kind: 'passive', name: 'Reciclagem', icon: '♻️', color: '#34d399', unlock: { act: 2 },
     effects: [{ effect: 'salvageBonus', per: 0.1 }],
     desc: (v) => `+${pct(v[0])} de materiais ao quebrar itens`, flavor: 'Mais upgrades e forja.' },
@@ -145,6 +147,14 @@ export function perkValues(p: PerkDef, r: number): number[] {
   const m = awakenMult(r);
   return p.effects.map((e) => (e.cap !== undefined ? Math.min(e.cap, e.per * r * m) : e.per * r * m));
 }
+
+/** Rank máximo do perk (Infinity = sem limite): o primeiro rank em que todos os efeitos batem o teto. */
+export function perkMaxRank(p: PerkDef): number {
+  if (!p.maxAtCap) return Infinity;
+  for (let r = 1; r <= 500; r++) if (p.effects.every((e, i) => e.cap !== undefined && perkValues(p, r)[i] >= e.cap - 1e-9)) return r;
+  return Infinity;
+}
+export const perkMaxed = (save: PlayerSaveState, p: PerkDef) => perkRank(save, p.id) >= perkMaxRank(p);
 
 /** Perks valendo agora: combate nos slots abertos + todas as passivas aprendidas. */
 export function activePerks(save: PlayerSaveState): string[] {
@@ -229,7 +239,7 @@ export function allocatePerks(save: PlayerSaveState, combatOrder: string[], pass
   ];
   for (let guard = 0; guard < 2000; guard++) {
     const free = freeTalentPoints(save);
-    const best = cands.filter((c) => rankCost(perkRank(save, c.id)) <= free)
+    const best = cands.filter((c) => rankCost(perkRank(save, c.id)) <= free && !perkMaxed(save, PERK_BY_ID[c.id]))
       .sort((a, b) => (perkRank(save, a.id) + 1) / a.w - (perkRank(save, b.id) + 1) / b.w)[0];
     if (!best) break;
     p.ranks[best.id] = perkRank(save, best.id) + 1;

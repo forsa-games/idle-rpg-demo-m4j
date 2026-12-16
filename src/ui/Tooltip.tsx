@@ -29,6 +29,36 @@ export function tip(render: () => ReactNode) {
 }
 export const hideTip = () => useTip.setState({ render: null, anchor: null });
 
+/**
+ * Balão simples: título + linhas curtas (substitui `title="..."` com informação rica).
+ * Também devolve aria-label, para leitores de tela.
+ */
+export function infoTip(title: ReactNode, lines: ReactNode[] = [], color = '#f2c35b', aria?: string) {
+  return {
+    ...tip(() => (
+      <TipBox color={color} width={260}>
+        <div className="font-black text-[14px]" style={{ color }}>{title}</div>
+        {lines.filter(Boolean).map((l, i) => <div key={i} className="text-[12px] text-[var(--ui-text)] leading-snug">{l}</div>)}
+      </TipBox>
+    )),
+    ...(aria ?? (typeof title === 'string' ? title : undefined) ? { 'aria-label': aria ?? (title as string) } : {}),
+  };
+}
+
+/** Troca de um `title=` simples: mostra o texto no TooltipLayer (vazio = nada). "Título: resto" vira título + linha. */
+export function tipIf(text: string | false | null | undefined, color = '#f2c35b') {
+  if (!text) return {};
+  const k = text.indexOf(': ');
+  const head = k > 0 && k < 40 ? text.slice(0, k) : text;
+  const body = k > 0 && k < 40 ? [text.slice(k + 2)] : [];
+  return tip(() => (
+    <TipBox color={color} width={260}>
+      <div className="font-black text-[13.5px]" style={{ color }}>{head}</div>
+      {body.map((l, i) => <div key={i} className="text-[12px] text-[var(--ui-text)] leading-snug">{l}</div>)}
+    </TipBox>
+  ));
+}
+
 export function TooltipLayer() {
   const { render, anchor, x, y } = useTip();
   useGame((s) => s.snap); // redesenha com o jogo (upgrade, equipar...)
@@ -84,7 +114,7 @@ export function equippedFor(item: Item, save: PlayerSaveState): Item | null {
 
 const statText = (k: StatKey, v: number) => `+${fmtStat(k, v)}`;
 
-export function TipBox({ color, children, width = 270 }: { color: string; children: ReactNode; width?: number }) {
+export function TipBox({ color, children, width = 270 }: { color: string; children: ReactNode; width?: number | string }) {
   return (
     <div className="ui-panel p-3 flex flex-col gap-1.5" style={{ width, boxShadow: `inset 0 0 0 2px ${color}, 0 10px 30px rgba(0,0,0,.65)` }}>
       {children}
@@ -92,7 +122,7 @@ export function TipBox({ color, children, width = 270 }: { color: string; childr
   );
 }
 
-export function ItemTip({ item: given, hint }: { item: Item; hint?: string }) {
+export function ItemTip({ item: given, hint, width }: { item: Item; hint?: string; width?: number | string }) {
   const save = useGame((s) => s.snap!.save);
   // pega a versão atual do item (upgrade feito com o balão aberto)
   const item = save.inventory.find((i) => i.id === given.id) ?? Object.values(save.equipment).find((i) => i?.id === given.id) ?? given;
@@ -109,7 +139,7 @@ export function ItemTip({ item: given, hint }: { item: Item; hint?: string }) {
   const dPower = power - (cur ? itemScore(cur, save.classId) : 0);
 
   return (
-    <TipBox color={c}>
+    <TipBox color={c} width={width}>
       <div className="flex items-start justify-between gap-2">
         <div className="font-black text-[17px] leading-tight ui-shadow-text" style={{ color: c }}>
           {item.name}{item.upgrade > 0 && <span className="text-amber-300"> +{item.upgrade}</span>}

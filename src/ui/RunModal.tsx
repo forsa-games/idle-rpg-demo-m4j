@@ -6,6 +6,8 @@
 //   3. Barra de Idle (1 linha): o que fazer sozinho ao vencer / cair.
 //  Sem checkpoints e sem custo: qualquer fase liberada pode ser farmada.
 // =====================================================================
+import { tipIf } from './Tooltip';
+import { ArtIcon } from './artIcons';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { actDef, isActUnlocked, maxUnlockedAct, powerRisk, recommendedStage } from '../data/acts';
@@ -61,23 +63,23 @@ export function RunModal() {
   const actHead = actDef(actFirst);
 
   const head = status === 'dead'
-    ? { icon: '💀', title: 'Você caiu!', color: '#fb7185', sub: `em ${snap.progress.toFixed(0)}% da fase ${stageLabel(current.id)}` }
+    ? { icon: 'skull', title: 'Você caiu!', color: '#fb7185', sub: `em ${snap.progress.toFixed(0)}% da fase ${stageLabel(current.id)}` }
     : status === 'cleared'
-      ? { icon: '🏆', title: current.isActBoss ? 'Ato concluído!' : `Fase ${current.short} concluída!`, color: '#f5c451', sub: `${current.bossName} derrotado · ${stageLabel(current.id)}` }
-      : { icon: '🗺️', title: 'Viajar', color: '#a5f3fc', sub: 'a run atual termina ao viajar' };
+      ? { icon: 'ranking', title: current.isActBoss ? 'Ato concluído!' : `Fase ${current.short} concluída!`, color: '#f5c451', sub: `${current.bossName} derrotado · ${stageLabel(current.id)}` }
+      : { icon: 'map', title: 'Viajar', color: '#a5f3fc', sub: 'a run atual termina ao viajar' };
 
   return (
     <div className="absolute inset-0 z-30 flex items-center justify-center overflow-y-auto py-3" style={{ background: 'radial-gradient(circle, rgba(10,5,15,.55), rgba(10,5,15,.9))' }}>
-      <div className="ui-panel ui-panel-gold p-4 w-[760px] max-w-[96vw] flex flex-col gap-3 ui-anim-in">
+      <div role="dialog" aria-modal="true" aria-label={head.title} className="ui-panel ui-panel-gold p-4 w-[760px] max-w-[96vw] flex flex-col gap-3 ui-anim-in">
         {/* cabeçalho */}
         <div className="flex items-center gap-3">
-          <div className="text-[38px] leading-none ui-float" style={{ filter: 'drop-shadow(0 3px 0 #000)' }}>{head.icon}</div>
+          <div className="ui-float" style={{ filter: 'drop-shadow(0 3px 0 #000)' }}><ArtIcon name={head.icon} size={46} /></div>
           <div className="flex-1 min-w-0">
             <h2 className="text-[25px] font-black ui-shadow-text leading-tight" style={{ color: head.color }}>{head.title}</h2>
             <div className="text-[13px] text-[var(--ui-dim)]">{head.sub}</div>
           </div>
           <span className="ui-chip text-[14px] font-black text-amber-200 pl-2.5">🪙 {fmt(save.gold)}</span>
-          {status === 'choosing' && save.run && <button className="ui-btn ui-btn-danger ui-btn-sm" onClick={() => dispatch((e) => e.cancelRestart())} title="Voltar à run">✕</button>}
+          {status === 'choosing' && save.run && <button className="ui-btn ui-btn-danger ui-btn-sm" onClick={() => dispatch((e) => e.cancelRestart())} aria-label="Voltar à run" {...tipIf('Voltar à run')}>✕</button>}
         </div>
 
         {/* 1. banner de continuação */}
@@ -124,7 +126,7 @@ export function RunModal() {
               const a = actDef(g1);
               return (
                 <button key={n} disabled={!unlocked} onClick={() => setSel({ diff, act: n })}
-                  title={`Ato ${roman(n)} — ${BIOME_BY_ID[a.biome].name}`}
+                  {...tipIf(`Ato ${roman(n)} — ${BIOME_BY_ID[a.biome].name}`)}
                   className={`ui-btn ui-btn-sm !px-0 flex flex-col items-center leading-tight py-1 ${n === actNo ? 'ui-btn-gold' : 'ui-btn-ghost'}`}
                   style={{ opacity: unlocked ? 1 : 0.45 }}>
                   <span className="text-[16px]">{unlocked ? BIOME_BY_ID[a.biome].icon : '🔒'}</span>
@@ -135,8 +137,8 @@ export function RunModal() {
           </div>
           <div className="flex flex-wrap items-center gap-1.5 text-[12px]">
             <span className="ui-chip pl-2 font-bold">{BIOME_BY_ID[actHead.biome].icon} {BIOME_BY_ID[actHead.biome].name}</span>
-            <span className="ui-chip pl-2 font-bold text-amber-200" title="Ouro dos monstros em relação ao Fácil I-1">🪙 ×{fmtK(Math.round(actHead.goldMult))}</span>
-            <span className="ui-chip pl-2 font-bold text-sky-200">💎 Raro+ {Math.round(rarePlus(actHead))}% · chefe do ato {Math.round(rarePlus(actDef(stageIndex(diff, actNo, STAGES_PER_ACT))))}%</span>
+            <span className="ui-chip pl-2 font-bold text-amber-200" {...tipIf('Ouro dos monstros em relação ao Fácil I-1')}>🪙 ×{fmtK(Math.round(actHead.goldMult))}</span>
+            <span className="ui-chip pl-2 font-bold text-sky-200"><ArtIcon name="chest" size={15} /> Raro+ {Math.round(rarePlus(actHead))}% · chefe do ato {Math.round(rarePlus(actDef(stageIndex(diff, actNo, STAGES_PER_ACT))))}%</span>
           </div>
           <div className="grid grid-cols-5 gap-2">
             {Array.from({ length: STAGES_PER_ACT }, (_, i) => i + 1).map((st) => {
@@ -152,9 +154,9 @@ export function RunModal() {
                   title={!unlocked ? 'Vença a fase anterior para liberar' : `Começar ${stageLabel(g)}`}
                   className="rounded-xl border flex flex-col items-center gap-0.5 pt-1.5 pb-1.5 transition-transform enabled:hover:-translate-y-0.5 enabled:hover:brightness-125"
                   style={{ borderColor: cur ? 'var(--ui-gold)' : a.isActBoss ? '#f06b6b88' : 'var(--ui-line)', background: unlocked ? (a.isActBoss ? 'rgba(240,107,107,.12)' : 'rgba(255,255,255,.06)') : 'rgba(0,0,0,.25)', opacity: unlocked ? 1 : 0.5 }}>
-                  <span className="text-[20px] leading-none">{!unlocked ? '🔒' : a.isActBoss ? '👑' : done ? '✔' : '⚔️'}</span>
+                  <span className="h-[26px] flex items-center" style={{ opacity: unlocked ? 1 : 0.5 }}>{a.isActBoss ? <ArtIcon name="skull" size={26} /> : done ? <ArtIcon name="crown" size={24} /> : <ArtIcon name="arenas" size={24} />}</span>
                   <span className="text-[14px] font-black">{a.isActBoss ? 'Chefe' : `Fase ${st}`}</span>
-                  <span className="text-[11px] font-black text-amber-200" title="Poder recomendado (grupos + chefe)">⚡ {fmtK(rec)}</span>
+                  <span className="text-[11px] font-black text-amber-200" {...tipIf('Poder recomendado (grupos + chefe)')}><span className="inline-flex items-center gap-0.5"><ArtIcon name="power" size={12} />{fmtK(rec)}</span></span>
                   <span className="text-[10px] font-black px-1.5 rounded-full" style={{ color: rk.color, background: rk.color + '22' }}>{rk.label}</span>
                 </button>
               );
@@ -164,14 +166,14 @@ export function RunModal() {
 
         {/* 3. barra de idle (1 linha) */}
         <div className="ui-card px-2 py-1.5 flex items-center gap-1.5 whitespace-nowrap">
-          <span className="text-[12px] font-black text-amber-200" title="Ao vencer o chefe">👑</span>
+          <span className="text-[12px] font-black text-amber-200" {...tipIf('Ao vencer o chefe')}>👑</span>
           <Seg value={idle.onBoss} onChange={(v) => dispatch((e) => e.setIdle({ onBoss: v }))}
             options={[['advance', '♾ Avançar fases'], ['farm', '🔁 Farmar esta fase']]} />
-          <span className="text-[12px] font-black text-rose-300 ml-1" title="Ao cair">💀</span>
+          <span className="text-[12px] font-black text-rose-300 ml-1" {...tipIf('Ao cair')}>💀</span>
           <Seg value={idle.onDeath} onChange={(v) => dispatch((e) => e.setIdle({ onDeath: v }))}
             options={[['back', '↩ Voltar 1 fase'], ['retry', '🔁 Repetir a fase']]} />
           <button className={`ui-btn ui-btn-sm ml-auto ${save.settings.autoRun ? 'ui-btn-primary' : 'ui-btn-ghost'}`}
-            onClick={() => dispatch((e) => e.setSettings({ autoRun: !save.settings.autoRun }))} title="Continuar sozinho após cair ou vencer">
+            onClick={() => dispatch((e) => e.setSettings({ autoRun: !save.settings.autoRun }))} {...tipIf('Continuar sozinho após cair ou vencer')}>
             Auto: {save.settings.autoRun ? 'ON' : 'OFF'}
           </button>
         </div>

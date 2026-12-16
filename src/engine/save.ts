@@ -2,13 +2,14 @@ import { LEGACY_NORMAL_KEY, SAVE_VERSION, saveKeyFor } from '../data/constants';
 import { EQUIP_SLOTS } from '../types';
 import type { BaseClassId, BiomeId, Equipment, GameMode, PlayerSaveState, Rarity } from '../types';
 import { generateItem } from './items';
-import { allocatePerks, AUTO_PERKS, emptyPerks, PERK_BY_ID } from '../data/talents';
+import { allocatePerks, AUTO_PERKS, emptyPerks, PERK_BY_ID, perkMaxRank, PERKS } from '../data/talents';
 import { CLASSES } from '../data/classes';
 import { legacyAttrCostAt } from '../data/attributes';
 import { dayKey, weekKey } from '../data/time';
 import { WB_RESET_WEEKDAY } from '../data/worldBoss';
 import { emptyPets } from '../data/pets';
 import { posToStage } from '../data/stages';
+import { legacyEcoRefund } from '../data/attributes';
 
 /**
  * v15: 3 atributos (Principal / Agilidade / Vitalidade) e raridades novas.
@@ -195,6 +196,20 @@ export function loadSave(): PlayerSaveState | null {
     if (data.version === 20) { migrateV21(data); data.version = 21; }
     // v22: 4 dificuldades × 10 atos × 10 fases (sem checkpoints) — o progresso vira a fase equivalente
     if (data.version === 21) { migrateV22(data); data.version = 22; }
+    // v23: trilhas de ouro/XP saíram do treino — devolve o ouro gasto nelas
+    if (data.version === 22) {
+      data.gold = (data.gold ?? 0) + legacyEcoRefund(data);
+      if (data.attributes) { data.attributes.gold = 0; data.attributes.xp = 0; }
+      data.version = 23;
+    }
+    // v24: Fortuna e Sabedoria com teto de 10% — ranks acima do máximo voltam como núcleos
+    if (data.version === 23) {
+      for (const p of PERKS) {
+        const max = perkMaxRank(p);
+        if (data.perks?.ranks && (data.perks.ranks[p.id] ?? 0) > max) data.perks.ranks[p.id] = max;
+      }
+      data.version = 24;
+    }
     if (data.version !== SAVE_VERSION) return null;
     return data;
   } catch {

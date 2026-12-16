@@ -31,10 +31,22 @@ export const TRACKS: TrackDef[] = [
   { key: 'def', icon: '🛡️', color: '#93c5fd', base: 30, growth: 1.075, kind: 'mult', per: 0.015, m25: 0.05 },
   { key: 'critDmg', icon: '💥', color: '#fbbf24', base: 50, growth: 1.08, kind: 'add', per: 0.02, m25: 0.1 },
   { key: 'atkSpeed', icon: '⚡', color: '#fde047', base: 80, growth: 1.1, max: 100, kind: 'add', per: 0.01, m25: 0.05 },
+];
+/**
+ * Trilhas de economia (ouro/XP) foram REMOVIDAS do treino (playtest: deixavam o VIP e os perks sem graça).
+ * Ficam aqui só para calcular o reembolso dos níveis já comprados (save v23).
+ */
+const LEGACY_ECO: TrackDef[] = [
   { key: 'gold', icon: '🪙', color: '#facc15', base: 60, growth: 1.085, kind: 'eco', per: 0.03, m25: 0.15 },
   { key: 'xp', icon: '📚', color: '#c4b5fd', base: 90, growth: 1.09, kind: 'eco', per: 0.02, m25: 0.1 },
 ];
-export const TRACK_BY_KEY = Object.fromEntries(TRACKS.map((t) => [t.key, t])) as Record<AttrKey, TrackDef>;
+export const TRACK_BY_KEY = Object.fromEntries([...TRACKS, ...LEGACY_ECO].map((t) => [t.key, t])) as Record<AttrKey, TrackDef>;
+/** Ouro gasto nas antigas trilhas de economia (devolvido na migração). */
+export function legacyEcoRefund(save: PlayerSaveState) {
+  let gold = 0;
+  for (const t of LEGACY_ECO) for (let i = 0; i < (save.attributes?.[t.key] ?? 0); i++) gold += Math.round(t.base * Math.pow(t.growth, i));
+  return gold;
+}
 
 export function trackLabel(key: AttrKey, base: BaseClassId) {
   return ({ atk: base === 'mage' ? 'Magia' : 'Ataque', hp: 'Vida', def: 'Defesa', critDmg: 'Dano Crítico', atkSpeed: 'Vel. Ataque', gold: 'Fortuna (+Ouro)', xp: 'Sabedoria (+XP)' } as const)[key];
@@ -95,14 +107,12 @@ export function trackDesc(key: AttrKey, base: BaseClassId) {
   }
 }
 
-/** Bônus de ouro/XP do treino. */
-export const trainingEco = (save: PlayerSaveState, key: 'gold' | 'xp') => trackValue(key, trackLevel(save, key));
 
 /** Pesos da compra automática (simulador / botão Auto): custo ÷ peso decide a próxima trilha. */
 export const AUTO_BUILD: Record<BaseClassId, Partial<Record<AttrKey, number>>> = {
-  swordsman: { atk: 3, hp: 2.2, def: 1.6, critDmg: 1.2, atkSpeed: 1, gold: 1.2, xp: 0.8 },
-  mage: { atk: 3.2, hp: 2, def: 1.2, critDmg: 1.4, atkSpeed: 0.8, gold: 1.2, xp: 0.8 },
-  archer: { atk: 3, hp: 2, def: 1.2, critDmg: 1.6, atkSpeed: 1.2, gold: 1.2, xp: 0.8 },
+  swordsman: { atk: 3, hp: 2.2, def: 1.6, critDmg: 1.2, atkSpeed: 1 },
+  mage: { atk: 3.2, hp: 2, def: 1.2, critDmg: 1.4, atkSpeed: 0.8 },
+  archer: { atk: 3, hp: 2, def: 1.2, critDmg: 1.6, atkSpeed: 1.2 },
 };
 
 /** Custo do sistema ANTIGO de atributos (só para devolver o ouro na migração v20). */

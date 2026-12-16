@@ -1,5 +1,8 @@
 // HUD flutuante sobre a cena (objective.png / objective2.png):
 // card do jogador + sessão à esquerda, jornada no centro, recursos à direita, habilidades embaixo.
+import { create } from 'zustand';
+import { infoTip, tipIf } from './Tooltip';
+import { ArtIcon, PassiveIcon, SkillIcon } from './artIcons';
 import { CLASSES } from '../data/classes';
 import { GRIT_PER } from '../data/constants';
 import { actDef, powerRisk, recommendedBoss, recommendedStage } from '../data/acts';
@@ -15,7 +18,7 @@ import { characterPreviewURL } from '../renderer/sprites';
 import { useGame } from '../state/gameStore';
 import { RARITIES } from '../types';
 import { Bar } from './common';
-import { SkillArt } from './ItemArt';
+
 import { fmtExact, fmtNum } from './format';
 import { CoinArt, GemArt, Icon } from './icons';
 import { fmtDur } from './OfflineModal';
@@ -35,7 +38,7 @@ export function PlayerCard({ compact = false }: { compact?: boolean }) {
   const portrait = characterPreviewURL(save.classId, skin, activeCosmetic(save.wings, save)?.id ?? null);
   const name = save.profile?.nickname || 'Herói';
   return (
-    <div className={`ui-frame flex items-center gap-3 pl-2 pr-3 py-2 ${compact ? 'w-[236px]' : 'w-[290px]'} pointer-events-auto`} title={`${name} · ${cls.name} · Nv ${save.level}`}>
+    <div className={`ui-frame flex items-center gap-3 pl-2 pr-3 py-2 ${compact ? 'w-[236px]' : 'w-[290px]'} pointer-events-auto`} {...infoTip(name, [`${cls.name} · Nv ${save.level}`], cls.color)}>
       <div className="relative shrink-0">
         <div className="w-[62px] h-[62px] rounded-md overflow-hidden flex items-start justify-center border-[1.5px] border-[rgba(242,195,91,.8)]"
           style={{ background: `radial-gradient(circle at 50% 35%, ${cls.color}66, #1a1326 78%)` }}>
@@ -48,7 +51,7 @@ export function PlayerCard({ compact = false }: { compact?: boolean }) {
           <span className="font-black text-[15px] truncate leading-tight">{name}</span>
           {(save.grit ?? 0) > 0 && (
             <span className="text-[10.5px] font-black text-rose-300 whitespace-nowrap"
-              title={`Determinação: +${Math.round(save.grit! * GRIT_PER * 100)}% Ataque e Vida por ter caído sem avançar. Zera ao liberar um checkpoint ou concluir o ato.`}>
+              {...infoTip(`Determinação +${Math.round(save.grit! * GRIT_PER * 100)}%`, ['Ataque e Vida extras por ter caído sem avançar.', 'Zera ao vencer uma fase nova.'], '#fca5a5')}>
               ▲{Math.round(save.grit! * GRIT_PER * 100)}%
             </span>
           )}
@@ -58,7 +61,7 @@ export function PlayerCard({ compact = false }: { compact?: boolean }) {
           <span className="text-[10px] font-black text-[var(--ui-dim)] w-[16px]">HP</span>
           <div className="flex-1"><Bar value={snap.hp} max={snap.maxHp} from="#5ee86a" to="#1f9d3a" h={9} /></div>
         </div>
-        <div className="flex items-center gap-1.5" title={`XP ${fmtExact(save.xp)} / ${fmtExact(snap.xpToNext)}`}>
+        <div className="flex items-center gap-1.5" {...infoTip('Experiência', [`${fmtExact(save.xp)} / ${fmtExact(snap.xpToNext)} para o Nv ${save.level + 1}`], '#a78bfa')}>
           <span className="text-[10px] font-black text-[var(--ui-dim)] w-[16px]">XP</span>
           <div className="flex-1"><Bar value={save.xp} max={snap.xpToNext} from="#6aa8ff" to="#3554d1" h={7} /></div>
         </div>
@@ -75,7 +78,7 @@ function PowerChip() {
   const rk = powerRisk(snap.power, rec);
   return (
     <span className="flex items-center gap-1 text-[13px] font-black tabular-nums text-[var(--ui-gold)]"
-      title={`Poder ${fmtExact(snap.power)} · recomendado para esta fase: ${fmtExact(rec)} (${rk.label})`}>
+      {...infoTip('Poder', [`Seu: ${fmtExact(snap.power)}`, `Recomendado nesta fase: ${fmtExact(rec)}`, `${Math.round(rk.ratio * 100)}% · ${rk.label}`], rk.color)}>
       <Icon name="bolt" size={14} />{fmtNum(snap.power)}
     </span>
   );
@@ -101,14 +104,14 @@ export function Journey({ compact = false }: { compact?: boolean }) {
           <div className="font-black text-[15px] leading-tight truncate">
             <span style={{ color: diffColor(act.diff) }}>{diffName(act.diff)}</span> · Ato {roman(act.actNo)} — {BIOME_BY_ID[act.biome].name}
           </div>
-          <div className="flex items-center gap-1.5 text-[12px] font-bold tabular-nums mt-0.5" title={`Seu Poder × Poder recomendado desta fase (${rk.label}). Chefe: ⚡ ${fmtExact(bossRec)}`}>
+          <div className="flex items-center gap-1.5 text-[12px] font-bold tabular-nums mt-0.5" {...infoTip(`${Math.round(rk.ratio * 100)}% · ${rk.label}`, [`Seu Poder: ${fmtExact(snap.power)}`, `Recomendado (fase inteira): ${fmtExact(rec)}`, `Só o chefe: ${fmtExact(bossRec)}`, '100% ≈ luta equilibrada'], rk.color)}>
             <span className="text-[var(--ui-dim)]">{act.isActBoss ? 'Chefe do ato' : `Fase ${act.stage}/10`}</span>
             <Icon name="bolt" size={13} className="text-[var(--ui-gold)]" />
             <span style={{ color: rk.color }}>{fmtNum(snap.power)}</span>
             <span className="text-[var(--ui-dim)]">/ {fmtNum(rec)}</span>
           </div>
         </div>
-        <button className="ui-btn ui-btn-gold ui-btn-sm !px-4 !py-1.5 !text-[13px]" onClick={() => dispatch((e) => e.requestRestart())} title="Escolher fase (M)">Viajar</button>
+        <button className="ui-btn ui-btn-gold ui-btn-sm !px-4 !py-1.5 !text-[13px]" onClick={() => dispatch((e) => e.requestRestart())} {...infoTip('Viajar', ['Escolher dificuldade, ato e fase.', 'Atalho: M'])}>Viajar</button>
       </div>
       <div className="relative h-[12px] mx-1.5">
         <div className="absolute left-0 right-0 top-1/2 -translate-y-1/2 h-[3px] rounded bg-[#3a3049]" />
@@ -120,11 +123,11 @@ export function Journey({ compact = false }: { compact?: boolean }) {
           const st = actDef(g);
           if (i === STAGES_PER_ACT - 1) {
             return <span key={g} className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2" style={{ left, color: done ? 'var(--ui-gold)' : '#f06b6b' }}
-              title={`${stageLabel(g)} — chefe do ato · ⚡ ${fmtNum(recommendedStage(st, base))}${done ? ` · vencido ×${save.acts[g]?.clears ?? 0}` : ''}`}><Icon name="skull" size={cur ? 17 : 15} /></span>;
+              {...infoTip(`${stageLabel(g)}`, ['Chefe do ato', `Recomendado: ⚡ ${fmtNum(recommendedStage(st, base))}`, done ? `Vencido ×${save.acts[g]?.clears ?? 0}` : 'Ainda não vencido'], '#f06b6b')}><ArtIcon name="skull" size={cur ? 22 : 19} /></span>;
           }
           return <span key={g} className={`ui-diamond absolute top-1/2 ${done || cur ? 'on' : ''}`}
             style={{ left, marginLeft: -5.5, marginTop: -5.5, outline: cur ? '2px solid #fff' : undefined, outlineOffset: 1 }}
-            title={`${stageLabel(g)} · ⚡ ${fmtNum(recommendedStage(st, base))}${done ? ' · vencida' : ''}`} />;
+            {...infoTip(stageLabel(g), [`Recomendado: ⚡ ${fmtNum(recommendedStage(st, base))}`, done ? '✓ Vencida' : cur ? 'Fase atual' : 'Ainda não vencida'])} />;
         })}
       </div>
     </div>
@@ -136,13 +139,13 @@ export function Resources({ compact = false }: { compact?: boolean }) {
   const save = useGame((s) => s.snap!.save);
   return (
     <div className="flex items-stretch gap-2 pointer-events-auto">
-      <div className="ui-frame flex items-center gap-2 px-3 py-1.5" title={`${fmtExact(save.gold)} de ouro`}>
+      <div className="ui-frame flex items-center gap-2 px-3 py-1.5" {...infoTip('Ouro', [fmtExact(save.gold)], '#facc15')}>
         <CoinArt size={22} />
         <span className="font-black text-[15px] tabular-nums">{fmtNum(save.gold)}</span>
       </div>
       {!compact && <div className="ui-frame flex items-center gap-2.5 px-3 py-1.5">
         {RARITIES.map((r) => (
-          <span key={r} className="flex items-center gap-1 text-[13px] font-black tabular-nums" title={`${RARITY_INFO[r].label}: ${fmtExact(save.materials[r])}`}>
+          <span key={r} className="flex items-center gap-1 text-[13px] font-black tabular-nums" {...infoTip(`Material ${RARITY_INFO[r].label}`, [fmtExact(save.materials[r])], RARITY_INFO[r].color)}>
             <GemArt color={RARITY_INFO[r].color} size={17} />{fmtNum(save.materials[r])}
           </span>
         ))}
@@ -185,8 +188,8 @@ function ArenaLine() {
     <div className="flex flex-col gap-1">
       <div className="flex items-center gap-2 text-[12.5px] font-black">
         <span style={{ color: info.color }} className="truncate">{info.title}</span>
-        {arena.kind !== 'promo' && <span className="px-1.5 rounded bg-[rgba(242,195,91,.15)] text-[var(--ui-gold)] tabular-nums" title="Barra de vida atual (vida infinita)">x{arena.bar}</span>}
-        {arena.kind !== 'promo' && <span className="text-[var(--ui-dim)] tabular-nums" title="Dano causado">{fmtNum(arena.damage)}</span>}
+        {arena.kind !== 'promo' && <span className="px-1.5 rounded bg-[rgba(242,195,91,.15)] text-[var(--ui-gold)] tabular-nums" {...tipIf('Barra de vida atual (vida infinita)')}>x{arena.bar}</span>}
+        {arena.kind !== 'promo' && <span className="text-[var(--ui-dim)] tabular-nums" {...tipIf('Dano causado')}>{fmtNum(arena.damage)}</span>}
         <span className={`ml-auto flex items-center gap-1 tabular-nums ${left < 8 ? 'text-rose-300' : 'text-[var(--ui-text)]'}`}><Icon name="clock" size={13} />{left.toFixed(1).replace('.', ',')}s</span>
       </div>
       <div className="ui-bar h-1.5"><div className="ui-fill" style={{ width: `${(left / total) * 100}%`, background: left < 8 ? '#f06b6b' : 'var(--ui-gold)', transition: 'none' }} /></div>
@@ -195,6 +198,13 @@ function ArenaLine() {
 }
 
 /** Controles da sessão + telemetria (canto superior esquerdo da arena). */
+/** Preferências só de interface da HUD (não vão para o save): painel da sessão recolhido. */
+const HUD_PREFS_KEY = 'idle-roguelike:hud';
+const useHudPrefs = create<{ sessionCollapsed: boolean }>()(() => {
+  try { return { sessionCollapsed: !!JSON.parse(localStorage.getItem(HUD_PREFS_KEY) ?? '{}').sessionCollapsed }; } catch { return { sessionCollapsed: false }; }
+});
+const saveHudPrefs = () => { try { localStorage.setItem(HUD_PREFS_KEY, JSON.stringify(useHudPrefs.getState())); } catch { /* sem armazenamento */ } };
+
 export function SessionPanel() {
   const save = useGame((s) => s.snap!.save);
   const catchUp = useGame((s) => s.catchUp);
@@ -205,28 +215,45 @@ export function SessionPanel() {
   const perMin = (v: number) => (r && r.secs > 30 ? (v / r.secs) * 60 : 0);
   // função comum (não componente): evita remontar os toggles a cada quadro (cliques perdidos)
   const toggle = ({ on, label, title, onClick, icon }: { on: boolean; label: string; title: string; onClick: () => void; icon: Parameters<typeof Icon>[0]['name'] }) => (
-    <button key={label} title={title} onClick={onClick} className="flex items-center gap-2 px-2 py-1.5 rounded-lg text-[12px] font-bold text-left hover:bg-white/5">
+    <button key={label} onClick={onClick} role="switch" aria-checked={on} {...infoTip(label, [title])} className="flex items-center gap-2 px-2 py-1.5 rounded-lg text-[12px] font-bold text-left hover:bg-white/5">
       <Icon name={icon} size={15} className={on ? 'text-[var(--ui-green)]' : 'text-[var(--ui-dim)]'} />
       <span className="flex-1">{label}</span>
       <span className={`w-7 h-4 rounded-full relative transition-colors ${on ? 'bg-[var(--ui-green)]' : 'bg-white/15'}`}><span className={`absolute top-0.5 w-3 h-3 rounded-full bg-white transition-all ${on ? 'left-3.5' : 'left-0.5'}`} /></span>
     </button>
   );
+  const collapsed = useHudPrefs((p) => p.sessionCollapsed);
+  const setCollapsed = (v: boolean) => { useHudPrefs.setState({ sessionCollapsed: v }); saveHudPrefs(); };
+  if (collapsed) {
+    return (
+      <button className="ui-frame-soft px-2.5 py-1.5 w-[232px] flex items-center gap-2 pointer-events-auto text-[11.5px] font-bold tabular-nums hover:brightness-125"
+        onClick={() => setCollapsed(false)} aria-expanded={false} aria-label="Mostrar painel da sessão">
+        <span className={`w-2 h-2 rounded-full ${autoRun ? 'bg-[var(--ui-green)]' : 'bg-white/25'}`} {...infoTip(autoRun ? 'Correndo sem parar' : 'Parado ao cair/vencer')} />
+        <span className="flex items-center gap-1 text-[var(--ui-gold)]"><Icon name="coin" size={12} />{fmtNum(perMin(r?.gold ?? 0))}/min</span>
+        <span className="flex items-center gap-1 text-violet-300"><Icon name="star" size={12} />{fmtNum(perMin(r?.xp ?? 0))}/min</span>
+        <span className="ml-auto text-[var(--ui-dim)]">▾</span>
+      </button>
+    );
+  }
   return (
     <div className="ui-frame-soft p-1.5 w-[232px] flex flex-col gap-0.5 pointer-events-auto">
+      <button className="flex items-center gap-2 px-2 pt-0.5 pb-1 text-[10.5px] font-black uppercase tracking-wide text-[var(--ui-dim)] hover:text-[var(--ui-text)]"
+        onClick={() => setCollapsed(true)} aria-expanded aria-label="Recolher painel da sessão">
+        <span className="flex-1 text-left">Sessão</span><span>▴</span>
+      </button>
       {toggle({ on: autoRun, icon: "loop", label: "Correr sem parar", title: "Ao morrer ou vencer, recomeça sozinho pela rota", onClick: () => dispatch((e) => e.setSettings({ autoRun: !autoRun })) })}
       {toggle({ on: autoEquipAlways, icon: "shield", label: "Auto-equipar", title: "Equipa na hora qualquer item melhor", onClick: () => dispatch((e) => e.setSettings({ autoEquipAlways: !autoEquipAlways })) })}
-      <button onClick={() => dispatch((e) => e.requestRestart())} title="Rota idle (mude na tela Viajar)" className="flex items-center gap-2 px-2 py-1.5 rounded-lg text-[11.5px] font-bold text-[var(--ui-dim)] hover:bg-white/5 text-left">
+      <button onClick={() => dispatch((e) => e.requestRestart())} {...infoTip('Rota idle', ['O que o jogo faz sozinho ao vencer e ao cair.', 'Mude na tela Viajar (M).'])} className="flex items-center gap-2 px-2 py-1.5 rounded-lg text-[11.5px] font-bold text-[var(--ui-dim)] hover:bg-white/5 text-left">
         <Icon name="map" size={15} /><span className="truncate">{idle.onBoss === 'advance' ? 'Avança fases' : 'Farma a fase'} · {idle.onDeath === 'back' ? 'ao cair, volta 1' : 'ao cair, repete'}</span>
       </button>
       <div className="flex items-center gap-1 px-2 py-1">
         <Icon name="eye" size={15} className="text-[var(--ui-dim)]" />
         <div className="ui-tabs flex-1 !p-0.5">
           {(['2d', '2.5d'] as const).map((m) => (
-            <button key={m} className={`ui-tab !py-0.5 ${viewMode === m ? 'active' : ''}`} onClick={() => dispatch((e) => e.setSettings({ viewMode: m }))} title="Câmera (V)">{m.toUpperCase()}</button>
+            <button key={m} aria-pressed={viewMode === m} className={`ui-tab !py-0.5 ${viewMode === m ? 'active' : ''}`} onClick={() => dispatch((e) => e.setSettings({ viewMode: m }))} {...infoTip(`Câmera ${m.toUpperCase()}`, ['Atalho: V'])}>{m.toUpperCase()}</button>
           ))}
         </div>
       </div>
-      <div className="grid grid-cols-2 gap-1 px-1 pt-1 border-t border-[var(--ui-line)] text-[11px] tabular-nums" title="Ritmo medido na última hora de jogo">
+      <div className="grid grid-cols-2 gap-1 px-1 pt-1 border-t border-[var(--ui-line)] text-[11px] tabular-nums" {...infoTip('Ritmo', ['Ouro e XP por minuto, medidos na última hora de jogo.'])}>
         <span className="flex items-center gap-1 text-[var(--ui-gold)]"><Icon name="coin" size={13} />{fmtNum(perMin(r?.gold ?? 0))}/min</span>
         <span className="flex items-center gap-1 text-violet-300"><Icon name="star" size={13} />{fmtNum(perMin(r?.xp ?? 0))} XP/min</span>
       </div>
@@ -245,21 +272,21 @@ export function SkillBar() {
         const ready = cd <= 0;
         const pct = (cd / sk.cooldown) * 100;
         return (
-          <div key={sk.id} className="flex flex-col items-center gap-1 w-[62px]" title={`${sk.name}: ${sk.description}`}>
-            <div className="ui-skill-slot" style={ready ? { boxShadow: `inset 0 0 0 1px rgba(0,0,0,.6), 0 0 10px ${sk.color}66` } : undefined}>
-              <SkillArt kind={sk.kind} color={sk.color} size={30} />
+          <div key={sk.id} className="flex flex-col items-center gap-1 w-[62px]" {...infoTip(sk.name, [sk.description, `Recarga: ${sk.cooldown}s · usa sozinha quando pronta`, ready ? '✓ Pronta' : `Pronta em ${cd.toFixed(1).replace('.', ',')}s`], sk.color)}>
+            <div className={`ui-skill-slot ${ready ? 'ui-skill-ready' : ''}`} style={ready ? { boxShadow: `inset 0 0 0 1px rgba(0,0,0,.6), 0 0 12px ${sk.color}aa`, ['--skill-color' as string]: sk.color } : { filter: 'saturate(.55) brightness(.8)' }}>
+              <SkillIcon id={sk.id} kind={sk.kind} color={sk.color} size={34} />
               {!ready && <div className="absolute inset-0 rounded-[6px] flex items-center justify-center font-black text-[17px] tabular-nums text-white"
                 style={{ background: `conic-gradient(rgba(8,5,12,.78) ${pct}%, rgba(8,5,12,.45) 0)`, textShadow: '0 1px 2px #000' }}>{cd < 10 ? cd.toFixed(1).replace('.', ',') : Math.ceil(cd)}</div>}
               <span className="absolute -top-2 -left-2 w-[17px] h-[17px] rounded text-[10px] font-black flex items-center justify-center bg-[#120d1a] border border-[rgba(242,195,91,.7)] text-[#f2c35b]">{i + 1}</span>
             </div>
-            <div className="text-[11px] font-bold text-center leading-tight truncate w-full">{sk.name}</div>
+            <div className={`text-[11px] font-bold text-center leading-tight truncate w-full ${ready ? '' : 'text-[var(--ui-dim)]'}`}>{sk.name}</div>
           </div>
         );
       })}
       <div className="w-px self-stretch my-1 bg-[rgba(242,195,91,.35)]" />
-      <div className="flex flex-col items-center gap-1 w-[62px]" title={`${cls.passive.name}: ${cls.passive.description}`}>
+      <div className="flex flex-col items-center gap-1 w-[62px]" {...infoTip(cls.passive.name, [cls.passive.description, 'Passiva: sempre ativa'], '#f2c35b')}>
         <div className="ui-skill-slot !border-[rgba(242,195,91,.95)]" style={{ background: 'radial-gradient(circle at 50% 35%, #3a2a12, #140d06 78%)' }}>
-          <Icon name="crown" size={24} className="text-[var(--ui-gold)]" />
+          <PassiveIcon color={cls.color} size={34} />
         </div>
         <div className="text-[11px] font-bold text-center leading-tight truncate w-full">{cls.passive.name}</div>
       </div>
@@ -271,10 +298,10 @@ const NO_LOG: never[] = [];
 export function LootLog() {
   const log = useGame((s) => s.snap?.log ?? NO_LOG);
   return (
-    <div className="w-[232px] flex flex-col gap-1 pointer-events-none">
-      {log.slice(-4).map((l, i, arr) => (
-        <div key={l.id} className="text-[11.5px] font-bold px-2.5 py-1 rounded-md ui-anim-in truncate" title={l.text}
-          style={{ color: l.color, background: 'rgba(15,11,22,.78)', boxShadow: `inset 2px 0 0 ${l.color}`, opacity: 0.45 + (i / Math.max(1, arr.length - 1)) * 0.55 }}>
+    <div className="w-[270px] flex flex-col gap-1 pointer-events-none" role="log" aria-live="polite" aria-label="Últimos acontecimentos">
+      {log.slice(-5).map((l, i, arr) => (
+        <div key={l.id} className="text-[12.5px] font-bold leading-snug px-2.5 py-1 rounded-md ui-anim-in line-clamp-2"
+          style={{ color: l.color, background: 'rgba(12,8,18,.86)', boxShadow: `inset 3px 0 0 ${l.color}`, textShadow: '0 1px 1px #000', opacity: 0.55 + (i / Math.max(1, arr.length - 1)) * 0.45 }}>
           {l.text}
         </div>
       ))}

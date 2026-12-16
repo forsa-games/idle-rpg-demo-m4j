@@ -4,7 +4,7 @@ import type { Rarity, StatKey } from '../types';
 export const LEGACY_NORMAL_KEY = 'idle-roguelike-save-v1';
 /** Save do modo único: `${LEGACY_NORMAL_KEY}-fast`. */
 export const saveKeyFor = (mode: string) => `${LEGACY_NORMAL_KEY}-${mode}`;
-export const SAVE_VERSION = 22;
+export const SAVE_VERSION = 24;
 /** segundos (reais) até recomeçar sozinho no modo correr sem parar */
 export const AUTO_RESTART_DELAY = 2.5;
 
@@ -59,9 +59,25 @@ export const BOSS_DROPS = 1;
 export const BOSS_ENRAGE_AFTER = 45;
 export const BOSS_ENRAGE_RAMP = 0.08;
 
-export const CRAFT_COST = 5;      // materiais da raridade X -> item aleatório raridade X
+export const CRAFT_COST = 5;      // materiais da PRÓPRIA raridade por craft
+/**
+ * Custo de materiais do craft em cascata (playtest: material baixo nunca fica inútil):
+ * 5 da própria raridade e, de cada raridade abaixo, 5 × a distância.
+ *   Incomum = 5 verde + 5 cinza · Raro = 5 azul + 5 verde + 10 cinza · …
+ * (o tipo Rarity vem de types.ts; a ordem é a de RARITIES)
+ */
+export const CRAFT_ORDER = ['common', 'uncommon', 'rare', 'epic', 'legendary'] as const;
+export function craftMats(rarity: (typeof CRAFT_ORDER)[number]): { rarity: (typeof CRAFT_ORDER)[number]; n: number }[] {
+  const i = CRAFT_ORDER.indexOf(rarity);
+  const out = [{ rarity, n: CRAFT_COST }];
+  for (let j = i - 1; j >= 0; j--) out.push({ rarity: CRAFT_ORDER[j], n: CRAFT_COST * (i - j) });
+  return out;
+}
+/** Quantos crafts dá para fazer só com os materiais. */
+export const craftsByMats = (mats: Record<string, number>, rarity: (typeof CRAFT_ORDER)[number]) =>
+  Math.min(...craftMats(rarity).map((c) => Math.floor((mats[c.rarity] ?? 0) / c.n)));
 /** Chance de o item criado na forja sair 1 raridade acima (exceto Lendário). */
-export const CRAFT_RARITY_UP_CHANCE = 0.05;
+export const CRAFT_RARITY_UP_CHANCE = 0.02; // playtest: era 5%
 export const MAX_UPGRADE = 15; // teto absoluto; o teto real vem da promoção (items.ts → maxUpgrade)
 export const UPGRADE_STAT_BONUS = 0.15; // +15% stats por +1 (até +15 → ×3,25)
 

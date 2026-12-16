@@ -21,19 +21,32 @@ export interface PromotionDef {
   color: string;
   level: number;      // nível mínimo para desafiar
   act: number;        // ato GLOBAL exigido (1..40: Fácil I..X, Médio I..X, Difícil I..X, Tormento I..X)
+  /** força do chefe do desafio (× o chefe comum do ato). Calibrado no simulador para o jogador chegar com ~130% do recomendado. */
+  trialK: number;
 }
 
+/**
+ * 15 ranks (playtest: mais ranks; o nível exigido fica perto do nível com que a classe que sobe de nível
+ * mais devagar chega naquele ato — tirado do simulador com XP 8,5×, então o ato é o que costuma travar). Nomes 11+ provisórios. O Éter continua sendo o último.
+ * Adamante/Astral/Celestial liberam 1–2 atos ANTES dos muros do Difícil (VII e X): sem isso a classe que trava
+ * no muro não chegava ao ato do desafio, e sem a promoção não passava do muro.
+ */
 export const PROMOTIONS: PromotionDef[] = [
-  { rank: 1, name: 'Ferro', icon: '⚙️', color: '#a8a29e', level: 10, act: 1 },
-  { rank: 2, name: 'Bronze', icon: '🥉', color: '#d97706', level: 25, act: 3 },
-  { rank: 3, name: 'Prata', icon: '🥈', color: '#cbd5e1', level: 45, act: 6 },
-  { rank: 4, name: 'Ouro', icon: '🥇', color: '#facc15', level: 70, act: 8 },
-  { rank: 5, name: 'Platina', icon: '💠', color: '#67e8f9', level: 100, act: 11 },
-  { rank: 6, name: 'Esmeralda', icon: '💚', color: '#34d399', level: 140, act: 12 },
-  { rank: 7, name: 'Diamante', icon: '💎', color: '#93c5fd', level: 200, act: 14 },
-  { rank: 8, name: 'Mithril', icon: '🔷', color: '#818cf8', level: 280, act: 16 },
-  { rank: 9, name: 'Adamante', icon: '🛡️', color: '#f472b6', level: 400, act: 19 },
-  { rank: 10, name: 'Éter', icon: '🌌', color: '#c084fc', level: 550, act: 35 },
+  { rank: 1, name: 'Ferro', icon: '⚙️', color: '#a8a29e', level: 15, act: 1, trialK: 1.0 },
+  { rank: 2, name: 'Bronze', icon: '🥉', color: '#d97706', level: 35, act: 3, trialK: 1.17 },
+  { rank: 3, name: 'Prata', icon: '🥈', color: '#cbd5e1', level: 55, act: 5, trialK: 1.15 },
+  { rank: 4, name: 'Ouro', icon: '🥇', color: '#facc15', level: 75, act: 7, trialK: 1.09 },
+  { rank: 5, name: 'Platina', icon: '💠', color: '#67e8f9', level: 95, act: 9, trialK: 1.65 },
+  { rank: 6, name: 'Esmeralda', icon: '💚', color: '#34d399', level: 115, act: 11, trialK: 1.71 },
+  { rank: 7, name: 'Safira', icon: '🔹', color: '#60a5fa', level: 130, act: 13, trialK: 1.37 },
+  { rank: 8, name: 'Rubi', icon: '♦️', color: '#f87171', level: 140, act: 15, trialK: 2.08 },
+  { rank: 9, name: 'Diamante', icon: '💎', color: '#93c5fd', level: 155, act: 17, trialK: 1.58 },
+  { rank: 10, name: 'Mithril', icon: '🔷', color: '#818cf8', level: 170, act: 19, trialK: 1.39 },
+  { rank: 11, name: 'Oricalco', icon: '🟠', color: '#fb923c', level: 195, act: 22, trialK: 2.26 },
+  { rank: 12, name: 'Adamante', icon: '🛡️', color: '#f472b6', level: 210, act: 24, trialK: 2.7 },
+  { rank: 13, name: 'Astral', icon: '✴️', color: '#a78bfa', level: 225, act: 26, trialK: 3.33 },
+  { rank: 14, name: 'Celestial', icon: '☀️', color: '#fde68a', level: 240, act: 29, trialK: 3.12 },
+  { rank: 15, name: 'Éter', icon: '🌌', color: '#c084fc', level: 260, act: 35, trialK: 2.15 },
 ];
 export const MAX_PROMOTION = PROMOTIONS.length;
 
@@ -43,8 +56,8 @@ export const PROMO_TIME = 30;
 export const PROMO_HP = 0.3;
 export const PROMO_ATK = 1;
 /** Bônus permanente por rank (multiplica ATQ, ATQ Mág. e Vida). */
-/** Salto de cada rank (crescente): Ferro ×1,5 … Éter ×2,2 — total ≈ ×60 nos 10 ranks. */
-export const PROMO_MULTS = [1.5, 1.58, 1.66, 1.74, 1.82, 1.9, 1.98, 2.06, 2.14, 2.2];
+/** Salto de cada rank (crescente): Ferro ×1,36 … Éter ×1,66 — o total (~×450) é o mesmo dos antigos 10 ranks. */
+export const PROMO_MULTS = Array.from({ length: 15 }, (_, i) => +(1.36 + (0.3 * i) / 14).toFixed(3));
 /** salto do próximo rank (compatibilidade com a UI) */
 export const PROMO_MULT = PROMO_MULTS[0];
 /**
@@ -70,13 +83,19 @@ export function trialBoss(p: PromotionDef): { def: MonsterDef; hp: number; atk: 
   // força de um chefe "comum" no ponto do chefe desse ato (sem o bônus de chefe de ato da fase 10)
   const a = actDef(actBossStage(p.act));
   const bp = a.refBoss;
-  return { def: a.boss, hp: a.boss.hp * bp.hp * PROMO_HP, atk: a.boss.atk * bp.atk * PROMO_ATK, armor: a.boss.def * bp.def, level: a.levelRange[1] };
+  return { def: a.boss, hp: a.boss.hp * bp.hp * PROMO_HP * p.trialK, atk: a.boss.atk * bp.atk * PROMO_ATK * p.trialK, armor: a.boss.def * bp.def, level: a.levelRange[1] };
 }
 
 /** Poder recomendado para o desafio (mesma escala do Poder do jogador). */
+/**
+ * O desafio tem tempo (PROMO_TIME): nos ranks altos o chefe tem mais vida em relação ao dano e o tempo
+ * pesa mais que a conta de "duelo". Medido no simulador: a 1ª vitória vinha a ~100–125% (ranks 1–5) e
+ * a ~150–175% (ranks 9+) do recomendado antigo — este fator deixa 100% ≈ 50% de chance em todos.
+ */
+const PROMO_TIME_K = (rank: number) => (rank <= 5 ? 1 : Math.min(1.6, 1 + 0.15 * (rank - 5)));
 export function trialPower(p: PromotionDef) {
   const b = trialBoss(p);
   const ehp = b.hp / mitigation(b.armor);
   const dps = b.atk * b.def.atkSpeed * 1.12;
-  return Math.round(Math.sqrt(ehp * dps) * CP_SCALE * BOSS_REC_K * PROMO_REC_K);
+  return Math.round(Math.sqrt(ehp * dps) * CP_SCALE * BOSS_REC_K * PROMO_REC_K * PROMO_TIME_K(p.rank));
 }

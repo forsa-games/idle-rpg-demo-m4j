@@ -1,5 +1,5 @@
 import { trackLevel, trackValue } from '../data/attributes';
-import { CLASSES } from '../data/classes';
+import { CLASS_TUNE, CLASSES } from '../data/classes';
 import { PCT_STATS, UPGRADE_STAT_BONUS, gritMult } from '../data/constants';
 import { doubleHitChance, journeyBonus, petBoost, talent } from '../data/talents';
 import { equippedPets, passiveValue, petStar, skillPower } from '../data/pets';
@@ -71,6 +71,10 @@ export function computePlayerStats(save: PlayerSaveState, buffs: Buff[] = []): S
   // promoção: multiplicador permanente de ATQ / ATQ Mág. / Vida
   const pm = promotionMult(save.promotionRank ?? 0);
   s.atk *= pm; s.matk *= pm; s.maxHp *= pm;
+  // ajuste fino da classe (ver CLASS_TUNE)
+  const tune = CLASS_TUNE[cls.base];
+  const td = tune.dmg[cls.tier] ?? 1;
+  s.atk *= td; s.matk *= td; s.maxHp *= tune.hp;
   // Determinação: bônus temporário enquanto você está empacado
   const gm = gritMult(save.grit);
   s.atk *= gm; s.matk *= gm; s.maxHp *= gm;

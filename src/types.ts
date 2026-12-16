@@ -181,6 +181,8 @@ export interface Settings {
   /** VIP: raridades que são quebradas automaticamente ao cair (viram material) */
   autoSalvage: Rarity[];
   autoSalvageKeepUpgrades: boolean; // não quebra itens melhores que os equipados
+  /** Estilo da arte: pixel art (PNGs do PixelLab, padrão) ou o desenho antigo por código. */
+  pixelArt?: boolean;
 }
 
 /** Modo único ('fast'). O antigo 'normal' foi removido (saves migram). */

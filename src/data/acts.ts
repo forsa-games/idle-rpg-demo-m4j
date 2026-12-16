@@ -6,7 +6,7 @@
 //  cenário promovido); fase 10: só o chefe do ato, bem mais forte.
 // =====================================================================
 import type { ActDef, BaseClassId, ActProgress, BiomeId, PlayerSaveState, Rarity } from '../types';
-import { BIOME_BY_ID, biomeForAct } from './biomes';
+import { BIOME_BY_ID, BIOMES, biomeForAct } from './biomes';
 import { ATK_SCALE_PER_LEVEL, HP_SCALE_PER_LEVEL } from './monsters';
 import { CP_SCALE, mitigation } from '../engine/stats';
 import {
@@ -48,11 +48,23 @@ export const ACT_BOSS = { hp: 2.2, atk: 1.3, reward: 0.6, xp: 0.4 };
  * Saltos de vida entre os antigos atos (a escala contínua das fases passa por eles; entre um e outro
  * a vida sobe em progressão geométrica, então não há mais "muro" no começo de um ato).
  */
-export const ACT_HP_STEPS = [1, 1, 60, 22, 6, 4, 3.2, 3.0, 3.0, 3.6, 3.3, 2.4, 2.35];
-export const ACT_STEP_TAIL = 1.8; // antes 2,4: no fim do Difícil e no Tormento o Poder do jogador cresce devagar (sem isto, 60 h parado numa fase)
+export const ACT_HP_STEPS = [1, 1, 60, 22, 6, 4, 3.2, 3.0, 3.0, 3.6, 3.6, 3.4, 3.2];
+export const ACT_STEP_TAIL = 2.6; // Tormento (pos 13+)
 export const ACT_ATK_SHARE = 1;
-/** Monstros comuns batem menos que o chefe (o muro de verdade é o chefe). */
-export const MONSTER_ATK_SHARE = 0.85;
+/**
+ * Vida e ataque dos monstros comuns crescem como hp^MONSTER_SHARE (o Poder é o mesmo de antes,
+ * quando a vida era hp^1 e o ataque hp^0,85). Antes, no fim do jogo um monstro comum ficava ~30×
+ * mais "esponja" que no começo (1–4 min para matar um só, mais que um chefe); dividir igual mantém
+ * as lutas rápidas a jogo inteiro.
+ */
+export const MONSTER_SHARE = 0.925;
+/**
+ * Força dos monstros das fases 1–9 (vida e ataque) — playtest: depois de vencer o chefe do ato,
+ * as fases seguintes ficavam fáceis demais (Poder 3–5× o recomendado). O avanço continua travado
+ * pelos chefes de ato, então o ritmo de progressão quase não muda.
+ */
+export const MONSTER_MULT = 2.2;
+export const STAGE_BOSS_MULT = 1.5;
 const hpScaleCache: number[] = [1, 1];
 /** Multiplicador de vida do antigo Ato n (produto dos saltos). */
 export function actHpScale(n: number) {
@@ -64,8 +76,56 @@ export function posHpScale(pos: number) {
   const n = Math.max(1, Math.floor(pos)), f = Math.max(0, pos - n);
   return Math.exp(Math.log(actHpScale(n)) * (1 - f) + Math.log(actHpScale(n + 1)) * f);
 }
+/**
+ * Ritmo das recompensas por abate (XP, ouro, itens e pets) pela posição da fase.
+ * Esticar TODAS as recompensas pelo mesmo fator equivale a esticar o tempo: o jogador chega a cada
+ * fase com o mesmo nível e o mesmo equipamento, só que mais tarde. É o controle da duração total
+ * (meta: Éter perto de 300 h) sem mexer na curva de dificuldade (que criaria muros).
+ */
+export const REWARD_PACE: [number, number][] = [[1, 0.62], [4.1, 0.62], [9.5, 0.45], [11.5, 0.27], [14, 0.17]];
+export function rewardPace(pos: number) {
+  const t = REWARD_PACE;
+  if (pos <= t[0][0]) return t[0][1];
+  for (let i = 1; i < t.length; i++) if (pos <= t[i][0]) return t[i - 1][1] + ((t[i][1] - t[i - 1][1]) * (pos - t[i - 1][0])) / (t[i][0] - t[i - 1][0]);
+  return t[t.length - 1][1];
+}
 /** Ouro cresce ACT_GOLD_SHARE do salto de vida (em log). */
 export const ACT_GOLD_SHARE = 0.55;
+
+/**
+ * Força "crua" dos grupos de uma fase (no nível dela): o pico, ao longo da fase, de
+ * √(vida efetiva × DPS) do grupo médio da faixa de monstros + tamanho do grupo.
+ * Cada fase pega uma faixa diferente da lista do cenário (os mais fortes no fim do ato) e o grupo
+ * cresce — isso fazia um "serrote": as últimas fases do ato pediam bem mais Poder que o começo do
+ * ato seguinte. A força é normalizada por isto, e a dificuldade passa a vir só da posição da fase
+ * (sobe ~14% por fase, sem queda na virada de ato). A faixa e o tamanho do grupo continuam mudando
+ * o visual e a variedade (mais monstros, mais fracos cada um).
+ */
+function poolStrength(monsters: ActDef['monsters'], from: number, to: number, n: number, defMul: number) {
+  // pico da fase (o Poder recomendado olha o ponto mais difícil)
+  let best = 0;
+  for (let p = 0; p <= 100; p += 10) {
+    const pp = from + (Math.min(99.9, p) / 100) * (to - from); // mesmo recorte de enemyPower()
+    const inPool = monsters.filter((m) => pp >= m.minPct && pp <= m.maxPct);
+    best = Math.max(best, listStrength(inPool.length ? inPool : monsters, defMul) * n);
+  }
+  return best;
+}
+function listStrength(list: ActDef['monsters'], defMul: number) {
+  let ehp = 0, dps = 0;
+  for (const m of list) { ehp += m.hp / mitigation(m.def * defMul); dps += m.atk * m.atkSpeed; }
+  return Math.sqrt((ehp / list.length) * (dps / list.length));
+}
+const stagePack = (stage: number) => ((stage <= 3 ? 2 : stage <= 6 ? 3 : 4) + 1) / 2;
+/** Grupo de referência: todos os monstros dos 10 cenários, 2 por grupo (o meio do ato). */
+let refList: ActDef['monsters'] | null = null;
+/** Correção medida no simulador (scripts/calibrate.ts): grupos de 3 (fases 4–6) pesavam ~15% a mais que o previsto. */
+const STAGE_FIX = (stage: number) => (stage >= 4 && stage <= 6 ? 0.87 : 1);
+function groupNorm(b: { monsters: ActDef['monsters'] }, stage: number, level: number) {
+  if (!refList) refList = BIOMES.flatMap((x) => x.monsters);
+  const defMul = 1 + (level - 1) * 0.15;
+  return (STAGE_FIX(stage) * listStrength(refList, defMul) * 2) / poolStrength(b.monsters, (stage - 1) * 10, stage * 10, stagePack(stage), defMul);
+}
 
 const cache = new Map<string, ActDef>();
 /** Monta a fase global `g` (1..400). O cenário é o do ato (1..10). */
@@ -97,9 +157,9 @@ export function actDef(gIn: number, biome?: BiomeId): ActDef {
     townName: b.townName, length: info.isActBoss ? 34 : 210,
     bossName: boss.name, boss, monsters: b.monsters, elites: b.elites, biome: b.id, theme: b.theme,
     levelRange: [posLevel(pos), posLevel(posEnd)],
-    power: { hp, atk: Math.pow(hp, MONSTER_ATK_SHARE) },
+    power: (() => { const k = info.isActBoss ? 1 : groupNorm(b, info.stage, (posLevel(pos) + posLevel(posEnd)) / 2); const h = Math.pow(hp, MONSTER_SHARE); return { hp: h * MONSTER_MULT * k, atk: h * MONSTER_MULT * k }; })(),
     bossPower: {
-      hp: BOSS_HP_K * hp * kind.hp, atk: BOSS_ATK_K * atk * kind.atk, def: 1 + (pos - 1) * 1.2,
+      hp: BOSS_HP_K * hp * kind.hp * (info.isActBoss ? 1 : STAGE_BOSS_MULT), atk: BOSS_ATK_K * atk * kind.atk * (info.isActBoss ? 1 : STAGE_BOSS_MULT), def: 1 + (pos - 1) * 1.2,
       reward: gold * kind.reward, xpReward: BOSS_XP_SCALE * Math.pow(pos, BOSS_XP_EXP) * kind.xp,
     },
     refBoss: { hp: BOSS_HP_K * hp, atk: BOSS_ATK_K * atk, def: 1 + (pos - 1) * 1.2, reward: gold, xpReward: BOSS_XP_SCALE * Math.pow(pos, BOSS_XP_EXP) },
@@ -107,7 +167,28 @@ export function actDef(gIn: number, biome?: BiomeId): ActDef {
     drops: dropsFor(pos),
   };
   cache.set(key, a);
+  if (info.isActBoss) scaleActBoss(a);
   return a;
+}
+
+/**
+ * Chefe do ato: um muro curto. Pede ACT_BOSS_OVER_NEXT × o Poder da 1ª fase do ato seguinte
+ * (média das 3 classes) — vencê-lo deixa o jogador "Equilibrado" no ato novo, não sobrando.
+ */
+export const ACT_BOSS_OVER_NEXT = 1.15;
+const CLASS_IDS: BaseClassId[] = ['swordsman', 'mage', 'archer'];
+function scaleActBoss(a: ActDef) {
+  const geo = (f: (c: BaseClassId) => number) => Math.exp(CLASS_IDS.reduce((t, c) => t + Math.log(Math.max(1e-9, f(c))), 0) / CLASS_IDS.length);
+  let next: number;
+  if (a.id < 400) next = geo((c) => recommendedStage(actDef(a.id + 1), c));
+  else {
+    const r1 = geo((c) => recommendedStage(actDef(399), c)), r2 = geo((c) => recommendedStage(actDef(398), c));
+    next = r1 * (r1 / r2);
+  }
+  const boss = geo((c) => enemyPower(a, 100, true) * recClassK(c, a.pos, true));
+  const k = (ACT_BOSS_OVER_NEXT * next) / boss;
+  a.bossPower.hp *= k;
+  a.bossPower.atk *= k;
 }
 
 /** Rótulo completo de uma fase: "Médio · Ato III · Fase 4". */
@@ -129,7 +210,7 @@ export const actLevelAt = (act: ActDef, pct: number) =>
 /** Faixa (0..100) da lista de monstros do cenário para um ponto da fase. */
 export const poolPctAt = (act: ActDef, pct: number) => act.poolFrom + (Math.min(100, Math.max(0, pct)) / 100) * (act.poolTo - act.poolFrom);
 /** Tamanho dos grupos: começo do ato 1–2, meio 1–3, fim 1–4. */
-export const packMax = (act: ActDef) => (act.stage <= 3 ? 2 : act.stage <= 6 ? 3 : 4);
+export const packMax = (act: ActDef) => (act.stage <= 3 ? 2 : act.stage <= 6 ? 3 : 4); // mantenha igual a stagePack()
 const packSize = (act: ActDef) => (packMax(act) + 1) / 2;
 
 export const emptyProgress = (actId: number): ActProgress => ({ actId, bestProgress: 0, cleared: false, clears: 0 });
@@ -188,9 +269,9 @@ export function enemyPower(act: ActDef, pct: number, boss = false): number {
 //  que dava 50% de vitória. Entre os pontos: interpolação linear; fora deles: o valor da ponta.
 // ---------------------------------------------------------------------
 const REC_CAL: Record<BaseClassId, { seg: [number, number][]; boss: [number, number][] }> = {
-  swordsman: { seg: [[2, 1.03], [5, 1.8], [8, 2.45], [11, 2.65], [15, 2.55]], boss: [[2, 1], [5, 2.2], [11, 2.9], [15, 3.5]] },
-  mage: { seg: [[2, 1.35], [5, 1.6], [8, 1.75], [11, 2.05], [15, 1.95]], boss: [[2, 1], [5, 1.75], [11, 2.5], [15, 2.6]] },
-  archer: { seg: [[2, 1.2], [5, 1.2], [8, 0.6], [12, 0.45]], boss: [[2, 1], [5, 1.8], [8, 2.4], [15, 2.3]] },
+  swordsman: { seg: [[1.1, 0.55], [1.7, 1.44], [2.4, 1.75], [3.5, 1.88], [4.3, 2.05], [7, 2.3], [10, 2.4], [13, 2.6]], boss: [[1.3, 0.71], [1.9, 1.23], [3, 1.13], [4, 1.4], [6, 1.35], [8.3, 1.55], [13, 1.5]] },
+  mage: { seg: [[1.1, 0.56], [1.7, 1.22], [2.5, 1.5], [4.5, 1.45], [6.8, 1.85], [8.4, 1.95], [10, 1.9], [11.5, 2.2], [12.8, 2.4], [13.6, 2.7]], boss: [[1.3, 0.87], [1.9, 1.35], [3, 1.2], [4, 1.38], [6.7, 1.38], [8.3, 1.55], [10, 1.47], [13.7, 1.45]] },
+  archer: { seg: [[1.1, 0.58], [1.7, 1.48], [2.5, 1.75], [4, 1.85], [5.5, 2.05], [7, 2.3], [10, 2.4], [12, 2.55], [13.5, 2.7]], boss: [[1.3, 0.65], [1.9, 1.45], [3, 1.3], [5, 1.3], [8.3, 1.6], [10, 1.55], [12.6, 1.5]] },
 };
 function lerpTable(t: [number, number][], x: number): number {
   if (x <= t[0][0]) return t[0][1];
@@ -213,7 +294,9 @@ export function recommendedStage(act: ActDef, base?: BaseClassId): number {
   let best = 0;
   if (!act.isActBoss) {
     for (let p = 0; p <= 100; p += 10) best = Math.max(best, enemyPower(act, p));
-    best *= recClassK(base, act.pos, false);
+    // STAGE_FIX deixou os grupos de 3 mais fracos na conta para a dificuldade REAL ficar contínua;
+    // o recomendado mostra a dificuldade real (o K da classe foi medido com ela)
+    best *= recClassK(base, act.pos, false) / STAGE_FIX(act.stage);
   }
   return Math.round(Math.max(best, recommendedBoss(act, base)));
 }

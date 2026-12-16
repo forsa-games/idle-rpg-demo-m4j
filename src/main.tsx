@@ -4,10 +4,16 @@ import './index.css';
 import { App } from './ui/App';
 import { bootGame } from './state/gameStore';
 
-bootGame(); // carrega save + inicia o loop da engine
+import { preloadPixelSprites, setPixelArt } from './renderer/pixelSprites';
+import { useGame } from './state/gameStore';
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);
+// sprites em pixel art carregados antes do 1º quadro (são pequenos e vêm embutidos no build)
+void preloadPixelSprites().then(() => {
+  bootGame(); // carrega save + inicia o loop da engine
+  setPixelArt(useGame.getState().snap?.save.settings.pixelArt !== false);
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  );
+});

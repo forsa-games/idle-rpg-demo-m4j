@@ -23,9 +23,9 @@ export function NicknameModal() {
   if (!need) return null;
   return (
     <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/60">
-      <div className="ui-panel p-5 w-[420px] flex flex-col gap-3 ui-anim-in">
+      <div role="dialog" aria-modal="true" aria-label="Escolher nickname" className="ui-panel p-5 w-[420px] flex flex-col gap-3 ui-anim-in">
         <div className="text-[22px] font-black text-amber-200">Como quer ser chamado?</div>
-        <div className="text-[13px] text-[var(--ui-text)]">Seu nickname aparece nos <b>Rankings</b>, no <b>World Boss</b> e na <b>Guilda</b>. Dá para trocar depois em Configurações.</div>
+        <div className="text-[13px] text-[var(--ui-dim)]">Aparece nos Rankings, no World Boss e na Guilda · dá para trocar depois.</div>
         <NicknameField autoFocus />
       </div>
     </div>
