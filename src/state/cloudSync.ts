@@ -1,7 +1,8 @@
 // =====================================================================
 //  Progresso na conta: o save continua no localStorage (jogo rápido e
 //  funciona offline), e com alguém logado ele também vai para a conta
-//  (tabela player_saves no Supabase; no modo de teste, outra chave local).
+//  (tabela player_saves no Supabase, player_saves_dev nos testes locais;
+//  no modo de teste, outra chave local).
 //
 //  Ao entrar numa conta:
 //   - conta sem progresso  → o progresso deste navegador vai para a conta

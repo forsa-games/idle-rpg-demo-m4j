@@ -15,6 +15,14 @@ import { PASSWORD_MIN, canUnlink, validEmail } from './authShared';
 
 /** Domínio dos emails internos de contas criadas só com a Kick (não recebem email). Igual ao da Edge Function. */
 export const KICK_EMAIL_DOMAIN = 'users.kick.invalid';
+/**
+ * Tabela do progresso salvo. Produção usa `player_saves`; o jogo rodando no computador
+ * (npm run dev) usa `player_saves_dev`, para os testes não mexerem no save de verdade.
+ * VITE_SAVES_TABLE no .env.local escolhe outra.
+ */
+const SAVES_TABLE = (import.meta.env.VITE_SAVES_TABLE as string | undefined)?.trim()
+  || (import.meta.env.DEV ? 'player_saves_dev' : 'player_saves');
+
 
 const NAME: Record<OAuthProvider, string> = { google: 'Google', twitch: 'Twitch', kick: 'Kick' };
 
@@ -201,7 +209,7 @@ export class SupabaseAuthService implements AuthService {
 
   async loadProgress(): Promise<CloudSave | null> {
     if (!this.user) throw new Error('sem conta');
-    const { data, error } = await this.sb.from('player_saves').select('data, updated_at').eq('user_id', this.user.id).maybeSingle();
+    const { data, error } = await this.sb.from(SAVES_TABLE).select('data, updated_at').eq('user_id', this.user.id).maybeSingle();
     if (error) throw new Error(error.message);
     if (!data) return null;
     const row = data as { data: unknown; updated_at: string };
@@ -210,7 +218,7 @@ export class SupabaseAuthService implements AuthService {
 
   async saveProgress(save: CloudSave): Promise<void> {
     if (!this.user) throw new Error('sem conta');
-    const { error } = await this.sb.from('player_saves').upsert({
+    const { error } = await this.sb.from(SAVES_TABLE).upsert({
       user_id: this.user.id, data: save.data, updated_at: new Date(save.updatedAt).toISOString(),
     });
     if (error) throw new Error(error.message);
@@ -218,7 +226,7 @@ export class SupabaseAuthService implements AuthService {
 
   async deleteProgress(): Promise<void> {
     if (!this.user) throw new Error('sem conta');
-    const { error } = await this.sb.from('player_saves').delete().eq('user_id', this.user.id);
+    const { error } = await this.sb.from(SAVES_TABLE).delete().eq('user_id', this.user.id);
     if (error) throw new Error(error.message);
   }
 
