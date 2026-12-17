@@ -14,7 +14,7 @@ Produção e testes locais usam projetos **separados**: contas, senhas, vínculo
 
 | Onde | Projeto | Ref | Configurado em |
 |---|---|---|---|
-| Produção (GitHub Pages) | idle-rpg-teste | `ffsexrnyinvzfpgzbvjl` | variáveis do repositório no GitHub |
+| Produção (GitHub Pages) | idle-rpg-prod | `ffsexrnyinvzfpgzbvjl` | variáveis do repositório no GitHub |
 | Local (`npm run dev`) | idle-rpg-dev | `opfaaddepvuelygvveve` | `.env.local` |
 
 Os passos abaixo valem para os dois. No de testes, a URL do site e a de retorno são só `http://localhost:5173/`.
