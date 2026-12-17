@@ -832,9 +832,10 @@ export class GameEngine {
   }
 
   /** Tempo real com o jogo aberto: marca a última presença (base do cálculo offline). */
-  tickOnline(_realDt: number) {
+  tickOnline(realDt: number) {
     const o = this.save.offline;
     o.lastSeen = Date.now();
+    if (realDt > 0) this.save.playSecs = (this.save.playSecs ?? 0) + realDt;
   }
 
   /**

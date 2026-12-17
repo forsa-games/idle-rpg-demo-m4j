@@ -303,6 +303,8 @@ export interface PlayerSaveState {
   debugAllSkins: boolean;
   stats: { kills: number; deaths: number; itemsLooted: number };
   offline: OfflineState;
+  /** segundos reais com o jogo aberto (inclui aba em segundo plano); saves antigos começam sem */
+  playSecs?: number;
 }
 
 // ---------- Monstros ----------

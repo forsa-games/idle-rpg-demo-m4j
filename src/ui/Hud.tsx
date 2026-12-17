@@ -257,6 +257,10 @@ export function SessionPanel() {
         <span className="flex items-center gap-1 text-[var(--ui-gold)]"><Icon name="coin" size={13} />{fmtNum(perMin(r?.gold ?? 0))}/min</span>
         <span className="flex items-center gap-1 text-violet-300"><Icon name="star" size={13} />{fmtNum(perMin(r?.xp ?? 0))} XP/min</span>
       </div>
+      <div className="flex items-center gap-1.5 px-2 pt-1.5 mt-0.5 border-t border-[var(--ui-line)] text-[11px] font-bold tabular-nums cursor-help"
+        {...infoTip('🕒 Tempo jogado', ['Quanto tempo este personagem já jogou, com o jogo aberto (conta também a aba em segundo plano).', 'O tempo com o jogo fechado (offline) não entra aqui.'])}>
+        <span className="text-amber-200">🕒 {fmtPlay(save.playSecs ?? 0)} jogadas</span>
+      </div>
       <OfflineTimer secs={r?.secs ?? 0} vip={!!save.settings.vip} />
       {catchUp > 0 && <div className="px-2 pt-1 text-[11px] font-bold text-emerald-300">⏩ Recuperando segundo plano… {fmtDur(catchUp)}</div>}
     </div>
@@ -271,6 +275,14 @@ const fmtClock = (sec: number) => {
   return m ? `${m}m ${String(s).padStart(2, '0')}s` : `${s}s`;
 };
 
+/** Tempo jogado: 34h 12m 05s · 12m 05s */
+const fmtPlay = (sec: number) => {
+  const t = Math.floor(Math.max(0, sec));
+  const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60;
+  const mm = String(m).padStart(2, '0'), ss = String(s).padStart(2, '0');
+  return h ? `${h}h ${mm}m ${ss}s` : `${m}m ${ss}s`;
+};
+
 /**
  * Timer do progresso offline: quanto o jogo rende fechado (até OFFLINE_CAP_SECS) e quanto
  * do ritmo da última hora já foi medido (enche jogando, até OFFLINE_RATE_WINDOW).
@@ -282,7 +294,7 @@ function OfflineTimer({ secs, vip }: { secs: number; vip: boolean }) {
   const pct = Math.round(offlineRate(vip) * 100);
   const status = full ? 'cheio ✓' : ready ? `cheio em ${fmtClock(OFFLINE_RATE_WINDOW - secs)}` : `ativa em ${fmtClock(60 - secs)}`;
   return (
-    <div className="px-2 pt-1.5 pb-0.5 mt-0.5 border-t border-[var(--ui-line)] flex flex-col gap-1 cursor-help"
+    <div className="px-2 pt-1 pb-0.5 flex flex-col gap-1 cursor-help"
       {...infoTip('⏳ Progresso offline', [
         `Com o jogo fechado você continua ganhando ouro e XP por até ${capH} h (${pct}% do seu ritmo${vip ? ', VIP' : `; VIP: ${Math.round(OFFLINE_RATE_VIP * 100)}%`}).`,
         `O ritmo é medido na última hora de jogo: a barra enche enquanto você joga (com a fase rodando) e fica cheia em ${OFFLINE_RATE_WINDOW / 60} min.`,
