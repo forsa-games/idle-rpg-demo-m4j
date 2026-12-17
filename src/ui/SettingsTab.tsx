@@ -7,12 +7,18 @@ import { BASE_CLASSES, CLASSES } from '../data/classes';
 import { useGame } from '../state/gameStore';
 import { Panel } from './menuKit';
 import { NicknameField } from './NicknameModal';
+import { AccountSection } from './AccountSection';
 import { wbDevEnabled } from './SocialTab';
+import { wipeProgress } from '../state/cloudSync';
+import { useAuth } from '../state/authStore';
 
 export function SettingsTab() {
   const save = useGame((s) => s.snap!.save);
   const dispatch = useGame((s) => s.dispatch);
-  const wipe = useGame((s) => s.wipeSave);
+  const loggedIn = useAuth((s) => !!s.user);
+  const [wipeErr, setWipeErr] = useState<string | null>(null);
+  const [wiping, setWiping] = useState(false);
+  const wipe = async () => { setWiping(true); setWipeErr(await wipeProgress()); setWiping(false); };
   const { viewMode } = save.settings;
   const [devTools, setDevTools] = useState(wbDevEnabled());
   const [confirmWipe, setConfirmWipe] = useState(false); // confirmação na própria página (confirm() é bloqueado em iframes)
@@ -21,6 +27,9 @@ export function SettingsTab() {
     <div className="grid gap-3 h-full min-h-0" style={{ gridTemplateColumns: 'repeat(3, minmax(0,1fr))' }}>
     <Panel title="Perfil" icon="class" scroll className="h-full">
     <div className="flex flex-col gap-2">
+      <AccountSection />
+
+      <div className="ui-label mt-2">Nickname</div>
       <NicknameField />
       <p className="text-[11px] text-[var(--ui-dim)]">O nickname aparece nos Rankings, no World Boss e na Guilda (modo Rápido).</p>
 
@@ -34,12 +43,14 @@ export function SettingsTab() {
       <div className="mt-2">
         {confirmWipe ? (
           <div className="flex gap-2">
-            <button className="ui-btn ui-btn-danger flex-1" onClick={wipe}>Sim, apagar tudo</button>
+            <button className="ui-btn ui-btn-danger flex-1" disabled={wiping} onClick={() => void wipe()}>{wiping ? 'Apagando…' : 'Sim, apagar tudo'}</button>
             <button className="ui-btn ui-btn-ghost flex-1" onClick={() => setConfirmWipe(false)}>Cancelar</button>
           </div>
         ) : (
           <button className="ui-btn ui-btn-danger w-full" onClick={() => setConfirmWipe(true)}>🗑 Apagar save</button>
         )}
+        {confirmWipe && <p className="mt-1 text-[11px] text-red-200">{loggedIn ? 'Apaga o progresso deste navegador e o salvo na conta. Não dá para desfazer.' : 'Apaga o progresso deste navegador. Não dá para desfazer.'}</p>}
+        {wipeErr && <p role="alert" className="mt-1 text-[12px] text-red-200">{wipeErr}</p>}
       </div>
     </div>
     </Panel>

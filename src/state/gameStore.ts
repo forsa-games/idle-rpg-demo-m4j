@@ -37,6 +37,8 @@ interface GameStore {
   dispatch: (fn: (e: GameEngine) => void) => void;
   /** Troca de modo: guarda o save atual e carrega o do outro modo (ou abre a escolha de classe). */
   wipeSave: () => void;
+  /** Troca o save em jogo por outro (ex.: o da conta); null volta para a escolha de classe. */
+  adoptSave: (save: PlayerSaveState | null) => void;
 }
 
 export const useGame = create<GameStore>()((set, get) => ({
@@ -62,6 +64,11 @@ export const useGame = create<GameStore>()((set, get) => ({
   wipeSave: () => {
     clearSave();
     set({ engine: null, snap: null });
+  },
+  adoptSave: (save) => {
+    if (!save) { clearSave(); set({ engine: null, snap: null, offline: null, catchUp: 0 }); return; }
+    const { engine, offline } = openSave(save);
+    set({ engine, snap: engine.snapshot(), offline, catchUp: 0 });
   },
 }));
 

@@ -2,11 +2,14 @@
 // Também editável em Configurações.
 import { useState } from 'react';
 import { useGame } from '../state/gameStore';
+import { useAuth } from '../state/authStore';
 
 export function NicknameField({ onSaved, autoFocus }: { onSaved?: () => void; autoFocus?: boolean }) {
   const cur = useGame((s) => s.snap?.save.profile.nickname ?? '');
   const dispatch = useGame((s) => s.dispatch);
-  const [name, setName] = useState(cur);
+  // sem nickname ainda: sugere o nome da conta (login)
+  const accountName = useAuth((s) => s.user?.displayName ?? '');
+  const [name, setName] = useState(cur || accountName.replace(/[^\p{L}\p{N}_ .-]/gu, '').slice(0, 16));
   const ok = name.trim().length >= 3 && name.trim().length <= 16;
   const saveIt = () => { if (!ok) return; dispatch((e) => e.setNickname(name)); onSaved?.(); };
   return (

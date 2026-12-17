@@ -10,6 +10,7 @@
     "sim": "tsx scripts/sim.ts"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.120.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "three": "^0.187.0",

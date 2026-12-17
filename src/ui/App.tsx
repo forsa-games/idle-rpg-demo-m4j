@@ -7,6 +7,10 @@ import { SidePanel } from './SidePanel';
 import { OfflineModal } from './OfflineModal';
 import { NicknameModal } from './NicknameModal';
 import { TooltipLayer } from './Tooltip';
+import { LoginScreen } from './LoginScreen';
+import { useAuth } from '../state/authStore';
+import { useCloud } from '../state/cloudSync';
+import { CloudConflict } from './CloudConflict';
 
 /**
  * Layout (objective.png / objective2.png): a cena ocupa a tela toda e a HUD flutua por cima —
@@ -15,6 +19,13 @@ import { TooltipLayer } from './Tooltip';
  */
 export function App() {
   const hasGame = useGame((s) => !!s.engine);
+  const authReady = useAuth((s) => s.ready);
+  const needLogin = useAuth((s) => s.recovery || (!s.user && !s.guest));
+  const cloud = useCloud((s) => s.status);
+  if (!authReady) return <div className="h-full flex items-center justify-center text-[var(--ui-dim)]">Carregando…</div>;
+  if (needLogin) return <LoginScreen />;
+  if (cloud === 'loading') return <div className="h-full flex items-center justify-center text-[var(--ui-dim)]">Carregando seu progresso…</div>;
+  if (cloud === 'conflict') return <CloudConflict />;
   if (!hasGame) return <ClassSelect />;
   return (
     <div className="relative h-full w-full min-h-0">

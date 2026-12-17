@@ -139,7 +139,17 @@ export function loadSave(): PlayerSaveState | null {
     // save do modo único; se não existir, migra o do antigo modo Normal (chave antiga)
     const raw = localStorage.getItem(saveKeyFor('fast')) ?? localStorage.getItem(LEGACY_NORMAL_KEY);
     if (!raw) return null;
-    const data = JSON.parse(raw) as PlayerSaveState;
+    return migrateSave(JSON.parse(raw));
+  } catch {
+    return null;
+  }
+}
+
+/** Atualiza um save de qualquer versão antiga para a atual (null se não der). Usado também no save da conta. */
+export function migrateSave(input: unknown): PlayerSaveState | null {
+  try {
+    if (!input || typeof input !== 'object') return null;
+    const data = structuredClone(input) as PlayerSaveState;
     data.mode = 'fast';
     // migração v1 -> v2 (skins)
     if (data.version === 1) { data.skins = {}; data.debugAllSkins = false; data.version = 2; }
