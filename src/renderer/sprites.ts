@@ -149,6 +149,100 @@ export function monsterSprite(def: MonsterDef, faceRight = false): SpriteSet {
   });
 }
 
+// ======================================================================
+//  Caminhada de pets e monstros gerada a partir do desenho parado
+//  (os sprites de monstro só têm quadros "parado" e "ataque"): acha as patas na
+//  parte de baixo do desenho, separa cada uma e faz passos alternados, com o
+//  corpo descendo um pouco a cada passo. Nada de arte nova.
+// ======================================================================
+const WALK_N = 6;
+/** Bichos sem pernas para animar: gosma rasteja, fantasma flutua, lich desliza de manto. */
+const NO_LEGS = new Set(['slime', 'ghost', 'lich']);
+
+/** Quadros de caminhada de um desenho que olha para `dir` (1 = direita). null = sem patas (gosma, fantasma). */
+function walkCanvases(src: HTMLCanvasElement, dir: 1 | -1, crisp: boolean): HTMLCanvasElement[] | null {
+  const W = src.width, H = src.height;
+  const d = src.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, W, H).data;
+  const solid = (x: number, y: number) => d[(y * W + x) * 4 + 3] > 110;
+  let top = -1, bottom = -1;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (solid(x, y)) { if (top < 0) top = y; bottom = y; break; }
+  if (top < 0) return null;
+  const ch = bottom - top + 1;
+  const minRun = Math.max(2, Math.round(ch * 0.03));
+  const runsAt = (y: number) => {
+    const out: [number, number][] = [];
+    let x0 = -1;
+    for (let x = 0; x <= W; x++) {
+      const on = x < W && solid(x, y);
+      if (on && x0 < 0) x0 = x;
+      if (!on && x0 >= 0) { if (x - x0 >= minRun) out.push([x0, x]); x0 = -1; }
+    }
+    return out;
+  };
+  // pés: um pouco acima da última linha (patas do fundo podem ser mais curtas)
+  const footY = bottom - Math.max(1, Math.round(ch * 0.05));
+  const feet = runsAt(footY);
+  if (feet.length < 2 || feet.length > 6) return null;
+  // quadril: sobe enquanto as patas ainda estão separadas
+  let legTop = footY;
+  const minTop = bottom - Math.round(ch * 0.45);
+  while (legTop - 1 > minTop && runsAt(legTop - 1).length >= 2) legTop--;
+  const legH = bottom + 1 - legTop;
+  if (legH < ch * 0.1) return null;
+
+  // colunas de cada pata (divisa no meio entre pés vizinhos)
+  const cx = feet.map(([a, b]) => (a + b) / 2);
+  const cuts = [0, ...cx.slice(1).map((c, i) => Math.round((c + cx[i]) / 2)), W];
+  const n = feet.length;
+  // trote: patas em diagonal juntas (4 patas: 1ª e 4ª, 2ª e 3ª); 2 pernas: alternadas
+  const phase = (j: number) => (n === 4 ? [0, 1, 1, 0][j] : j % 2) * Math.PI;
+  const A = legH * 0.38, LIFT = legH * 0.32, BOB = Math.max(crisp ? 1 : 2, ch * 0.045);
+  const r = (v: number) => (crisp ? Math.round(v) : v);
+
+  const frames: HTMLCanvasElement[] = [];
+  for (let k = 0; k < WALK_N; k++) {
+    const th = (k / WALK_N) * Math.PI * 2;
+    const c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    const ctx = c.getContext('2d')!;
+    ctx.imageSmoothingEnabled = !crisp;
+    // patas: inclinam a partir do quadril; a que está indo para a frente sobe (dobra)
+    for (let j = 0; j < n; j++) {
+      const a = th + phase(j);
+      const off = dir * A * Math.sin(a), lift = LIFT * Math.max(0, Math.cos(a));
+      const x0 = cuts[j], w = cuts[j + 1] - x0;
+      for (let y = legTop; y <= bottom; y++) {
+        const t = (y - legTop + 1) / legH;
+        ctx.drawImage(src, x0, y, w, 1, x0 + r(off * t), y - r(lift * t), w, 1);
+      }
+    }
+    // corpo por cima (cobre o encaixe das patas); desce um pouco quando as patas abrem
+    const bob = r(BOB * (0.5 - 0.5 * Math.cos(2 * th)));
+    ctx.drawImage(src, 0, 0, W, legTop, 0, bob, W, legTop);
+    frames.push(c);
+  }
+  return frames;
+}
+
+/** Sprite de bicho (pet ou monstro): igual ao do monstro, mais quadros de caminhada (`walk` vazio se não tiver patas). */
+export function walkingSprite(def: MonsterDef, faceRight: boolean): SpriteSet & { walk: THREE.Texture[] } {
+  const base = monsterSprite(def, faceRight);
+  if (NO_LEGS.has(def.shape)) return memo(`nolegs|${def.id}|${pixelArtOn()}|${faceRight}`, () => ({ ...base, walk: [] }));
+  const dir = faceRight ? 1 : -1;
+  const px = pixelArtOn() ? pixelMonster(def) : null;
+  if (px) {
+    return memo(`pxpet|${def.id}|${def.color}|${faceRight}`, () => {
+      const w = walkCanvases(pxCanvas(px.frames[0], { flip: !faceRight, tint: px.tint }), dir, true);
+      return { ...base, walk: w ? w.map(pxTexture) : [] };
+    });
+  }
+  return memo(`pet|${def.id}|${faceRight}`, () => {
+    const c0 = buildMonsterFrames(def).frames[0];
+    const w = walkCanvases(faceRight ? mirror(c0) : c0, dir, false);
+    return { ...base, walk: w ? w.map((c) => toTexture(c)) : [] };
+  });
+}
+
 export function propSprite(kind: PropKind, scale = 1): SpriteSet {
   const im = pixelArtOn() && PX_PROPS.has(kind) ? pxImage(`props/${kind}`) : null;
   if (im) {

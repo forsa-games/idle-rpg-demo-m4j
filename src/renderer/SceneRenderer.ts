@@ -15,7 +15,7 @@ import { activeCosmetic } from '../engine/GameEngine';
 import { equippedPets, petSpriteDef } from '../data/pets';
 import type { BiomeId, FxEvent, MonsterEntity, PlayerSaveState, RunState, ViewMode } from '../types';
 import { textSprite } from './pixel';
-import { AURA_FRAMES, auraSprite, CHAR_HEAD_Y, characterSprite, fxTexture, monsterSprite, type SpriteSet } from './sprites';
+import { AURA_FRAMES, auraSprite, CHAR_HEAD_Y, characterSprite, fxTexture, walkingSprite, type SpriteSet } from './sprites';
 import { buildSkillFx } from './skillFx';
 import { skyTex } from './textures';
 import { buildWorld, type World } from './world';
@@ -34,6 +34,31 @@ interface EntityView {
   hpW: number;
   lastX: number;
   movingUntil: number;
+  /** monstros: quadros de caminhada e distância andada (os passos acompanham o chão) */
+  walk?: THREE.Texture[];
+  dist?: number;
+}
+
+type PetSet = SpriteSet & { walk: THREE.Texture[] };
+/** Pet desenhado na cena: guarda o sprite virado para cada lado e o estado da animação. */
+interface PetView {
+  id: string;
+  sprite: THREE.Sprite;
+  mat: THREE.SpriteMaterial;
+  /** sprite olhando para a direita / para a esquerda */
+  setR: PetSet;
+  setL: PetSet;
+  /** distância andada (os passos acompanham o chão, sem deslizar) */
+  dist: number;
+  x: number;
+  /** posição no quadro anterior (para saber se está andando e para que lado) */
+  lastX: number;
+  face: 1 | -1;
+  /** 0 = parado, 1 = andando (suavizado para não "estalar" entre os dois) */
+  walk: number;
+  /** recarga da habilidade no quadro anterior: quando ela sobe, o pet acabou de agir */
+  lastCd: number;
+  actAt: number;
 }
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -62,7 +87,7 @@ export class SceneRenderer {
   private sun!: THREE.DirectionalLight;
   private monsters = new Map<number, EntityView>();
   /** pets que seguem o herói (um sprite por slot) */
-  private pets: { id: string; sprite: THREE.Sprite; mat: THREE.SpriteMaterial; set: SpriteSet; x: number }[] = [];
+  private pets: PetView[] = [];
   private fx = new Map<number, THREE.Object3D>();
 
   private hpBgMat = new THREE.SpriteMaterial({ color: '#1a1020', depthTest: false, fog: false });
@@ -238,37 +263,128 @@ export class SceneRenderer {
 
     this.world.update(this.camX, performance.now() / 1000);
     this.syncMonsters(run.monsters, t, a);
-    this.syncPets(save, px, pz, t, p.moving);
+    this.syncPets(save, run, px, pz, t, p.moving);
     this.syncFx(run.fx, t, base);
 
     this.renderer.render(this.scene, cam);
   }
 
-  /** Pets equipados andando atrás do herói (mesmas posições que a engine usa para os efeitos). */
-  private syncPets(save: PlayerSaveState, px: number, pz: number, t: number, moving: boolean) {
+  /**
+   * Pets equipados andando atrás do herói (mesmas posições que a engine usa para os efeitos).
+   * Só visual: parado ele "respira" (sobe e desce e estica de leve), andando dá saltinhos com
+   * amassar e esticar e vira para o lado em que anda, e quando usa a habilidade dá um pulo para a frente.
+   */
+  private syncPets(save: PlayerSaveState, run: RunState, px: number, pz: number, t: number, moving: boolean) {
     const list = equippedPets(save);
     for (let i = 0; i < Math.max(list.length, this.pets.length); i++) {
       const def = list[i];
       let v = this.pets[i];
       if (v && (!def || v.id !== def.id)) { this.scene.remove(v.sprite); v.mat.dispose(); this.pets[i] = undefined as never; v = undefined as never; }
       if (!def) continue;
+      const cd = run.petCds[i] ?? 0;
       if (!v) {
-        const set = monsterSprite(petSpriteDef(def), true);
-        const mat = new THREE.SpriteMaterial({ map: set.frames[0], alphaTest: 0.03, transparent: true });
+        const sdef = petSpriteDef(def);
+        const setR = walkingSprite(sdef, true);
+        const setL = walkingSprite(sdef, false);
+        const mat = new THREE.SpriteMaterial({ map: setR.frames[0], alphaTest: 0.03, transparent: true });
         const sprite = new THREE.Sprite(mat);
-        sprite.center.set(set.centerX, 0);
-        sprite.scale.set(set.w * PET_SCALE, set.h * PET_SCALE, 1); // sprite já espelhado: olha para a direita, para onde anda
+        sprite.center.set(setR.centerX, 0); // gira e amassa a partir dos pés
         this.scene.add(sprite);
-        v = { id: def.id, sprite, mat, set, x: px - 1.2 - i * 0.8 };
+        const x0 = px - 1.2 - i * 0.8;
+        v = { id: def.id, sprite, mat, setR, setL, x: x0, lastX: x0, face: 1, walk: 0, dist: 0, lastCd: cd, actAt: -99 };
         this.pets[i] = v;
       }
       const tx = px - 1.2 - i * 0.8;
+      if (Math.abs(tx - v.x) > 12) v.x = v.lastX = tx; // herói teleportou (nova fase): pet vai junto
       v.x += (tx - v.x) * 0.15; // segue com um pouco de atraso
       const tz = pz + (i % 2 ? 0.9 : -0.9);
-      const fly = def.shape === 'harpy' || def.shape === 'ghost' ? 0.6 : 0;
-      const hop = moving ? Math.abs(Math.sin(t * 9 + i)) * 0.18 : Math.sin(t * 2 + i) * 0.04;
-      v.sprite.position.set(v.x, fly + hop, tz);
-      v.mat.map = v.set.frames[moving ? Math.floor(t * 6 + i) % 2 : Math.floor(t * 1.5 + i) % 2];
+
+      // para que lado e se está andando
+      const dx = v.x - v.lastX;
+      v.lastX = v.x;
+      if (dx > 0.004) v.face = 1;
+      else if (dx < -0.004) v.face = -1;
+      const walking = moving || Math.abs(dx) > 0.004;
+      v.dist += Math.abs(dx);
+      v.walk += ((walking ? 1 : 0) - v.walk) * 0.12;
+
+      // usou a habilidade agora? (a recarga voltou para cima)
+      if (cd > v.lastCd + 0.2) v.actAt = t;
+      v.lastCd = cd;
+      const actAge = t - v.actAt;
+      const ACT = 0.45;
+      const acting = actAge >= 0 && actAge < ACT;
+
+      const flyer = def.shape === 'harpy' || def.shape === 'ghost';
+      const ph = i * 1.7; // cada pet num ritmo um pouco diferente
+      const w = v.walk, idle = 1 - w;
+      let y = flyer ? 0.6 : 0;
+      let sx = 1, sy = 1, rot = 0, ox = 0;
+
+      // --- parado: respirar ---
+      const br = Math.sin(t * 2.6 + ph);
+      sy += br * 0.045 * idle;
+      sx -= br * 0.03 * idle;
+      rot += Math.sin(t * 1.3 + ph) * 0.035 * idle;
+      if (flyer) y += Math.sin(t * 2.2 + ph) * 0.14 * idle;
+      else {
+        // de vez em quando um pulinho de alegria
+        const k = ((t + ph) % 4.2) / 0.38;
+        if (k < 1) {
+          const h = Math.sin(k * Math.PI);
+          y += h * 0.16 * idle;
+          sy += h * 0.08 * idle; sx -= h * 0.05 * idle;
+        }
+      }
+
+      // --- andando ---
+      const legs = !flyer && def.shape !== 'slime';
+      const step = t * 9 + ph;
+      if (flyer) {
+        y += Math.sin(step * 0.6) * 0.16 * w;
+        rot += -0.12 * w; // inclina para a frente ao voar
+        sy += Math.sin(step * 1.2) * 0.04 * w;
+      } else if (legs) {
+        // com patas: os passos estão nos quadros de caminhada; aqui só um leve gingado do corpo
+        rot += Math.sin((v.dist / (v.setR.h * PET_SCALE * 1.3)) * Math.PI * 2) * 0.03 * w;
+      } else {
+        // sem patas (gosma): rasteja esticando e encolhendo, sem sair do chão
+        const c = Math.sin((v.dist / (v.setR.h * PET_SCALE * 0.9)) * Math.PI * 2);
+        sx += c * 0.12 * w;
+        sy -= c * 0.1 * w;
+      }
+
+      // --- ação: agacha, pula e investe para a frente ---
+      let frameAtk = false;
+      if (acting) {
+        const k = actAge / ACT;
+        if (k < 0.2) { const a2 = k / 0.2; sx += 0.18 * a2; sy -= 0.2 * a2; } // prepara
+        else {
+          const k2 = (k - 0.2) / 0.8, h = Math.sin(k2 * Math.PI);
+          y += h * 0.55;
+          ox += h * 0.45;
+          sx -= h * 0.1; sy += h * 0.16;
+          rot -= h * 0.2;
+          frameAtk = k2 < 0.6;
+        }
+      }
+
+      // quadro da arte: pixel art tem 4 (parado 0–1, ataque 2–3); clássico tem 2 (1 = ataque)
+      const set = v.face === 1 ? v.setR : v.setL;
+      const four = set.frames.length >= 4;
+      if (!frameAtk && walking && !flyer && set.walk.length) {
+        // um ciclo de passos a cada ~1,3 altura do pet andada: acompanha a velocidade do herói
+        const n = set.walk.length;
+        v.mat.map = set.walk[Math.floor((v.dist / (set.h * PET_SCALE * 1.3)) * n) % n];
+      } else {
+        const frame = frameAtk
+          ? (four ? (actAge < ACT * 0.45 ? 2 : 3) : 1)
+          : Math.floor(t * (walking ? 6 : 1.5) + i) % 2;
+        v.mat.map = set.frames[frame];
+      }
+      v.mat.rotation = rot * v.face; // "frente" é o lado para onde olha
+      v.sprite.scale.set(set.w * PET_SCALE * sx, set.h * PET_SCALE * sy, 1);
+      v.sprite.position.set(v.x + ox * v.face, y, tz);
     }
     this.pets.length = list.length;
   }
@@ -279,20 +395,32 @@ export class SceneRenderer {
       alive.add(m.id);
       let v = this.monsters.get(m.id);
       if (!v) {
-        const set = monsterSprite(m.def);
+        const set = walkingSprite(m.def, false);
         v = this.createEntity(set, m.isBoss ? 3.2 : m.isElite ? 1.7 : 1.1, m.isElite ? this.hpGoldMat : this.hpRedMat, m.isBoss ? 1.6 : m.isElite ? 0.8 : 0.5, m.def.fly ? set.h + m.def.fly + 0.3 : undefined);
         v.lastX = m.x;
+        v.walk = m.def.fly ? [] : set.walk;
+        v.dist = 0;
         this.monsters.set(m.id, v);
       }
       const mx = lerp(m.prevX, m.x, a), mz = lerp(m.prevZ, m.z, a);
       if (Math.abs(mx - v.lastX) > 0.0005) v.movingUntil = t + 0.12;
+      const dist = (v.dist = (v.dist ?? 0) + Math.abs(mx - v.lastX));
       v.lastX = mx;
       const attacking = t - m.lastAttackAt < 0.18;
       const moving = t < v.movingUntil;
       // desenho antigo: 2 quadros (1 = ataque); pixel art: parado 0–1 e ataque 2–3
       const four = v.set.frames.length >= 4;
-      const frame = attacking ? (four ? (t - m.lastAttackAt < 0.09 ? 2 : 3) : 1) : moving ? Math.floor(t * 6 + m.id) % 2 : Math.floor(t * 1.5 + m.id) % 2;
-      v.mat.map = v.set.frames[frame];
+      const walk = v.walk ?? [];
+      const cycle = (dist / (v.set.h * 1.3)) * Math.PI * 2; // um ciclo de passos a cada ~1,3 altura andada
+      if (!attacking && moving && walk.length) {
+        v.mat.map = walk[Math.floor((cycle / (Math.PI * 2)) * walk.length) % walk.length];
+      } else {
+        const frame = attacking ? (four ? (t - m.lastAttackAt < 0.09 ? 2 : 3) : 1) : moving ? Math.floor(t * 6 + m.id) % 2 : Math.floor(t * 1.5 + m.id) % 2;
+        v.mat.map = v.set.frames[frame];
+      }
+      // sem patas (gosma) andando no chão: rasteja esticando e encolhendo
+      const crawl = !attacking && moving && m.def.shape === 'slime' && !m.def.fly ? Math.sin(cycle) * 0.1 : 0;
+      v.sprite.scale.set(v.set.w * (1 + crawl), v.set.h * (1 - crawl * 0.8), 1);
       v.mat.color.set(t - m.lastHitAt < 0.08 ? '#ff8080' : '#ffffff');
       const lunge = attacking ? Math.sin(((t - m.lastAttackAt) / 0.18) * Math.PI) * 0.25 : 0;
       v.group.position.set(mx - lunge, 0, mz);
