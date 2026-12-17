@@ -25,7 +25,7 @@ O banco é o Postgres que vem dentro do projeto do Supabase: criar o projeto já
    - Email: ligado. Deixe "Confirm email" ligado.
    - Ligue **Allow manual linking**. Sem isso, o botão "Vincular" do Google/Twitch dá erro.
 4. **Suba as tabelas** (as da Kick). Escolha uma das opções:
-   - **Pelo site:** abra o **SQL Editor** do projeto, cole o conteúdo de `migrations/20261216000000_kick_login.sql` e clique em **Run**. Depois faça o mesmo com `migrations/20261217000000_player_saves.sql` (tabela do progresso salvo na conta).
+   - **Pelo site:** abra o **SQL Editor** do projeto, cole o conteúdo de `migrations/20261216000000_kick_login.sql` e clique em **Run**. Depois faça o mesmo com `migrations/20261217000000_player_saves.sql` (tabela do progresso salvo na conta). Depois `migrations/20261218000000_friends.sql` (perfis públicos e lista de amigos) depois `migrations/20261218000100_online.sql` (ranking, World Boss e guildas — no lugar dos bots) e, por último, `migrations/20261219000000_guild_invites.sql` (convites de guilda para amigos).
    - **Pela linha de comando**, na pasta do jogo (a CLI vem pelo `npx`, não precisa instalar):
 
      ```bash

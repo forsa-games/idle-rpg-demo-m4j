@@ -2,6 +2,8 @@
 //   Treino · Mochila · Forja · Perks · Pets · Classe · Arenas · Ranking · Guilda · Visual · Config
 // Cada menu abre numa JANELA CENTRAL grande (moldura dourada, abas com todos os menus no topo,
 // jogo escurecido atrás). Cada menu tem atalho próprio e badge do que pede atenção.
+import { FriendsTab, useFriendBadge } from './FriendsTab';
+import { useFriends } from '../state/friendsStore';
 import { MAX_PROMOTION } from '../data/promotions';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -34,7 +36,7 @@ import { TalentsTab } from './TalentsTab';
 import { hideTip } from './Tooltip';
 import { VisualTab } from './VisualTab';
 
-export type Tab = 'train' | 'perks' | 'class' | 'inv' | 'forge' | 'pets' | 'arenas' | 'ranking' | 'guild' | 'visual' | 'settings';
+export type Tab = 'train' | 'perks' | 'class' | 'inv' | 'forge' | 'pets' | 'arenas' | 'ranking' | 'guild' | 'friends' | 'visual' | 'settings';
 interface MenuDef { id: Tab; label: string; title: string; icon: IconName; art: string; key: string }
 
 /** Grupos do trilho (separados por uma linha). */
@@ -51,6 +53,7 @@ const GROUPS: MenuDef[][] = [
     { id: 'arenas', label: 'Arenas', title: 'Arenas e Desafios', icon: 'swords', art: 'arenas', key: 'A' },
     { id: 'ranking', label: 'Ranking', title: 'Ranking', icon: 'trophy', art: 'ranking', key: 'R' },
     { id: 'guild', label: 'Guilda', title: 'Guilda', icon: 'castle', art: 'guild', key: 'G' },
+    { id: 'friends', label: 'Amigos', title: 'Amigos', icon: 'user', art: 'friends', key: 'L' },
   ],
 ];
 const SMALL: MenuDef[] = [
@@ -89,6 +92,18 @@ function Chip({ children, hot, title }: { children: ReactNode; hot?: boolean; ti
   );
 }
 
+/** Topo do menu Amigos: quantos e quantos online. */
+function FriendsChips() {
+  const d = useFriends((s) => s.data);
+  const on = d.friends.filter((f) => f.online).length;
+  return (
+    <>
+      <Chip title="Amigos (máximo 50)"><Icon name="user" size={13} />{d.friends.length}/50</Chip>
+      <Chip hot={on > 0} title="Amigos com o jogo aberto agora"><span className={`w-2 h-2 rounded-full ${on ? 'bg-emerald-400' : 'bg-white/25'}`} />{on} online</Chip>
+    </>
+  );
+}
+
 /** Resumo do contexto no topo da gaveta (sem repetir ouro/materiais — já estão na barra superior). */
 function ContextBar({ tab, save }: { tab: Tab; save: PlayerSaveState }) {
   const b = badgesFor(save);
@@ -107,6 +122,7 @@ function ContextBar({ tab, save }: { tab: Tab; save: PlayerSaveState }) {
       <Chip title="Sua guilda">{save.guild ? <><span style={{ color: save.guild.color }}>[{save.guild.tag}]</span>&nbsp;Nv {save.guild.level}</> : 'sem guilda'}</Chip>
     </>
   );
+  if (tab === 'friends') return <FriendsChips />;
   if (tab === 'arenas') return <Chip title="Rank de promoção"><ArtIcon name="crown" size={15} />Promoção {save.promotionRank ?? 0}/{MAX_PROMOTION}</Chip>;
   if (tab === 'inv') return (<>{bag}<Chip hot={b.better > 0} title="Itens melhores que os equipados">▲ {b.better} melhoria{b.better === 1 ? '' : 's'}</Chip></>);
   if (tab === 'forge') return (
@@ -143,6 +159,7 @@ export function SidePanel() {
   const b = badgesFor(save);
   const ab = arenaBadges(save);
   const sb = socialBadges(save);
+  const friendReqs = useFriendBadge();
   const badge: Partial<Record<Tab, { text: string; hint: string }>> = {};
   if (b.train) badge.train = { text: '•', hint: 'dá para chegar a um marco de treino' };
   if (b.talents > 0) badge.perks = { text: `${b.talents}`, hint: 'núcleos livres' };
@@ -152,6 +169,7 @@ export function SidePanel() {
   if (b.petFree) badge.pets = { text: '•', hint: 'slot de pet livre' };
   if (ab.label) badge.arenas = { text: ab.label, hint: ab.promo ? 'promoção disponível' : ab.pending ? 'recompensa semanal' : 'tentativas de hoje' };
   if (sb.guild) badge.guild = { text: '•', hint: 'check-in da guilda' };
+  if (friendReqs) badge.friends = { text: String(friendReqs), hint: `pedido${friendReqs === 1 ? '' : 's'} de amizade` };
 
   const current = ALL.find((t) => t.id === tab);
   // setas de rolagem das abas só quando elas não cabem na largura da janela
@@ -224,6 +242,7 @@ export function SidePanel() {
               {tab === 'arenas' && <ArenasTab />}
               {tab === 'ranking' && <RankingTab />}
               {tab === 'guild' && <GuildTab />}
+              {tab === 'friends' && <FriendsTab />}
               {tab === 'visual' && <VisualTab />}
               {tab === 'settings' && <SettingsTab />}
             </div>
@@ -248,5 +267,5 @@ export function SidePanel() {
  */
 const LAYOUT: Record<Tab, string> = {
   train: 'menu-full', perks: 'menu-full', class: 'menu-full', inv: 'menu-full', forge: 'menu-full',
-  pets: 'menu-full', arenas: 'menu-full', ranking: 'menu-full', guild: 'menu-full', visual: 'menu-full', settings: 'menu-full',
+  pets: 'menu-full', arenas: 'menu-full', ranking: 'menu-full', guild: 'menu-full', friends: 'menu-full', visual: 'menu-full', settings: 'menu-full',
 };

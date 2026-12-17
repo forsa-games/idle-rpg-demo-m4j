@@ -8,6 +8,10 @@ import type { GameEngine } from '../engine/GameEngine';
 import { computeCombatPower } from '../engine/stats';
 import { online } from '../services/onlineService';
 import type { GuildDetail, OnlinePlayer } from '../services/onlineService';
+import { friends } from '../services/friendService';
+import type { PublicProfile } from '../services/friendService';
+import { useFriends } from './friendsStore';
+import { useAuth } from './authStore';
 
 const SYNC_MS = 15_000;
 
@@ -21,9 +25,18 @@ export function toOnlinePlayer(e: GameEngine): OnlinePlayer {
   };
 }
 
+/** Perfil público para a lista de amigos. */
+export function toPublicProfile(e: GameEngine): PublicProfile {
+  const s = e.save;
+  return {
+    nickname: s.profile.nickname, classId: s.classId, level: s.level, power: computeCombatPower(s), maxAct: maxUnlockedAct(s),
+    promotion: s.promotionRank ?? 0, guildTag: s.guild?.tag ?? null, guildColor: s.guild?.color ?? null,
+  };
+}
+
 /** Copia a guilda do serviço para o save (nível, cargo). */
-export const guildMirror = (g: GuildDetail | null, playerId: string) =>
-  g ? { id: g.id, name: g.name, tag: g.tag, icon: g.icon, color: g.color, level: g.level, role: g.memberList.find((m) => m.id === playerId)?.role ?? 'member' } : null;
+export const guildMirror = (g: GuildDetail | null, _playerId?: string) =>
+  g ? { id: g.id, name: g.name, tag: g.tag, icon: g.icon, color: g.color, level: g.level, role: g.memberList.find((m) => m.isPlayer)?.role ?? 'member' } : null;
 
 let busy = false;
 /** Uma passada de sincronização. `dispatch` aplica mudanças no engine e salva. */
@@ -40,6 +53,8 @@ export async function syncOnline(getEngine: () => GameEngine | null, dispatch: (
       const res = await online.closeWorldBossWeek(c.week, c.damage);
       dispatch((en) => en.setWorldBossResult(c.week, res.rank, res.total));
     }
+    // sem conta no servidor de verdade não há o que publicar
+    if (online.requiresAccount && !useAuth.getState().user) return;
     await online.syncPlayer(toOnlinePlayer(e));
     // XP de guilda por atividade
     if (e.guildActivity > 0 && e.save.guild) {
@@ -51,6 +66,9 @@ export async function syncOnline(getEngine: () => GameEngine | null, dispatch: (
     const mirror = guildMirror(g, e.save.profile.id);
     const cur = e.save.guild;
     if (!mirror ? cur : !cur || cur.id !== mirror.id || cur.level !== mirror.level || cur.role !== mirror.role) dispatch((en) => en.setGuild(mirror));
+    // amigos: publica o perfil (marca "online") e atualiza a lista
+    try { await friends.publish(toPublicProfile(e)); } catch (err) { console.warn('[amigos] perfil', err); }
+    void useFriends.getState().refresh();
   } finally {
     busy = false;
   }

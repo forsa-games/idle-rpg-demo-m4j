@@ -56,6 +56,9 @@ export class SupabaseAuthService implements AuthService {
     this.sb = createClient(url, anonKey, { auth: { flowType: 'pkce', detectSessionInUrl: true, persistSession: true, autoRefreshToken: true } });
   }
 
+  /** Cliente do Supabase já logado (usado também por outros serviços, ex.: amigos). */
+  get client(): SupabaseClient { return this.sb; }
+
   /** endereço do jogo para onde os logins voltam (sem query/hash) */
   private redirectTo() { return location.origin + location.pathname; }
 

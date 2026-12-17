@@ -13,10 +13,17 @@ logs/
 *.log
 npm-debug.log*
 
-# Local environment variables
+# Variáveis de ambiente (URL/chaves do Supabase etc.) — só o exemplo vai para o git
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
+
+# Supabase CLI (arquivos locais do "supabase link" / "supabase start")
+supabase/.temp/
+supabase/.branches/
+
+# TypeScript
+*.tsbuildinfo
 
 # OS / Editor files
 .DS_Store

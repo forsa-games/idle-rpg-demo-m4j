@@ -140,6 +140,14 @@ const DRAW: Record<string, Draw> = {
     part(c, 'M32 5h18l-5 5 5 5H32Z', '#e25555', 'gf'),
     part(c, 'M14 34h6v6h-6ZM44 34h6v6h-6Z', '#2a2236', 'gwin', { flat: true, sw: 2 }),
   ],
+  friends: (c) => [
+    // dois amigos lado a lado (um atrás, um na frente) + coraçãozinho
+    part(c, 'M30 58v-7c0-8 6-14 13-14s13 6 13 14v7Z', '#5ec8ff', 'fb2'),
+    part(c, circ(43, 24, 8.5), '#f3c9a0', 'fh2'),
+    part(c, 'M6 58v-7c0-9 7-16 16-16s16 7 16 16v7Z', '#f2b632', 'fb1'),
+    part(c, circ(22, 22, 10), '#f6d2ad', 'fh1'),
+    part(c, 'M50 6c3-3 8-1 8 3 0 4-5 7-8 9-3-2-8-5-8-9 0-4 5-6 8-3Z', '#e25555', 'fhe', { sw: 2.4 }),
+  ],
   visual: (c) => [
     part(c, 'M22 6h20l14 8-6 12-6-3v35H20V23l-6 3-6-12Z', '#8b5cf6', 'vs'),
     part(c, 'M24 6c2 5 5 7 8 7s6-2 8-7', '#f2c35b', 'vc', { flat: true, sw: 2.6 }),

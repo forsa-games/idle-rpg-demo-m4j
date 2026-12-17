@@ -1,8 +1,10 @@
 // Ranking e Guilda: dois menus próprios no trilho lateral. (Bosses Diários e World Boss ficam no menu Arenas.)
-// Os dados de ranking e guilda vêm do serviço online (src/services/), hoje local com bots.
+// Os dados de ranking e guilda vêm do serviço online (src/services/): Supabase com conta, ou local (só você).
 import { ArtIcon, CoinIcon, GemIcon } from './artIcons';
 import { Check, Empty, Meter, Panel, StatTile, SubTabs } from './menuKit';
 import { infoTip } from './Tooltip';
+import { GuildBadge, GuildInviteList } from './GuildInvites';
+import { useFriends } from '../state/friendsStore';
 import { useCallback, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { create } from 'zustand';
@@ -14,6 +16,7 @@ import { dayKey } from '../data/time';
 import { online } from '../services/onlineService';
 import type { GuildDetail, GuildRankEntry, GuildRankingCategory, GuildSummary, RankingCategory, RankingFilter, RankingPage } from '../services/onlineService';
 import { useGame } from '../state/gameStore';
+import { useAuth } from '../state/authStore';
 import { guildMirror, syncOnline } from '../state/onlineSync';
 import type { BaseClassId, ClassId, PlayerSaveState } from '../types';
 
@@ -133,10 +136,6 @@ function Ranking() {
 // =====================================================================
 //  Guilda
 // =====================================================================
-function GuildBadge({ g, size = 30 }: { g: { icon: string; color: string }; size?: number }) {
-  return <span className="rounded-lg border-2 border-[var(--ui-line)] flex items-center justify-center shrink-0" style={{ width: size + 10, height: size + 10, fontSize: size * 0.7, background: `radial-gradient(circle, ${g.color}88, #140d1c 85%)` }}>{g.icon}</span>;
-}
-
 function CreateGuild({ onDone }: { onDone: () => void }) {
   const save = useGame((s) => s.snap!.save);
   const dispatch = useGame((s) => s.dispatch);
@@ -151,14 +150,21 @@ function CreateGuild({ onDone }: { onDone: () => void }) {
   const okName = name.trim().length >= 3 && name.trim().length <= 24;
   const okTag = /^[A-Za-z0-9]{3,4}$/.test(tag.trim());
   const canPay = save.level >= GUILD_CREATE_LEVEL && save.gold >= GUILD_CREATE_COST;
+  const [creating, setCreating] = useState(false);
   const create = async () => {
     if (!okName || !okTag) return setErr('Nome com 3–24 letras e tag com 3–4 letras/números.');
-    let paid = false;
-    dispatch((e) => { paid = e.payGuildCreation(); });
-    if (!paid) return setErr(`Requer Nv ${GUILD_CREATE_LEVEL} e ${fmt(GUILD_CREATE_COST)} de ouro.`);
-    const g = await online.createGuild({ name, tag, icon, color, desc, minLevel, minPower: 0, approval });
-    dispatch((e) => e.setGuild(guildMirror(g, e.save.profile.id)));
-    onDone();
+    if (!canPay) return setErr(`Requer Nv ${GUILD_CREATE_LEVEL} e ${fmt(GUILD_CREATE_COST)} de ouro.`);
+    setCreating(true); setErr('');
+    try {
+      // cria no servidor primeiro: o ouro só sai se a guilda for criada (nome/tag livres etc.)
+      const g = await online.createGuild({ name, tag, icon, color, desc, minLevel, minPower: 0, approval });
+      dispatch((e) => { e.payGuildCreation(); e.setGuild(guildMirror(g)); });
+      onDone();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'Não deu para criar a guilda.');
+    } finally {
+      setCreating(false);
+    }
   };
   return (
     <Card color={color}>
@@ -184,7 +190,7 @@ function CreateGuild({ onDone }: { onDone: () => void }) {
       </div>
       {err && <div className="text-[12px] text-red-300">{err}</div>}
       <div className="flex gap-1.5">
-        <button className={`ui-btn flex-1 ${canPay ? 'ui-btn-gold' : 'ui-btn-ghost'}`} disabled={!canPay} onClick={create}>🏰 Criar · {fmtPower(GUILD_CREATE_COST)} de ouro</button>
+        <button className={`ui-btn flex-1 ${canPay ? 'ui-btn-gold' : 'ui-btn-ghost'}`} disabled={!canPay || creating} onClick={create}>🏰 Criar · {fmtPower(GUILD_CREATE_COST)} de ouro</button>
       </div>
     </Card>
   );
@@ -207,7 +213,7 @@ function GuildList({ onJoined }: { onJoined: () => void }) {
   const join = async (g: GuildSummary) => {
     const r = await online.joinGuild(g.id);
     if (r.status === 'joined') { dispatch((e) => e.setGuild(guildMirror(r.guild, e.save.profile.id))); onJoined(); }
-    else if (r.status === 'requested') { setMsg(`Pedido enviado para ${g.name}. A resposta chega em alguns segundos.`); setPending(g.id); }
+    else if (r.status === 'requested') { setMsg(`Pedido enviado para ${g.name}. O líder ou um oficial vai responder.`); setPending(g.id); }
     else setMsg(r.reason);
   };
   return (
@@ -443,7 +449,9 @@ function Guild() {
   const [g, setG] = useState<GuildDetail | null | undefined>(undefined);
   const [view, setView] = useState<'join' | 'create' | 'ranking'>('join');
   const load = useCallback(() => online.myGuild().then(setG), []);
+  const hasInvites = useFriends((s) => s.invites.length > 0);
   useEffect(() => { void load(); const id = setInterval(load, 5000); return () => clearInterval(id); }, [load, save.guild?.id]);
+  useEffect(() => { if (!save.guild) void useFriends.getState().refresh(); }, [save.guild]);
   if (g === undefined) return <Empty icon="guild">Carregando…</Empty>;
   if (g) return <MyGuild g={g} refresh={(d) => (d === undefined ? load() : setG(d))} />;
   const canCreate = save.level >= GUILD_CREATE_LEVEL;
@@ -454,6 +462,11 @@ function Guild() {
           Você não está em uma guilda. Guildas dão <b className="text-emerald-300">+ouro, +XP e +dano em chefes</b> para todos os membros.
         </div>
       </div>
+      {hasInvites && (
+        <Panel title="Convites de amigos" icon="friends" className="shrink-0 max-h-[40%]" scroll>
+          <GuildInviteList compact onJoined={() => void load()} />
+        </Panel>
+      )}
       <SubTabs value={view} onChange={setView} label="Guilda" items={[
         ['join', 'Entrar em uma guilda', 'map'],
         ['create', canCreate ? 'Criar guilda' : `Criar guilda · Nv ${GUILD_CREATE_LEVEL}`, 'forge'],
@@ -474,12 +487,21 @@ function Guild() {
 
 // =====================================================================
 /** Menu Ranking (trilho lateral). */
+/** Servidor de verdade exige conta: sem login mostra o convite para entrar. */
+function NeedAccount({ icon, children }: { icon: string; children: ReactNode }) {
+  const openLogin = useAuth((s) => s.openLogin);
+  return <Empty icon={icon} action={{ label: 'Entrar numa conta', onClick: openLogin }}>{children}</Empty>;
+}
 export function RankingTab() {
+  const user = useAuth((s) => s.user);
+  if (online.requiresAccount && !user) return <NeedAccount icon="ranking">O ranking é com os outros jogadores. Entre numa conta para aparecer nele.</NeedAccount>;
   return <div className="flex flex-col gap-2.5"><Ranking /></div>;
 }
 
 /** Menu Guilda (trilho lateral). */
 export function GuildTab() {
+  const user = useAuth((s) => s.user);
+  if (online.requiresAccount && !user) return <NeedAccount icon="guild">Guildas são com outros jogadores. Entre numa conta para entrar ou criar uma.</NeedAccount>;
   return <Guild />;
 }
 
