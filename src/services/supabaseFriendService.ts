@@ -1,6 +1,6 @@
 // =====================================================================
 //  Amigos no Supabase (tabelas e funções em
-//  supabase/migrations/20261218000000_friends.sql).
+//  supabase/migrations/20261218000050_friends.sql).
 //  - Perfil público: cada jogador grava só a própria linha de player_profiles
 //    (e o "visto agora", que diz se está online).
 //  - Pedir, aceitar/recusar e remover: só pelas funções friend_request,

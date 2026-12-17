@@ -4,7 +4,7 @@
 -- Regras: convite vale 7 dias; até 30 convites pendentes por guilda; a guilda
 -- precisa ter vaga na hora de aceitar; quem convidou precisa continuar sendo
 -- líder/oficial da guilda. Ao entrar em qualquer guilda, os convites somem.
--- Depende de 20261218000000_friends.sql e 20261218000100_online.sql.
+-- Depende de 20261218000050_friends.sql e 20261218000100_online.sql.
 
 create table if not exists public.guild_invites (
   guild_id   uuid not null references public.guilds (id) on delete cascade,

@@ -1,5 +1,5 @@
 -- Ranking, World Boss semanal e guildas no servidor (substitui os bots simulados).
--- Depende de 20261218000000_friends.sql (tabela player_profiles).
+-- Depende de 20261218000050_friends.sql (tabela player_profiles).
 -- Toda escrita em guildas passa pelas funções guild_* (o jogo não grava direto nas tabelas).
 
 -- =====================================================================

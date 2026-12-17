@@ -2,7 +2,7 @@
 //  Lista de amigos. A UI fala SÓ com a interface FriendService.
 //  - Supabase configurado → SupabaseFriendService: tabelas player_profiles e
 //    friendships; pedir, aceitar e remover passam por funções do servidor
-//    (supabase/migrations/20261218000000_friends.sql), que conferem limites e regras.
+//    (supabase/migrations/20261218000050_friends.sql), que conferem limites e regras.
 //  - Sem Supabase → MockFriendService: local, sem outros jogadores (só você).
 //  Para um servidor próprio no futuro: outra classe com a mesma interface.
 // =====================================================================

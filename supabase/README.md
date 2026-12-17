@@ -8,6 +8,19 @@ Endereços do jogo usados abaixo:
 
 Troque pelos endereços reais se forem outros. Eles precisam bater **exatamente**, com a barra final.
 
+## Os dois projetos (produção × testes)
+
+Produção e testes locais usam projetos **separados**: contas, senhas, vínculos e saves não se misturam.
+
+| Onde | Projeto | Ref | Configurado em |
+|---|---|---|---|
+| Produção (GitHub Pages) | idle-rpg-prod | `ffsexrnyinvzfpgzbvjl` | variáveis do repositório no GitHub |
+| Local (`npm run dev`) | idle-rpg-dev | `opfaaddepvuelygvveve` | `.env.local` |
+
+Os passos abaixo valem para os dois. No de testes, a URL do site e a de retorno são só `http://localhost:5173/`.
+Google e Twitch usam os mesmos apps nos dois projetos (com os dois endereços de callback cadastrados). A Kick tem um app só de teste (IdleRoguelikeForsaDev), porque aceita um endereço por app.
+Para colar as chaves no projeto de testes, siga [COLAR-CHAVES-TESTE.md](COLAR-CHAVES-TESTE.md).
+
 ## 1. Projeto no Supabase (é aqui que fica o banco de dados)
 
 O banco é o Postgres que vem dentro do projeto do Supabase: criar o projeto já cria o banco, não tem outro servidor para subir. O plano grátis serve para começar.
@@ -25,7 +38,15 @@ O banco é o Postgres que vem dentro do projeto do Supabase: criar o projeto já
    - Email: ligado. Deixe "Confirm email" ligado.
    - Ligue **Allow manual linking**. Sem isso, o botão "Vincular" do Google/Twitch dá erro.
 4. **Suba as tabelas** (as da Kick). Escolha uma das opções:
-   - **Pelo site:** abra o **SQL Editor** do projeto, cole o conteúdo de `migrations/20261216000000_kick_login.sql` e clique em **Run**. Depois faça o mesmo com `migrations/20261217000000_player_saves.sql` (tabela do progresso salvo na conta). Depois `migrations/20261218000000_friends.sql` (perfis públicos e lista de amigos) depois `migrations/20261218000100_online.sql` (ranking, World Boss e guildas — no lugar dos bots) e, por último, `migrations/20261219000000_guild_invites.sql` (convites de guilda para amigos).
+   - **Pelo site:** abra o **SQL Editor** do projeto, cole o conteúdo de cada arquivo abaixo, nesta ordem, e clique em **Run** em cada um:
+     1. `migrations/20261216000000_kick_login.sql` (login da Kick);
+     2. `migrations/20261217000000_player_saves.sql` (progresso salvo na conta);
+     3. `migrations/20261218000000_player_saves_dev.sql` (progresso dos testes locais: o `npm run dev` grava nela, não no progresso de produção);
+     4. `migrations/20261218000050_friends.sql` (perfis públicos e lista de amigos);
+     5. `migrations/20261218000100_online.sql` (ranking, World Boss e guildas);
+     6. `migrations/20261219000000_guild_invites.sql` (convites de guilda para amigos).
+
+     Os passos 4 a 6 podem rodar de novo sem estragar nada.
    - **Pela linha de comando**, na pasta do jogo (a CLI vem pelo `npx`, não precisa instalar):
 
      ```bash
