@@ -16,6 +16,7 @@ import { equippedPets, petSpriteDef } from '../data/pets';
 import type { BiomeId, FxEvent, MonsterEntity, PlayerSaveState, RunState, ViewMode } from '../types';
 import { textSprite } from './pixel';
 import { AURA_FRAMES, auraSprite, CHAR_HEAD_Y, characterSprite, fxTexture, walkingSprite, type SpriteSet } from './sprites';
+import { Portal, type PortalPose } from './portal';
 import { buildSkillFx } from './skillFx';
 import { skyTex } from './textures';
 import { buildWorld, type World } from './world';
@@ -88,6 +89,8 @@ export class SceneRenderer {
   private monsters = new Map<number, EntityView>();
   /** pets que seguem o herói (um sprite por slot) */
   private pets: PetView[] = [];
+  /** portal de fim de fase */
+  private portal: Portal;
   private fx = new Map<number, THREE.Object3D>();
 
   private hpBgMat = new THREE.SpriteMaterial({ color: '#1a1020', depthTest: false, fog: false });
@@ -120,6 +123,7 @@ export class SceneRenderer {
     this.aura.center.set(0.5, 0.02);
     this.aura.visible = false;
     this.player.group.add(this.aura);
+    this.portal = new Portal(this.scene);
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(container);
     this.resize();
@@ -203,10 +207,14 @@ export class SceneRenderer {
     this.ensureAct(save.currentAct, run.biome);
     if (save.settings.viewMode !== this.mode) this.setViewMode(save.settings.viewMode);
     // tempo e posições interpolados entre passos fixos -> movimento liso em qualquer taxa de quadros
-    const t = run.time + run.alpha * SIM_STEP;
     const a = run.alpha;
     const p = run.player;
-    const px = lerp(p.prevX, p.x, a), pz = lerp(p.prevZ, p.z, a);
+    const pz = lerp(p.prevZ, p.z, a), engineX = lerp(p.prevX, p.x, a);
+    // venceu a fase: o herói anda até o portal e entra (só visual; a engine está na pausa)
+    const pose = this.portal.update(run, save.settings.autoRun, actDef(save.currentAct).isActBoss, engineX, pz);
+    const px = engineX + pose.dx;
+    const t = run.time + run.alpha * SIM_STEP + pose.clock;
+    const walking = pose.clock > 0 ? pose.walking : p.moving;
 
     // player (troca de sprite quando muda classe/skin/asas)
     const base = CLASSES[save.classId].base;
@@ -223,12 +231,14 @@ export class SceneRenderer {
     const pv = this.player;
     const atkAge = t - p.lastAttackAt;
     const frame = atkAge < 0.12 ? 6 : atkAge < 0.26 ? 7
-      : p.moving ? WALK_CYCLE[Math.floor(t * 9) % 4]
+      : walking ? WALK_CYCLE[Math.floor(t * 9) % 4]
       : Math.floor(t * 1.6) % 2;
     pv.mat.map = pv.set.frames[frame];
     pv.mat.color.set(t - p.lastHitAt < 0.1 ? '#ff7a7a' : '#ffffff');
     const lunge = atkAge < 0.26 ? Math.sin((atkAge / 0.26) * Math.PI) * 0.14 : 0;
-    pv.group.position.set(px + lunge, 0, pz);
+    pv.group.position.set(px + lunge, pose.dy, pz);
+    pv.group.scale.setScalar(Math.max(0.001, pose.hero));
+    pv.group.visible = pose.hero > 0.02;
     pv.hpFg.scale.x = pv.hpW * Math.max(0, p.hp / p.maxHp);
 
     // aura (sprite aditivo atrás do personagem, animado em tempo real)
@@ -263,7 +273,7 @@ export class SceneRenderer {
 
     this.world.update(this.camX, performance.now() / 1000);
     this.syncMonsters(run.monsters, t, a);
-    this.syncPets(save, run, px, pz, t, p.moving);
+    this.syncPets(save, run, px, pz, t, walking, pose);
     this.syncFx(run.fx, t, base);
 
     this.renderer.render(this.scene, cam);
@@ -274,7 +284,7 @@ export class SceneRenderer {
    * Só visual: parado ele "respira" (sobe e desce e estica de leve), andando dá saltinhos com
    * amassar e esticar e vira para o lado em que anda, e quando usa a habilidade dá um pulo para a frente.
    */
-  private syncPets(save: PlayerSaveState, run: RunState, px: number, pz: number, t: number, moving: boolean) {
+  private syncPets(save: PlayerSaveState, run: RunState, px: number, pz: number, t: number, moving: boolean, pose: PortalPose) {
     const list = equippedPets(save);
     for (let i = 0; i < Math.max(list.length, this.pets.length); i++) {
       const def = list[i];
@@ -294,7 +304,7 @@ export class SceneRenderer {
         v = { id: def.id, sprite, mat, setR, setL, x: x0, lastX: x0, face: 1, walk: 0, dist: 0, lastCd: cd, actAt: -99 };
         this.pets[i] = v;
       }
-      const tx = px - 1.2 - i * 0.8;
+      const tx = pose.petsTo ?? px - 1.2 - i * 0.8;
       if (Math.abs(tx - v.x) > 12) v.x = v.lastX = tx; // herói teleportou (nova fase): pet vai junto
       v.x += (tx - v.x) * 0.15; // segue com um pouco de atraso
       const tz = pz + (i % 2 ? 0.9 : -0.9);
@@ -383,8 +393,12 @@ export class SceneRenderer {
         v.mat.map = set.frames[frame];
       }
       v.mat.rotation = rot * v.face; // "frente" é o lado para onde olha
-      v.sprite.scale.set(set.w * PET_SCALE * sx, set.h * PET_SCALE * sy, 1);
-      v.sprite.position.set(v.x + ox * v.face, y, tz);
+      // entrando no portal: encolhe ao chegar perto dele
+      const near = pose.petsTo === null ? 0 : 1 - Math.min(1, Math.max(0, (pose.petsTo - v.x - 0.1) / 1.2));
+      const k = pose.pets * (1 - near);
+      v.sprite.visible = k > 0.02;
+      v.sprite.scale.set(set.w * PET_SCALE * sx * k, set.h * PET_SCALE * sy * k, 1);
+      v.sprite.position.set(v.x + ox * v.face, y + near * 1.2, lerp(tz, pz, near));
     }
     this.pets.length = list.length;
   }
@@ -495,6 +509,7 @@ export class SceneRenderer {
 
   dispose() {
     this.ro.disconnect();
+    this.portal.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }

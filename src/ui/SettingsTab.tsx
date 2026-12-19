@@ -8,9 +8,12 @@ import { useGame } from '../state/gameStore';
 import { Panel } from './menuKit';
 import { NicknameField } from './NicknameModal';
 import { AccountSection } from './AccountSection';
-import { wbDevEnabled } from './SocialTab';
+import { BackupSection } from './BackupSection';
 import { wipeProgress } from '../state/cloudSync';
 import { useAuth } from '../state/authStore';
+
+/** Painel de teste (ouro, nível, velocidade…): só no jogo local, nunca no site publicado. */
+const DEBUG = import.meta.env.DEV;
 
 export function SettingsTab() {
   const save = useGame((s) => s.snap!.save);
@@ -20,11 +23,10 @@ export function SettingsTab() {
   const [wiping, setWiping] = useState(false);
   const wipe = async () => { setWiping(true); setWipeErr(await wipeProgress()); setWiping(false); };
   const { viewMode } = save.settings;
-  const [devTools, setDevTools] = useState(wbDevEnabled());
   const [confirmWipe, setConfirmWipe] = useState(false); // confirmação na própria página (confirm() é bloqueado em iframes)
 
   return (
-    <div className="grid gap-3 h-full min-h-0" style={{ gridTemplateColumns: 'repeat(3, minmax(0,1fr))' }}>
+    <div className="grid gap-3 h-full min-h-0" style={{ gridTemplateColumns: `repeat(${DEBUG ? 3 : 2}, minmax(0,1fr))` }}>
     <Panel title="Perfil" icon="class" scroll className="h-full">
     <div className="flex flex-col gap-2">
       <AccountSection />
@@ -40,6 +42,8 @@ export function SettingsTab() {
         ))}
       </div>
 
+      {loggedIn && <BackupSection />}
+
       <div className="mt-2">
         {confirmWipe ? (
           <div className="flex gap-2">
@@ -49,7 +53,7 @@ export function SettingsTab() {
         ) : (
           <button className="ui-btn ui-btn-danger w-full" onClick={() => setConfirmWipe(true)}>🗑 Apagar save</button>
         )}
-        {confirmWipe && <p className="mt-1 text-[11px] text-red-200">{loggedIn ? 'Apaga o progresso deste navegador e o salvo na conta. Não dá para desfazer.' : 'Apaga o progresso deste navegador. Não dá para desfazer.'}</p>}
+        {confirmWipe && <p className="mt-1 text-[11px] text-red-200">{loggedIn ? 'Apaga o progresso deste navegador e o salvo na conta. Um backup fica guardado por até 30 dias.' : 'Apaga o progresso deste navegador. Não dá para desfazer.'}</p>}
         {wipeErr && <p role="alert" className="mt-1 text-[12px] text-red-200">{wipeErr}</p>}
       </div>
     </div>
@@ -98,6 +102,7 @@ export function SettingsTab() {
 
     </div>
     </Panel>
+    {DEBUG && (
     <Panel title="Teste (debug)" icon="forge" scroll className="h-full" accent="#5ec8ff">
     <div className="flex flex-col gap-2">
       <div className="grid grid-cols-2 gap-2">
@@ -109,10 +114,6 @@ export function SettingsTab() {
         <button className="ui-btn ui-btn-blue" onClick={() => dispatch((e) => e.debugResources())}>🪙 +Gold / Materiais</button>
         <button className="ui-btn ui-btn-blue col-span-2" onClick={() => dispatch((e) => e.debugUnlockSkins())}>✨ Liberar todos os visuais</button>
         <button className="ui-btn ui-btn-blue col-span-2" onClick={() => dispatch((e) => e.debugUnlockActs())}>🗺️ Liberar a próxima dificuldade</button>
-        <button className={`ui-btn col-span-2 ${devTools ? 'ui-btn-cyan' : 'ui-btn-ghost'}`} {...tipIf('Mostra os botões de teste do World Boss (simular fim da semana, +1 dia)')}
-          onClick={() => { const v = !devTools; try { localStorage.setItem('idle-roguelike-dev-tools', v ? '1' : '0'); } catch { /* ok */ } setDevTools(v); }}>
-          🧪 Ferramentas de teste do World Boss: {devTools ? 'ON' : 'OFF'}
-        </button>
       </div>
       <div className="ui-label mt-1">Trocar classe base</div>
       <div className="grid grid-cols-3 gap-2">
@@ -123,6 +124,7 @@ export function SettingsTab() {
 
     </div>
     </Panel>
+    )}
     </div>
   );
 }

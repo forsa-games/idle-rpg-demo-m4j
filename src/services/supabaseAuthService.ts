@@ -20,7 +20,7 @@ export const KICK_EMAIL_DOMAIN = 'users.kick.invalid';
  * (npm run dev) usa `player_saves_dev`, para os testes não mexerem no save de verdade.
  * VITE_SAVES_TABLE no .env.local escolhe outra.
  */
-const SAVES_TABLE = (import.meta.env.VITE_SAVES_TABLE as string | undefined)?.trim()
+export const SAVES_TABLE = (import.meta.env.VITE_SAVES_TABLE as string | undefined)?.trim()
   || (import.meta.env.DEV ? 'player_saves_dev' : 'player_saves');
 
 

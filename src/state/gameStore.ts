@@ -15,6 +15,8 @@ import type { BaseClassId, GameMode, OfflineReport, PlayerSaveState, Snapshot } 
 
 /** Abre um save: aplica o tempo com o jogo fechado (pago com stamina) e devolve o relatório. */
 function openSave(save: PlayerSaveState) {
+  // a velocidade 5x é do painel de teste, que não existe no site publicado
+  if (!import.meta.env.DEV) save.settings.speed = 1;
   const engine = new GameEngine(save);
   const away = (Date.now() - (save.offline?.lastSeen ?? Date.now())) / 1000;
   const offline = engine.applyOffline(away);

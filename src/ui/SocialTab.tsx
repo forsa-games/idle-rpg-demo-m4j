@@ -27,8 +27,8 @@ export const useSocial = create<{ sub: SocialSub; set: (s: SocialSub) => void }>
 
 const fmt = (n: number) => Math.round(n).toLocaleString('pt-BR');
 const bars = (v: number) => `x${v.toFixed(1).replace('.', ',')}`;
-/** Ferramentas de teste do World Boss: em dev, ou com a flag ligada em Configurações. */
-export const wbDevEnabled = () => import.meta.env.DEV || (() => { try { return localStorage.getItem('idle-roguelike-dev-tools') === '1'; } catch { return false; } })();
+/** Ferramentas de teste do World Boss: só no jogo local. */
+export const wbDevEnabled = () => import.meta.env.DEV;
 
 export function Card({ children, color }: { children: ReactNode; color?: string }) {
   return <div className="ui-card p-2.5 flex flex-col gap-2" style={color ? { boxShadow: `inset 0 0 0 2px ${color}` } : undefined}>{children}</div>;

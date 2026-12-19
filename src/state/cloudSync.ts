@@ -15,6 +15,7 @@
 // =====================================================================
 import { create } from 'zustand';
 import { auth } from '../services/authService';
+import { backups } from '../services/backupService';
 import type { CloudSave } from '../services/authService';
 import { migrateSave } from '../engine/save';
 import { CLASSES } from '../data/classes';
@@ -56,6 +57,8 @@ let lastUploaded = 0;
 let pendingCloud: PlayerSaveState | null = null;
 /** já leu a conta e decidiu qual progresso vale (antes disso nada é enviado) */
 let connected = false;
+/** restaurando um backup: nada é enviado até trocar o save em jogo */
+let restoring = false;
 
 export const useCloud = create<CloudState>((set) => ({
   status: 'off',
@@ -89,7 +92,7 @@ function adopt(save: PlayerSaveState | null) {
 /** Envia o save atual para a conta (se mudou desde o último envio, ou se `force`). */
 async function upload(force = false) {
   const save = localSave();
-  if (!userId || !save || !connected) return;
+  if (!userId || !save || !connected || restoring) return;
   const st = useCloud.getState().status;
   if (st === 'loading' || st === 'conflict' || st === 'saving') return;
   if (!force && save.updatedAt <= lastUploaded) return;
@@ -138,6 +141,35 @@ export async function comeBack() {
   }
   useGame.getState().comeBack();
   void upload(true);
+}
+
+/** Volta para um backup da conta (o progresso atual vira outro backup). Devolve a mensagem de erro, se houver. */
+export async function restoreBackup(id: number): Promise<string | null> {
+  const g = useGame.getState();
+  if (!backups || !userId || !connected) return 'Entre na sua conta para restaurar.';
+  if (g.engine?.save.market?.ops.length) return 'Há uma ação do mercado em andamento. Espere terminar e tente de novo.';
+  // guarda na conta o que está em jogo agora, para virar o backup mais recente
+  for (let i = 0; i < 50 && useCloud.getState().status === 'saving'; i++) await new Promise((r) => setTimeout(r, 100));
+  g.dispatch(() => {});
+  await upload(true);
+  if (useCloud.getState().status !== 'synced') return 'Sem conexão com a conta. Nada foi mudado; tente de novo.';
+  const my = token;
+  restoring = true;
+  try {
+    const res = await backups.restore(id);
+    if (my !== token) return 'A conta mudou no meio do caminho. Tente de novo.';
+    if (res.error === 'market') return 'Você usou o mercado depois deste backup, então não dá para voltar a ele.';
+    if (!res.ok || !res.data) return 'Este backup não existe mais.';
+    const save = migrateSave(res.data);
+    if (!save) return 'Este backup não pôde ser lido.';
+    adopt(save);
+    return null;
+  } catch (e) {
+    console.warn('[cloud] falha ao restaurar', e);
+    return 'Não deu para restaurar. Tente de novo.';
+  } finally {
+    restoring = false;
+  }
 }
 
 /** Entrou numa conta: decide entre o progresso da conta e o deste navegador. */
