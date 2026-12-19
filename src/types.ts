@@ -44,6 +44,18 @@ export interface Item {
   /** Tier e faixa (min–max) de cada status rolado. Itens antigos não têm. */
   rolls?: Partial<Record<StatKey, StatRoll>>;
 }
+/**
+ * Ação do mercado anotada no save até o servidor responder. Guarda o que já saiu do jogador
+ * (devolvido se a ação for recusada).
+ */
+export interface MarketOp {
+  id: string;                        // uuid; o servidor usa para não repetir a ação
+  fn: 'market_list' | 'market_buy' | 'market_order' | 'market_fill' | 'market_claim';
+  args: Record<string, unknown>;
+  gold?: number;
+  item?: Item;
+  mats?: { rarity: Rarity; n: number };
+}
 export interface StatRoll { tier: number; min: number; max: number }
 
 // ---------- Classes & Ascensão ----------
@@ -207,7 +219,6 @@ export interface OfflineReport {
   kills: number;
   items: Partial<Record<Rarity, number>>;
   salvaged: number;  // itens que viraram material (mochila cheia / auto-quebrar)
-  noRate: boolean;   // ainda não há ritmo medido (jogou pouco)
 }
 
 /** Tipos de arena cronometrada. */
@@ -305,6 +316,8 @@ export interface PlayerSaveState {
   offline: OfflineState;
   /** segundos reais com o jogo aberto (inclui aba em segundo plano); saves antigos começam sem */
   playSecs?: number;
+  /** mercado: ações esperando resposta do servidor */
+  market?: { ops: MarketOp[] };
 }
 
 // ---------- Monstros ----------

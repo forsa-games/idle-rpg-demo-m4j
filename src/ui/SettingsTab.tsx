@@ -31,7 +31,7 @@ export function SettingsTab() {
 
       <div className="ui-label mt-2">Nickname</div>
       <NicknameField />
-      <p className="text-[11px] text-[var(--ui-dim)]">O nickname aparece nos Rankings, no World Boss e na Guilda (modo Rápido).</p>
+      <p className="text-[11px] text-[var(--ui-dim)]">O nickname aparece nos Rankings, no World Boss e na Guilda. A troca de nome será paga e ainda não está disponível.</p>
 
       <div className="ui-label mt-2">Estatísticas</div>
       <div className="grid grid-cols-1 gap-1 text-[13px]">

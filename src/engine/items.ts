@@ -111,6 +111,28 @@ export function generateItem(rarity: Rarity, itemLevel: number, cls: BaseClassId
   return { id: uid(), baseId: base.id, name: base.name, type: base.type, rarity, itemLevel, upgrade: 0, stats, rolls };
 }
 
+/**
+ * O item poderia ter saído do jogo? Confere base, quantidade de afixos e o teto de cada atributo
+ * para a raridade e o nível. O mercado só anuncia e só entrega itens que passam aqui.
+ */
+export function isLegitItem(item: Item): boolean {
+  const base = ITEM_BASE_BY_ID[item?.baseId];
+  if (!base || base.type !== item.type || !RARITIES.includes(item.rarity) || !item.stats) return false;
+  if (!Number.isInteger(item.itemLevel) || item.itemLevel < 1 || !Number.isInteger(item.upgrade) || item.upgrade < 0 || item.upgrade > MAX_UPGRADE) return false;
+  // ATQ e ATQ Mág da base são somados e convertidos para a classe
+  const power = (base.stats.atk ?? 0) + (base.stats.matk ?? 0);
+  let affixes = 0;
+  for (const [key, v] of Object.entries(item.stats)) {
+    const k = key as StatKey;
+    const fromBase = k === 'atk' || k === 'matk' ? power : base.stats[k] ?? 0;
+    const affix = AFFIX_POOL.find((a) => a.stat === k)?.base ?? 0;
+    if (!fromBase) affixes++;
+    const cap = scaleStat(k, Math.max(fromBase, affix), item.rarity, item.itemLevel, TIER_RANGE[TIER_RANGE.length - 1][1]);
+    if (!(fromBase || affix) || typeof v !== 'number' || !(v >= 0) || v > cap * 1.01) return false;
+  }
+  return affixes <= RARITY_INFO[item.rarity].affixes;
+}
+
 /** Tipos que a forja pode sortear (anel conta uma vez). */
 export const CRAFT_TYPES: ItemType[] = ['mainHand', 'offHand', 'helmet', 'shoulders', 'armor', 'gloves', 'pants', 'boots', 'amulet', 'ring'];
 

@@ -98,5 +98,9 @@ export const OFFLINE_CAP_SECS = 12 * 3600;
 export const OFFLINE_STAMINA_CAP = OFFLINE_CAP_SECS;
 /** Tempo fora mínimo (s) para contar como offline. */
 export const OFFLINE_MIN_AWAY = 60;
+/** Sem ritmo medido (jogou menos que isso, em s): uma simulação curta do personagem estima o ritmo. */
+export const OFFLINE_MIN_RATE = 60;
+/** Duração (s de jogo) dessa simulação. */
+export const OFFLINE_SIM_SECS = 180;
 /** Janela (s de jogo) usada para medir o ritmo de ganhos. */
 export const OFFLINE_RATE_WINDOW = 3600;

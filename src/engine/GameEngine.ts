@@ -9,7 +9,7 @@ import { BIOME_BY_ID, biomeForAct } from '../data/biomes';
 import { attrCost, attrMaxAffordable, AUTO_BUILD, TRACK_BY_KEY, trackCostAt } from '../data/attributes';
 import {
   AGGRO_RANGE, AUTO_RESTART_DELAY, BOSS_DROPS, BOSS_ENRAGE_AFTER, BOSS_ENRAGE_RAMP, OFFLINE_CAP_SECS, offlineRate, GRIT_MAX, gritMult, craftMats, craftsByMats, CRAFT_RARITY_UP_CHANCE, DROP_CHANCE, ELITE_DROP_CHANCE, XP_GAIN_MULT, inventoryCapacity,
-  OFFLINE_MIN_AWAY, OFFLINE_RATE_WINDOW,
+  OFFLINE_MIN_AWAY, OFFLINE_MIN_RATE, OFFLINE_RATE_WINDOW, OFFLINE_SIM_SECS,
   OUT_OF_COMBAT_REGEN, PACK_SPACING, RARITY_INFO, SIM_STEP, SPAWN_AHEAD, TOWN, VIP_BONUS,
 } from '../data/constants';
 import { COSMETIC_BY_ID, isUnlocked } from '../data/cosmetics';
@@ -33,6 +33,8 @@ import type {
 } from '../types';
 import { canUse, CRAFT_TYPES, craftBaseFor, craftGold, generateItem, itemLevelAt, rollRarity, salvageRoll, upgradeCost } from './items';
 import { chance, pick, rand, randInt } from './rng';
+import type { MarketOp } from '../types';
+import { ITEM_BASE_BY_ID } from '../data/items';
 import { computeCombatPower, computePlayerStats, itemScore, mitigation } from './stats';
 
 export function isSkinUnlocked(skinId: string, save: PlayerSaveState) {
@@ -618,13 +620,16 @@ export class GameEngine {
     return true;
   }
 
-  /** Pausa e abre a escolha de fase (botão "Viajar"). */
+  /** Pausa e abre a escolha de fase (botão "Viajar"); também vale no aviso de vitória/queda. */
   requestRestart() {
-    if (this.run.status === 'running') this.run.status = 'choosing';
+    this.run.status = 'choosing';
   }
 
+  /** Fecha a escolha: volta à run; se ela já tinha acabado, segue para a próxima parada. */
   cancelRestart() {
-    if (this.run.status === 'choosing' && this.save.run) this.run.status = 'running';
+    if (this.run.status !== 'choosing') return;
+    if (this.save.run || this.run.arena) this.run.status = 'running';
+    else this.autoRestart();
   }
 
   private findItem(id: string): { item: Item; slot?: EquipSlot } | null {
@@ -694,6 +699,45 @@ export class GameEngine {
     if (idx < 0) return;
     const [item] = s.inventory.splice(idx, 1);
     s.materials[item.rarity] += salvageRoll(item, salvageBonus(s));
+  }
+
+  /** Mercado: tira do save o que a ação usa e anota a ação (devolve false se faltar algo). */
+  marketHold(op: MarketOp): boolean {
+    const s = this.save;
+    const idx = op.item ? s.inventory.findIndex((i) => i.id === op.item!.id) : -1;
+    if (op.item && idx < 0) return false;
+    if (op.gold && s.gold < op.gold) return false;
+    if (op.mats && s.materials[op.mats.rarity] < op.mats.n) return false;
+    if (op.item) s.inventory.splice(idx, 1);
+    if (op.gold) s.gold -= op.gold;
+    if (op.mats) s.materials[op.mats.rarity] -= op.mats.n;
+    (s.market ??= { ops: [] }).ops.push(op);
+    return true;
+  }
+
+  /** Mercado: o servidor respondeu. Recusada = devolve o que saiu; coleta = entrega as linhas. */
+  marketSettle(id: string, ok: boolean, rows?: { gold: number; item: Item | null; rarity: Rarity | null; qty: number }[]) {
+    const s = this.save;
+    const op = s.market?.ops.find((o) => o.id === id);
+    if (!op) return; // já resolvida
+    s.market!.ops = s.market!.ops.filter((o) => o.id !== id);
+    if (!ok) {
+      if (op.item) s.inventory.push(op.item);
+      if (op.gold) s.gold += op.gold;
+      if (op.mats) s.materials[op.mats.rarity] += op.mats.n;
+      return;
+    }
+    for (const r of rows ?? []) {
+      if (r.gold > 0) { s.gold += r.gold; this.addLog(`🪙 Mercado: +${r.gold.toLocaleString('pt-BR')} ouro`, '#fde047'); }
+      else if (r.item) {
+        if (s.inventory.some((i) => i.id === r.item!.id)) continue;
+        s.inventory.push({ ...r.item, name: ITEM_BASE_BY_ID[r.item.baseId]?.name ?? r.item.name });
+        this.addLog(`📦 Mercado: ${r.item.name}`, RARITY_INFO[r.item.rarity].color);
+      } else if (r.rarity && r.qty > 0) {
+        s.materials[r.rarity] += r.qty;
+        this.addLog(`📦 Mercado: +${r.qty} material ${RARITY_INFO[r.rarity].label}`, RARITY_INFO[r.rarity].color);
+      }
+    }
   }
 
   /** Quebra todos os itens da mochila até a raridade indicada (inclusive). */
@@ -854,38 +898,50 @@ export class GameEngine {
   }
 
   /**
-   * Converte tempo fora (aba FECHADA) em ganhos, pagando com stamina. Usa o ritmo da última hora de jogo
-   * (ouro, XP, abates e drops por segundo) no ato atual. Devolve o relatório para a tela de boas-vindas.
+   * Garante um ritmo para o offline render desde o primeiro segundo: quem ainda não jogou
+   * o bastante tem o ritmo estimado por uma cópia do personagem jogando alguns minutos.
    */
+  ensureRate() {
+    if (this.save.offline.rate.secs >= OFFLINE_MIN_RATE) return;
+    const copy = JSON.parse(JSON.stringify(this.save)) as PlayerSaveState;
+    copy.settings.autoRun = true;
+    const sim = new GameEngine(copy);
+    if (sim.run.status !== 'running') sim.startRun();
+    for (let t = 0; t < OFFLINE_SIM_SECS; t += 0.25) sim.update(0.25);
+    if (copy.offline.rate.secs > 0) this.save.offline.rate = copy.offline.rate;
+  }
+
+  /** Ouro e XP que `secs` segundos offline rendem (50% do ritmo; VIP 75%; até 12 h). */
+  offlineGain(secs: number) {
+    const r = this.save.offline.rate;
+    const used = Math.max(0, Math.min(secs, OFFLINE_CAP_SECS));
+    const k = r.secs > 0 ? (used / r.secs) * offlineRate(!!this.save.settings.vip) : 0;
+    return { used, gold: Math.round(r.gold * k), xp: Math.round(r.xp * k) };
+  }
+
   /**
-   * Jogo FECHADO: rende 50% (VIP: 75%) do ritmo online de ouro e XP, até 12 h fora.
+   * Tempo offline (jogo fechado ou modo offline ligado pelo botão): rende ouro e XP.
    * Não avança fases, não derrota chefes/elites, não dá itens nem pets —
    * isso fica para quem joga com o jogo aberto.
    */
-  applyOffline(awaySecs: number): OfflineReport | null {
+  applyOffline(awaySecs: number, minAway = OFFLINE_MIN_AWAY): OfflineReport | null {
     const s = this.save;
-    const o = s.offline;
-    o.lastSeen = Date.now();
-    if (awaySecs < OFFLINE_MIN_AWAY) return null;
-    const used = Math.min(awaySecs, OFFLINE_CAP_SECS);
-    const rep: OfflineReport = { away: awaySecs, used: 0, staminaLeft: 0, gold: 0, xp: 0, levels: 0, kills: 0, items: {}, salvaged: 0, noRate: o.rate.secs < 60 };
-    if (rep.noRate) return rep;
-    const rate = offlineRate(!!s.settings.vip);
-    const k = (used / o.rate.secs) * rate;
+    s.offline.lastSeen = Date.now();
+    if (awaySecs < minAway) return null;
+    this.ensureRate();
+    const { used, gold, xp } = this.offlineGain(awaySecs);
+    const rep: OfflineReport = { away: awaySecs, used, staminaLeft: 0, gold, xp, levels: 0, kills: 0, items: {}, salvaged: 0 };
     this.quiet = true;
     try {
-      rep.gold = Math.round(o.rate.gold * k);
-      rep.xp = Math.round(o.rate.xp * k);
-      s.gold += rep.gold;
+      s.gold += gold;
       const lv0 = s.level;
-      this.gainXp(rep.xp);
+      this.gainXp(xp);
       rep.levels = s.level - lv0;
     } finally {
       this.quiet = false;
     }
-    rep.used = used;
     this.refreshStats();
-    this.addLog(`🌙 Offline: ${Math.round(used / 60)} min (${Math.round(rate * 100)}% do ritmo) → +${rep.gold.toLocaleString('pt-BR')} ouro, +${rep.levels} nível(is)`, '#93c5fd');
+    this.addLog(`🌙 Offline: ${Math.round(used / 60)} min (${Math.round(offlineRate(!!s.settings.vip) * 100)}% do ritmo) → +${gold.toLocaleString('pt-BR')} ouro, +${rep.levels} nível(is)`, '#93c5fd');
     return rep;
   }
 
@@ -1098,7 +1154,9 @@ export class GameEngine {
   }
 
   // ---------- perfil e guilda (o serviço online guarda os dados; aqui só ouro/limites e a cópia local) ----------
+  /** Primeira escolha do nome (grátis). Depois disso o nome fica travado: a troca será paga. */
   setNickname(name: string) {
+    if (this.save.profile.nickname) return false;
     const n = name.trim().slice(0, 16);
     if (n.length < 3) return false;
     this.save.profile.nickname = n;

@@ -19,7 +19,7 @@ import type { CloudSave } from '../services/authService';
 import { migrateSave } from '../engine/save';
 import { CLASSES } from '../data/classes';
 import type { PlayerSaveState } from '../types';
-import { useGame } from './gameStore';
+import { boot, useGame } from './gameStore';
 import { useAuth } from './authStore';
 
 const OWNER_KEY = 'idle-roguelike-save-owner';
@@ -93,6 +93,9 @@ async function upload(force = false) {
   const st = useCloud.getState().status;
   if (st === 'loading' || st === 'conflict' || st === 'saving') return;
   if (!force && save.updatedAt <= lastUploaded) return;
+  // modo offline: depois de guardado uma vez, não passa por cima do que foi jogado em outro aparelho
+  const resting = useGame.getState().resting;
+  if (!force && resting && lastUploaded >= resting) return;
   // nunca manda o progresso de uma conta para outra
   if (readOwner() !== userId) return;
   const my = token;
@@ -108,6 +111,33 @@ async function upload(force = false) {
     useCloud.setState({ status: 'error', error: 'Não deu para salvar na conta. Seu progresso continua salvo neste navegador.' });
     console.warn('[cloud] falha ao salvar', e);
   }
+}
+
+/** Grava já na conta (depois de uma ação do mercado). Falhou: o envio normal tenta de novo. */
+export const saveNow = () => upload(true);
+
+/** Botão "Ficar offline": para o jogo e já guarda na conta. */
+export function goOffline() {
+  useGame.getState().goOffline();
+  if (useGame.getState().resting) void upload(true);
+}
+
+/** Voltou do offline: se jogou em outro aparelho nesse meio tempo, vale o progresso da conta. */
+export async function comeBack() {
+  if (userId && connected) {
+    const my = token;
+    try {
+      const remote = await Promise.race([auth.loadProgress(), new Promise<null>((r) => setTimeout(() => r(null), 6000))]);
+      if (my !== token) return;
+      const cloud = remote ? migrateSave(remote.data) : null;
+      if (cloud && lastUploaded && cloud.updatedAt > lastUploaded) { adopt(cloud); return; }
+    } catch (e) {
+      console.warn('[cloud] falha ao conferir a conta', e);
+    }
+    if (my !== token) return;
+  }
+  useGame.getState().comeBack();
+  void upload(true);
 }
 
 /** Entrou numa conta: decide entre o progresso da conta e o deste navegador. */
@@ -152,7 +182,9 @@ async function connect(id: string) {
   if (owner === id) {
     // mesmo dono: fica o mais novo
     writeOwner(id);
-    if (cloud.updatedAt > local.updatedAt) { adopt(cloud); useCloud.setState({ status: 'synced', lastSaved: remote!.updatedAt }); }
+    // logo ao abrir vale a data que estava no disco (abrir o jogo já regrava o save com a data de agora)
+    const localAt = boot.saveAt && Date.now() - boot.at < 60_000 ? boot.saveAt : local.updatedAt;
+    if (cloud.updatedAt > localAt) { adopt(cloud); useCloud.setState({ status: 'synced', lastSaved: remote!.updatedAt }); }
     else { lastUploaded = 0; useCloud.setState({ status: 'synced' }); void upload(true); }
     return;
   }

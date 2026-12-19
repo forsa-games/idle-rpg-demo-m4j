@@ -6,6 +6,7 @@ import { MockProviderDialog } from './ui/MockProviderDialog';
 import { bootGame } from './state/gameStore';
 import { bootAuth } from './state/authStore';
 import { startCloudSync } from './state/cloudSync';
+import { startMarketSync } from './state/marketStore';
 
 import { preloadPixelSprites, setPixelArt } from './renderer/pixelSprites';
 import { useGame } from './state/gameStore';
@@ -14,6 +15,7 @@ import { useGame } from './state/gameStore';
 void preloadPixelSprites().then(() => {
   void bootAuth(); // sessão de login (Supabase ou simulado)
   bootGame(); // carrega save + inicia o loop da engine
+  startMarketSync(); // mercado: entregas e ações pendentes (antes da nuvem, para ouvir o login)
   startCloudSync(); // progresso na conta (quando logado)
   setPixelArt(useGame.getState().snap?.save.settings.pixelArt !== false);
   createRoot(document.getElementById('root')!).render(

@@ -44,9 +44,10 @@ O banco é o Postgres que vem dentro do projeto do Supabase: criar o projeto já
      3. `migrations/20261218000000_player_saves_dev.sql` (progresso dos testes locais: o `npm run dev` grava nela, não no progresso de produção);
      4. `migrations/20261218000050_friends.sql` (perfis públicos e lista de amigos);
      5. `migrations/20261218000100_online.sql` (ranking, World Boss e guildas);
-     6. `migrations/20261219000000_guild_invites.sql` (convites de guilda para amigos).
+     6. `migrations/20261219000000_guild_invites.sql` (convites de guilda para amigos);
+     7. `migrations/20261219000100_market.sql` (mercado entre jogadores).
 
-     Os passos 4 a 6 podem rodar de novo sem estragar nada.
+     Os passos 4 a 7 podem rodar de novo sem estragar nada.
    - **Pela linha de comando**, na pasta do jogo (a CLI vem pelo `npx`, não precisa instalar):
 
      ```bash

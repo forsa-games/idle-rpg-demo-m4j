@@ -140,6 +140,15 @@ const DRAW: Record<string, Draw> = {
     part(c, 'M32 5h18l-5 5 5 5H32Z', '#e25555', 'gf'),
     part(c, 'M14 34h6v6h-6ZM44 34h6v6h-6Z', '#2a2236', 'gwin', { flat: true, sw: 2 }),
   ],
+  market: (c) => [
+    // barraca com toldo listrado e moeda
+    part(c, 'M12 28h40v30H12Z', '#8a5a34', 'mkb'),
+    part(c, 'M8 42h48v8H8Z', '#b97a45', 'mkc'),
+    part(c, 'M12 8h40l6 18H6Z', '#e25555', 'mkt'),
+    part(c, 'M22 8h8l-2 18H17Z', '#f6ead2', 'mk1', { flat: true, sw: 2 }),
+    part(c, 'M38 8h8l6 18H41Z', '#f6ead2', 'mk2', { flat: true, sw: 2 }),
+    part(c, circ(32, 40, 8), '#f2c35b', 'mkg'),
+  ],
   friends: (c) => [
     // dois amigos lado a lado (um atrás, um na frente) + coraçãozinho
     part(c, 'M30 58v-7c0-8 6-14 13-14s13 6 13 14v7Z', '#5ec8ff', 'fb2'),

@@ -3,7 +3,7 @@
 //  a UI recebe um Snapshot imutável ~10x/s. O renderer lê engine.run direto.
 // =====================================================================
 import { create } from 'zustand';
-import { AUTOSAVE_SECONDS } from '../data/constants';
+import { AUTOSAVE_SECONDS, OFFLINE_MIN_AWAY } from '../data/constants';
 import { startOnlineSync } from './onlineSync';
 
 /** Aba em segundo plano: no máximo 12 h recuperadas, até 10 min de jogo por quadro. */
@@ -32,6 +32,11 @@ interface GameStore {
   /** segundos de jogo com a aba em segundo plano ainda sendo recuperados */
   catchUp: number;
   closeOffline: () => void;
+  /** modo offline ligado pelo botão: desde quando (ms); o jogo fica parado até voltar */
+  resting: number | null;
+  goOffline: () => void;
+  /** volta a jogar e recebe o que rendeu */
+  comeBack: () => void;
   newGame: (cls: BaseClassId) => void;
   /** Executa uma ação na engine e sincroniza UI + save. */
   dispatch: (fn: (e: GameEngine) => void) => void;
@@ -48,6 +53,23 @@ export const useGame = create<GameStore>()((set, get) => ({
   offline: null,
   catchUp: 0,
   closeOffline: () => set({ offline: null }),
+  resting: null,
+  goOffline: () => {
+    const e = get().engine;
+    if (!e || e.run.arena || get().resting) return;
+    e.ensureRate();
+    const now = Date.now();
+    e.save.offline.lastSeen = now; // fechar a aba agora rende desde aqui
+    writeSave(e.save);
+    set({ resting: now, snap: e.snapshot() });
+  },
+  comeBack: () => {
+    const { engine: e, resting } = get();
+    if (!e || !resting) return;
+    const rep = e.applyOffline((Date.now() - resting) / 1000, 0);
+    writeSave(e.save);
+    set({ resting: null, offline: rep && rep.away >= OFFLINE_MIN_AWAY ? rep : null, snap: e.snapshot() });
+  },
   newGame: (cls) => {
     const engine = new GameEngine(createNewSave(cls, get().mode));
     engine.startRun();
@@ -63,12 +85,12 @@ export const useGame = create<GameStore>()((set, get) => ({
   },
   wipeSave: () => {
     clearSave();
-    set({ engine: null, snap: null });
+    set({ engine: null, snap: null, resting: null });
   },
   adoptSave: (save) => {
-    if (!save) { clearSave(); set({ engine: null, snap: null, offline: null, catchUp: 0 }); return; }
+    if (!save) { clearSave(); set({ engine: null, snap: null, offline: null, catchUp: 0, resting: null }); return; }
     const { engine, offline } = openSave(save);
-    set({ engine, snap: engine.snapshot(), offline, catchUp: 0 });
+    set({ engine, snap: engine.snapshot(), offline, catchUp: 0, resting: null });
   },
 }));
 
@@ -76,6 +98,9 @@ export const useGame = create<GameStore>()((set, get) => ({
 if (import.meta.env.DEV) (window as unknown as { __game: typeof useGame }).__game = useGame;
 
 // ---------- boot + loop ----------
+/** Data do save deste navegador como estava no disco ao abrir (abrir já regrava com a data de agora). */
+export const boot = { saveAt: 0, at: 0 };
+
 let started = false;
 export function bootGame() {
   if (started) return;
@@ -83,7 +108,9 @@ export function bootGame() {
 
   const save = loadSave();
   if (save) {
-    // tempo com o jogo fechado → progresso offline pago com stamina
+    boot.saveAt = save.updatedAt ?? 0;
+    boot.at = Date.now();
+    // tempo com o jogo fechado → progresso offline
     const { engine, offline } = openSave(save);
     useGame.setState({ engine, snap: engine.snapshot(), offline });
   }
@@ -98,8 +125,9 @@ export function bootGame() {
     const dt = (now - hiddenLast) / 1000;
     hiddenLast = now;
     if (!document.hidden) return;
-    const { engine } = useGame.getState();
+    const { engine, resting } = useGame.getState();
     if (!engine) return;
+    if (resting) { last = now; return; }
     engine.advance(Math.min(dt, CATCH_UP_CAP));
     last = now; // o frame seguinte não conta esse tempo de novo
     writeSave(engine.save);
@@ -110,8 +138,8 @@ export function bootGame() {
     const now = performance.now(); // mesmo relógio do timer de segundo plano
     const dt = (now - last) / 1000;
     last = now;
-    const { engine } = useGame.getState();
-    if (engine) {
+    const { engine, resting } = useGame.getState();
+    if (engine && !resting) {
       // aba aberta mas pausada pelo navegador (minimizada, outra aba, congelada):
       // o tempo perdido é JOGADO de verdade, em partes, sem gastar stamina
       if (dt > 5) {
@@ -147,7 +175,7 @@ export function bootGame() {
   startOnlineSync(() => useGame.getState().engine, (fn) => useGame.getState().dispatch(fn));
 
   window.addEventListener('beforeunload', () => {
-    const e = useGame.getState().engine;
-    if (e) writeSave(e.save);
+    const { engine: e, resting } = useGame.getState();
+    if (e && !resting) writeSave(e.save); // offline: o save já foi gravado ao apertar o botão
   });
 }

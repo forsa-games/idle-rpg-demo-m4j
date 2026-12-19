@@ -2,9 +2,9 @@ import { useGame } from '../state/gameStore';
 import { ClassSelect } from './ClassSelect';
 import { GameCanvas } from './GameCanvas';
 import { BossBar, Journey, LootLog, PlayerCard, Resources, SessionPanel, SkillBar } from './Hud';
-import { RunModal } from './RunModal';
+import { RunModal, RunToast } from './RunModal';
 import { SidePanel } from './SidePanel';
-import { OfflineModal } from './OfflineModal';
+import { OfflineModal, OfflineScreen } from './OfflineModal';
 import { NicknameModal } from './NicknameModal';
 import { TooltipLayer } from './Tooltip';
 import { LoginScreen } from './LoginScreen';
@@ -19,6 +19,7 @@ import { CloudConflict } from './CloudConflict';
  */
 export function App() {
   const hasGame = useGame((s) => !!s.engine);
+  const resting = useGame((s) => !!s.resting);
   const authReady = useAuth((s) => s.ready);
   const needLogin = useAuth((s) => s.recovery || (!s.user && !s.guest));
   const cloud = useCloud((s) => s.status);
@@ -27,6 +28,7 @@ export function App() {
   if (cloud === 'loading') return <div className="h-full flex items-center justify-center text-[var(--ui-dim)]">Carregando seu progresso…</div>;
   if (cloud === 'conflict') return <CloudConflict />;
   if (!hasGame) return <ClassSelect />;
+  if (resting) return <OfflineScreen />;
   return (
     <div className="relative h-full w-full min-h-0">
       <main className="relative h-full min-w-0 min-h-0 overflow-hidden">
@@ -39,6 +41,7 @@ export function App() {
           <div className="absolute left-1/2 top-3 -translate-x-1/2 flex flex-col items-center gap-2">
             <Journey  />
             <BossBar />
+            <RunToast />
           </div>
           <div className="absolute right-3 top-3"><Resources  /></div>
           <div className="absolute left-3 bottom-3"><LootLog /></div>

@@ -4,7 +4,7 @@ import { create } from 'zustand';
 import { infoTip, tipIf } from './Tooltip';
 import { ArtIcon, PassiveIcon, SkillIcon } from './artIcons';
 import { CLASSES } from '../data/classes';
-import { GRIT_PER, OFFLINE_CAP_SECS, OFFLINE_RATE_VIP, OFFLINE_RATE_WINDOW, offlineRate } from '../data/constants';
+import { GRIT_PER, OFFLINE_CAP_SECS, OFFLINE_RATE_VIP, offlineRate } from '../data/constants';
 import { actDef, powerRisk, recommendedBoss, recommendedStage } from '../data/acts';
 import { BIOME_BY_ID } from '../data/biomes';
 import { actFirstStage, diffColor, diffName, roman, stageCleared, stageInfo, stageLabel, STAGES_PER_ACT } from '../data/stages';
@@ -22,6 +22,7 @@ import { Bar } from './common';
 import { fmtExact, fmtNum } from './format';
 import { CoinArt, GemArt, Icon } from './icons';
 import { fmtDur } from './OfflineModal';
+import { goOffline } from '../state/cloudSync';
 
 /** Poder curto (compat): 12.345 · 1,2 mi · 3,4 bi · 5,6 tri */
 export const fmtPower = (n: number) => fmtNum(n);
@@ -261,19 +262,11 @@ export function SessionPanel() {
         {...infoTip('🕒 Tempo jogado', ['Quanto tempo este personagem já jogou, com o jogo aberto (conta também a aba em segundo plano).', 'O tempo com o jogo fechado (offline) não entra aqui.'])}>
         <span className="text-amber-200">🕒 {fmtPlay(save.playSecs ?? 0)} jogadas</span>
       </div>
-      <OfflineTimer secs={r?.secs ?? 0} vip={!!save.settings.vip} />
+      <OfflineButton vip={!!save.settings.vip} />
       {catchUp > 0 && <div className="px-2 pt-1 text-[11px] font-bold text-emerald-300">⏩ Recuperando segundo plano… {fmtDur(catchUp)}</div>}
     </div>
   );
 }
-
-/** Tempo curto com segundos: 36m 12s · 1h 05m · 45s */
-const fmtClock = (sec: number) => {
-  const t = Math.max(0, Math.ceil(sec));
-  const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60;
-  if (h) return `${h}h ${String(m).padStart(2, '0')}m`;
-  return m ? `${m}m ${String(s).padStart(2, '0')}s` : `${s}s`;
-};
 
 /** Tempo jogado: 34h 12m 05s · 12m 05s */
 const fmtPlay = (sec: number) => {
@@ -283,30 +276,20 @@ const fmtPlay = (sec: number) => {
   return h ? `${h}h ${mm}m ${ss}s` : `${m}m ${ss}s`;
 };
 
-/**
- * Timer do progresso offline: quanto o jogo rende fechado (até OFFLINE_CAP_SECS) e quanto
- * do ritmo da última hora já foi medido (enche jogando, até OFFLINE_RATE_WINDOW).
- */
-function OfflineTimer({ secs, vip }: { secs: number; vip: boolean }) {
-  const full = secs >= OFFLINE_RATE_WINDOW - 5;
-  const ready = secs >= 60;
+/** Botão do modo offline: liga quando quiser, sem precisar de tempo online antes. */
+function OfflineButton({ vip }: { vip: boolean }) {
+  const inArena = useGame((s) => !!s.snap?.arena);
   const capH = OFFLINE_CAP_SECS / 3600;
-  const pct = Math.round(offlineRate(vip) * 100);
-  const status = full ? 'cheio ✓' : ready ? `cheio em ${fmtClock(OFFLINE_RATE_WINDOW - secs)}` : `ativa em ${fmtClock(60 - secs)}`;
   return (
-    <div className="px-2 pt-1 pb-0.5 flex flex-col gap-1 cursor-help"
-      {...infoTip('⏳ Progresso offline', [
-        `Com o jogo fechado você continua ganhando ouro e XP por até ${capH} h (${pct}% do seu ritmo${vip ? ', VIP' : `; VIP: ${Math.round(OFFLINE_RATE_VIP * 100)}%`}).`,
-        `O ritmo é medido na última hora de jogo: a barra enche enquanto você joga (com a fase rodando) e fica cheia em ${OFFLINE_RATE_WINDOW / 60} min.`,
-        ready ? 'Mesmo com a barra incompleta o offline já vale, só que medido com menos tempo de jogo.' : 'Jogue pelo menos 1 min para o progresso offline começar a valer.',
+    <button className="ui-btn mx-1 mt-1.5 !py-1.5 text-[12px] disabled:opacity-50" disabled={inArena} onClick={goOffline}
+      {...infoTip('🌙 Ficar offline', [
+        `O jogo para e você continua ganhando ouro e XP por até ${capH} h (${Math.round(offlineRate(vip) * 100)}% do seu ritmo${vip ? ', VIP' : `; VIP: ${Math.round(OFFLINE_RATE_VIP * 100)}%`}).`,
+        'Pode fechar a aba ou desligar o computador. Fechar o jogo sem apertar o botão também conta.',
         'Itens, pets, fases e chefes só com o jogo aberto.',
+        ...(inArena ? ['Termine a arena primeiro.'] : []),
       ], '#93c5fd')}>
-      <div className="text-[11px] font-bold tabular-nums">
-        <span className={ready ? 'text-sky-300' : 'text-[var(--ui-dim)]'}>⏳ {ready ? `${capH}h de progresso offline` : 'Progresso offline inativo'}</span>
-      </div>
-      <Bar value={secs} max={OFFLINE_RATE_WINDOW} from={full ? '#6ee7b7' : '#93c5fd'} to={full ? '#059669' : '#2563eb'} h={14}
-        label={<span className="text-[10px]">Ritmo {Math.floor(secs / 60)}/{OFFLINE_RATE_WINDOW / 60} min · {status}</span>} />
-    </div>
+      🌙 Ficar offline
+    </button>
   );
 }
 

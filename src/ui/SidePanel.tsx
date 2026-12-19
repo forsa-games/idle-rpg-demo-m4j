@@ -2,6 +2,8 @@
 //   Treino · Mochila · Forja · Perks · Pets · Classe · Arenas · Ranking · Guilda · Visual · Config
 // Cada menu abre numa JANELA CENTRAL grande (moldura dourada, abas com todos os menus no topo,
 // jogo escurecido atrás). Cada menu tem atalho próprio e badge do que pede atenção.
+import { MarketTab } from './MarketTab';
+import { useMarket } from '../state/marketStore';
 import { FriendsTab, useFriendBadge } from './FriendsTab';
 import { useFriends } from '../state/friendsStore';
 import { MAX_PROMOTION } from '../data/promotions';
@@ -36,7 +38,7 @@ import { TalentsTab } from './TalentsTab';
 import { hideTip } from './Tooltip';
 import { VisualTab } from './VisualTab';
 
-export type Tab = 'train' | 'perks' | 'class' | 'inv' | 'forge' | 'pets' | 'arenas' | 'ranking' | 'guild' | 'friends' | 'visual' | 'settings';
+export type Tab = 'train' | 'perks' | 'class' | 'inv' | 'forge' | 'pets' | 'arenas' | 'ranking' | 'guild' | 'friends' | 'market' | 'visual' | 'settings';
 interface MenuDef { id: Tab; label: string; title: string; icon: IconName; art: string; key: string }
 
 /** Grupos do trilho (separados por uma linha). */
@@ -50,6 +52,7 @@ const GROUPS: MenuDef[][] = [
     { id: 'class', label: 'Classe', title: 'Classe', icon: 'shield', art: 'class', key: 'C' },
   ],
   [
+    { id: 'market', label: 'Mercado', title: 'Mercado', icon: 'bag', art: 'market', key: 'B' },
     { id: 'arenas', label: 'Arenas', title: 'Arenas e Desafios', icon: 'swords', art: 'arenas', key: 'A' },
     { id: 'ranking', label: 'Ranking', title: 'Ranking', icon: 'trophy', art: 'ranking', key: 'R' },
     { id: 'guild', label: 'Guilda', title: 'Guilda', icon: 'castle', art: 'guild', key: 'G' },
@@ -123,6 +126,7 @@ function ContextBar({ tab, save }: { tab: Tab; save: PlayerSaveState }) {
     </>
   );
   if (tab === 'friends') return <FriendsChips />;
+  if (tab === 'market') return (<><Chip title="Seu ouro"><ArtIcon name="coin" size={15} />{fmtPower(save.gold)}</Chip>{bag}</>);
   if (tab === 'arenas') return <Chip title="Rank de promoção"><ArtIcon name="crown" size={15} />Promoção {save.promotionRank ?? 0}/{MAX_PROMOTION}</Chip>;
   if (tab === 'inv') return (<>{bag}<Chip hot={b.better > 0} title="Itens melhores que os equipados">▲ {b.better} melhoria{b.better === 1 ? '' : 's'}</Chip></>);
   if (tab === 'forge') return (
@@ -160,6 +164,7 @@ export function SidePanel() {
   const ab = arenaBadges(save);
   const sb = socialBadges(save);
   const friendReqs = useFriendBadge();
+  const deliveries = useMarket((s) => s.mine.inbox.length);
   const badge: Partial<Record<Tab, { text: string; hint: string }>> = {};
   if (b.train) badge.train = { text: '•', hint: 'dá para chegar a um marco de treino' };
   if (b.talents > 0) badge.perks = { text: `${b.talents}`, hint: 'núcleos livres' };
@@ -170,6 +175,8 @@ export function SidePanel() {
   if (ab.label) badge.arenas = { text: ab.label, hint: ab.promo ? 'promoção disponível' : ab.pending ? 'recompensa semanal' : 'tentativas de hoje' };
   if (sb.guild) badge.guild = { text: '•', hint: 'check-in da guilda' };
   if (friendReqs) badge.friends = { text: String(friendReqs), hint: `pedido${friendReqs === 1 ? '' : 's'} de amizade` };
+
+  if (deliveries) badge.market = { text: String(deliveries), hint: 'entregas para coletar' };
 
   const current = ALL.find((t) => t.id === tab);
   // setas de rolagem das abas só quando elas não cabem na largura da janela
@@ -239,6 +246,7 @@ export function SidePanel() {
               {tab === 'inv' && <InventoryTab />}
               {tab === 'forge' && <ForgeTab />}
               {tab === 'pets' && <PetsTab />}
+              {tab === 'market' && <MarketTab />}
               {tab === 'arenas' && <ArenasTab />}
               {tab === 'ranking' && <RankingTab />}
               {tab === 'guild' && <GuildTab />}
@@ -267,5 +275,5 @@ export function SidePanel() {
  */
 const LAYOUT: Record<Tab, string> = {
   train: 'menu-full', perks: 'menu-full', class: 'menu-full', inv: 'menu-full', forge: 'menu-full',
-  pets: 'menu-full', arenas: 'menu-full', ranking: 'menu-full', guild: 'menu-full', friends: 'menu-full', visual: 'menu-full', settings: 'menu-full',
+  pets: 'menu-full', arenas: 'menu-full', ranking: 'menu-full', guild: 'menu-full', friends: 'menu-full', market: 'menu-full', visual: 'menu-full', settings: 'menu-full',
 };
