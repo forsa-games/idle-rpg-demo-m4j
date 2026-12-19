@@ -1,9 +1,10 @@
+import { VipButton } from './ShopTab';
 import { useState } from 'react';
 import { ArtIcon } from './artIcons';
 import type { ReactNode } from 'react';
 import { create } from 'zustand';
 import {
-  INVENTORY_TAB_SIZE, INVENTORY_TABS_FREE, INVENTORY_TABS_VIP_EXTRA, inventoryCapacity, inventoryTabs, RARITY_INFO,
+  INVENTORY_TAB_SIZE, INVENTORY_TABS_VIP_EXTRA, inventoryCapacity, inventoryTabs, ownTabs, RARITY_INFO,
 } from '../data/constants';
 import { SLOT_LABEL } from '../data/items';
 import { CLASSES } from '../data/classes';
@@ -231,7 +232,7 @@ export function InventoryTab() {
   const active = f.search !== '' || f.rarities.length > 0 || f.category !== 'all' || f.slot !== 'all' || f.onlyBetter || f.onlyMine;
   const nFilters = (f.rarities.length ? 1 : 0) + (f.category !== 'all' ? 1 : 0) + (f.slot !== 'all' ? 1 : 0) + (f.onlyBetter ? 1 : 0) + (f.onlyMine ? 1 : 0);
   const better = save.inventory.filter((it) => canUse(it, save.classId) && scoreDelta(it, save) > 0).length;
-  const cap = inventoryCapacity(save.settings.vip);
+  const cap = inventoryCapacity(save);
   const cat = CATEGORIES.find((c) => c.id === f.category)!;
 
   return (
@@ -341,10 +342,10 @@ function InventoryGrid({ items, showEmpty }: { items: Item[]; showEmpty: boolean
   const setSelId = (id: string | null) => setSel({ id, slot: null });
   const [page, setPage] = useState(0);
 
-  // abas: 2 grátis + 2 do VIP (35 espaços cada). Itens além da capacidade (VIP desligado) continuam visíveis.
-  const vip = save.settings.vip;
-  const totalTabs = INVENTORY_TABS_FREE + INVENTORY_TABS_VIP_EXTRA;
-  const openTabs = inventoryTabs(vip);
+  // abas: 2 grátis + as compradas na Loja + 2 do VIP (35 espaços cada). Itens além da capacidade (VIP desligado) continuam visíveis.
+  const own = ownTabs(save);
+  const totalTabs = own + INVENTORY_TABS_VIP_EXTRA;
+  const openTabs = inventoryTabs(save);
   const shownTabs = Math.max(totalTabs, Math.ceil(items.length / INVENTORY_TAB_SIZE));
   const cur = Math.min(page, shownTabs - 1);
   const pageItems = items.slice(cur * INVENTORY_TAB_SIZE, (cur + 1) * INVENTORY_TAB_SIZE);
@@ -367,7 +368,7 @@ function InventoryGrid({ items, showEmpty }: { items: Item[]; showEmpty: boolean
       {/* abas da mochila */}
       <div className="flex gap-1 -mb-1 px-1">
         {Array.from({ length: shownTabs }, (_, t) => {
-          const isVip = t >= INVENTORY_TABS_FREE;
+          const isVip = t >= own;
           const open = t < openTabs;
           return (
             <button key={t} onClick={() => setPage(t)}
@@ -386,7 +387,7 @@ function InventoryGrid({ items, showEmpty }: { items: Item[]; showEmpty: boolean
           <div className="text-[30px]">👑</div>
           <div className="font-black text-amber-300">Aba exclusiva VIP</div>
           <div className="text-[12px] text-[var(--ui-dim)]">VIP ganha +{INVENTORY_TABS_VIP_EXTRA} abas de mochila (+{INVENTORY_TABS_VIP_EXTRA * INVENTORY_TAB_SIZE} espaços).</div>
-          <button className="ui-btn ui-btn-gold ui-btn-sm" onClick={() => dispatch((e) => e.setSettings({ vip: true }))}>Ativar VIP</button>
+          <VipButton />
         </div>
       ) : (
       <div className="ui-card p-2 grid gap-1.5" style={{ gridTemplateColumns: `repeat(7, ${CELL}px)`, justifyContent: 'space-evenly' }}>

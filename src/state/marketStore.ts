@@ -60,7 +60,7 @@ async function send(op: MarketOp): Promise<OpResult | null> {
 function fitting(inbox: Delivery[]) {
   const save = useGame.getState().engine?.save;
   if (!save) return [];
-  let room = inventoryCapacity(save.settings.vip) - save.inventory.length;
+  let room = inventoryCapacity(save) - save.inventory.length;
   return inbox.filter((d) => {
     return !d.item || room-- > 0;
   }).map((d) => d.id);

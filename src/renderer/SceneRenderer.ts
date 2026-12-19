@@ -16,6 +16,7 @@ import { equippedPets, petSpriteDef } from '../data/pets';
 import type { BiomeId, FxEvent, MonsterEntity, PlayerSaveState, RunState, ViewMode } from '../types';
 import { textSprite } from './pixel';
 import { AURA_FRAMES, auraSprite, CHAR_HEAD_Y, characterSprite, fxTexture, walkingSprite, type SpriteSet } from './sprites';
+import { petStyle } from '../data/shop';
 import { Portal, type PortalPose } from './portal';
 import { buildSkillFx } from './skillFx';
 import { skyTex } from './textures';
@@ -288,12 +289,14 @@ export class SceneRenderer {
     const list = equippedPets(save);
     for (let i = 0; i < Math.max(list.length, this.pets.length); i++) {
       const def = list[i];
+      const style = def ? petStyle(save, def.id) : null;
+      const viewId = def ? `${def.id}|${style?.id ?? ''}` : '';
       let v = this.pets[i];
-      if (v && (!def || v.id !== def.id)) { this.scene.remove(v.sprite); v.mat.dispose(); this.pets[i] = undefined as never; v = undefined as never; }
+      if (v && (!def || v.id !== viewId)) { this.scene.remove(v.sprite); v.mat.dispose(); this.pets[i] = undefined as never; v = undefined as never; }
       if (!def) continue;
       const cd = run.petCds[i] ?? 0;
       if (!v) {
-        const sdef = petSpriteDef(def);
+        const sdef = petSpriteDef(def, style);
         const setR = walkingSprite(sdef, true);
         const setL = walkingSprite(sdef, false);
         const mat = new THREE.SpriteMaterial({ map: setR.frames[0], alphaTest: 0.03, transparent: true });
@@ -301,7 +304,7 @@ export class SceneRenderer {
         sprite.center.set(setR.centerX, 0); // gira e amassa a partir dos pés
         this.scene.add(sprite);
         const x0 = px - 1.2 - i * 0.8;
-        v = { id: def.id, sprite, mat, setR, setL, x: x0, lastX: x0, face: 1, walk: 0, dist: 0, lastCd: cd, actAt: -99 };
+        v = { id: viewId, sprite, mat, setR, setL, x: x0, lastX: x0, face: 1, walk: 0, dist: 0, lastCd: cd, actAt: -99 };
         this.pets[i] = v;
       }
       const tx = pose.petsTo ?? px - 1.2 - i * 0.8;
@@ -392,6 +395,9 @@ export class SceneRenderer {
           : Math.floor(t * (walking ? 6 : 1.5) + i) % 2;
         v.mat.map = set.frames[frame];
       }
+      // visuais da Loja com efeito
+      if (style?.effect === 'prism') v.mat.color.setHSL((performance.now() / 4000 + i * 0.2) % 1, 0.85, 0.66);
+      else if (style?.effect === 'spirit') v.mat.opacity = 0.62 + Math.sin(performance.now() / 420 + i) * 0.16;
       v.mat.rotation = rot * v.face; // "frente" é o lado para onde olha
       // entrando no portal: encolhe ao chegar perto dele
       const near = pose.petsTo === null ? 0 : 1 - Math.min(1, Math.max(0, (pose.petsTo - v.x - 0.1) / 1.2));

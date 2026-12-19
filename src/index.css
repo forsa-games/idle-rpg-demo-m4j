@@ -291,3 +291,10 @@ button:focus-visible, [role="tab"]:focus-visible, a:focus-visible, input:focus-v
   .ui-rail-gold .ui-rail-btn svg { width: 18px; height: 18px; }
   .ui-rail-gold .ui-rail-sep { margin: 2px 8px; }
 }
+
+/* visuais de pet com efeito (prévias) */
+@keyframes pet-prism { to { filter: hue-rotate(360deg); } }
+.pet-prism { animation: pet-prism 4s linear infinite; }
+@keyframes pet-spirit { 50% { opacity: .5; } }
+.pet-spirit { opacity: .8; animation: pet-spirit 2.6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .pet-prism, .pet-spirit { animation: none; } }

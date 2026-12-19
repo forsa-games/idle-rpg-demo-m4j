@@ -90,11 +90,11 @@ function CraftPanel() {
   const disc = priceMult(save) < 1;
   const cost = craftMats(rarity);
   const short = cost.find((c) => save.materials[c.rarity] < c.n);
-  const full = save.inventory.length >= inventoryCapacity(save.settings.vip);
+  const full = save.inventory.length >= inventoryCapacity(save);
   const missing = short ? `Faltam ${short.n - save.materials[short.rarity]} materiais ${RARITY_INFO[short.rarity].label.toLowerCase()}s` : save.gold < gold ? `Faltam ${fmtNum(gold - save.gold)} de ouro` : full ? 'Mochila cheia' : null;
   const last = lastId ? save.inventory.find((i) => i.id === lastId) ?? null : null;
 
-  const freeSlots = Math.max(0, inventoryCapacity(save.settings.vip) - save.inventory.length);
+  const freeSlots = Math.max(0, inventoryCapacity(save) - save.inventory.length);
   const canMake = Math.min(craftsByMats(save.materials, rarity), gold > 0 ? Math.floor(save.gold / gold) : Infinity, freeSlots);
   const [batch, setBatch] = useState<Item[] | null>(null);
 

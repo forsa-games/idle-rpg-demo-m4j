@@ -46,9 +46,10 @@ O banco é o Postgres que vem dentro do projeto do Supabase: criar o projeto já
      5. `migrations/20261218000100_online.sql` (ranking, World Boss e guildas);
      6. `migrations/20261219000000_guild_invites.sql` (convites de guilda para amigos);
      7. `migrations/20261219000100_market.sql` (mercado entre jogadores);
-     8. `migrations/20261219000200_save_backups.sql` (backup automático do progresso).
+     8. `migrations/20261219000200_save_backups.sql` (backup automático do progresso);
+     9. `migrations/20261219000300_shop.sql` (Loja de Rubis). Só no projeto de **testes**, para liberar o botão de rubis grátis, rode também: `insert into shop_config values ('test_mode', 'true') on conflict (key) do update set value = excluded.value;`
 
-     Os passos 4 a 8 podem rodar de novo sem estragar nada.
+     Os passos 4 a 9 podem rodar de novo sem estragar nada.
    - **Pela linha de comando**, na pasta do jogo (a CLI vem pelo `npx`, não precisa instalar):
 
      ```bash

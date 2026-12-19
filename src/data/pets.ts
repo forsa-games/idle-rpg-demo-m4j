@@ -94,8 +94,8 @@ export function evolveCost(star: number, unit = 3000): { gold: number; rarity: R
 }
 
 /** MonsterDef "de mentira" só para o renderer desenhar o pet (sprite pequeno do formato do bioma). */
-export const petSpriteDef = (p: PetDef): MonsterDef => ({
-  id: `pet_${p.id}`, name: p.name, shape: p.shape, color: p.color, height: 0.8, hp: 1, atk: 0, def: 0, atkSpeed: 1, speed: 0, xp: 0, gold: 0,
+export const petSpriteDef = (p: PetDef, style?: { id: string; color: string } | null): MonsterDef => ({
+  id: `pet_${p.id}${style ? `_${style.id}` : ''}`, name: p.name, shape: p.shape, color: style?.color ?? p.color, height: 0.8, hp: 1, atk: 0, def: 0, atkSpeed: 1, speed: 0, xp: 0, gold: 0,
   minPct: 0, maxPct: 0, spriteScale: 0.5,
 });
 

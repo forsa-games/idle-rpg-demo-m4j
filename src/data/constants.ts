@@ -1,4 +1,4 @@
-import type { Rarity, StatKey } from '../types';
+import type { PlayerSaveState, Rarity, StatKey } from '../types';
 
 /** Chave do save do antigo modo Normal (só lida para migrar). */
 export const LEGACY_NORMAL_KEY = 'idle-roguelike-save-v1';
@@ -20,8 +20,10 @@ export const OUT_OF_COMBAT_REGEN = 0.06; // % da vida máx/s andando
 export const INVENTORY_TAB_SIZE = 35;
 export const INVENTORY_TABS_FREE = 2;
 export const INVENTORY_TABS_VIP_EXTRA = 2;
-export const inventoryTabs = (vip: boolean) => INVENTORY_TABS_FREE + (vip ? INVENTORY_TABS_VIP_EXTRA : 0);
-export const inventoryCapacity = (vip: boolean) => inventoryTabs(vip) * INVENTORY_TAB_SIZE;
+/** Abas que são sempre do jogador: as grátis + as compradas na Loja. */
+export const ownTabs = (save: PlayerSaveState) => INVENTORY_TABS_FREE + (save.shop?.owned.bag_tab ?? 0);
+export const inventoryTabs = (save: PlayerSaveState) => ownTabs(save) + (save.settings.vip ? INVENTORY_TABS_VIP_EXTRA : 0);
+export const inventoryCapacity = (save: PlayerSaveState) => inventoryTabs(save) * INVENTORY_TAB_SIZE;
 /**
  * Determinação (anti-parede): cada queda sem avançar dá +GRIT_PER de ATQ, ATQ Mág. e Vida, até GRIT_MAX
  * acúmulos. Zera ao liberar um checkpoint novo ou concluir um ato. Corta a bola de neve de quem empaca.

@@ -95,6 +95,49 @@ export function pxCanvas(im: HTMLImageElement, opts: { flip?: boolean; tint?: st
   return c;
 }
 
+// ---------------------------------------------------------------------
+//  Roupas no pixel art: todos os heróis usam a mesma paleta, então cada cor
+//  do desenho pertence a um grupo (cabelo, roupa, detalhe…) e troca de cor
+//  mantendo o claro/escuro original.
+// ---------------------------------------------------------------------
+const set = (s: string) => new Set(s.split(' ').map((h) => parseInt(h, 16)));
+const STEEL = set('232234 272438 353241 4d4b5b 5b5869 656372 6d6e7e 93909f a7a6b9 b3b3c4');
+const WINE = set('4d1e2d 712c36 773d43 5d2833 9a595d');
+const GOLD = set('8c6226 9e6f2d 7c5620 6e4918 53330d bd7e3b f8ec82');
+const HAIR = set('613d46 5a3542 402230 321c2e 291a26 20161c a9748a');
+const MAGE_TRIM = set('f2c67c');
+export interface HeroColors { hair: string; cloth: string; clothDark: string; trim: string; orb?: string }
+
+export function recolorHero(c: HTMLCanvasElement, base: 'swordsman' | 'mage' | 'archer', pal: HeroColors) {
+  const ctx = c.getContext('2d', { willReadFrequently: true })!;
+  const data = ctx.getImageData(0, 0, c.width, c.height), d = data.data;
+  const W = c.width, headEnd = c.height * 0.52;
+  /** `mid` = claridade do desenho que vira a cor cheia; acima dela clareia */
+  const paint = (i: number, color: string, mid: number) => {
+    const [r, g, b] = hex(color);
+    const l = (0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]) / 255;
+    const k = 0.3 + 0.7 * Math.min(1, l / mid), w = Math.max(0, (l - mid) / (1 - mid)) * 0.65;
+    d[i] = r * k * (1 - w) + 255 * w; d[i + 1] = g * k * (1 - w) + 255 * w; d[i + 2] = b * k * (1 - w) + 255 * w;
+  };
+  for (let i = 0; i < d.length; i += 4) {
+    if (d[i + 3] === 0) continue;
+    const x = (i / 4) % W, y = Math.floor(i / 4 / W);
+    const key = (d[i] << 16) | (d[i + 1] << 8) | d[i + 2];
+    const hi = Math.max(d[i], d[i + 1], d[i + 2]), lo = Math.min(d[i], d[i + 1], d[i + 2]);
+    if (base === 'mage' && x > W * 0.68 && hi > 110 && d[i] > d[i + 2] + 40) paint(i, pal.orb ?? pal.trim, 0.62); // fogo do cajado
+    else if (base !== 'mage' && HAIR.has(key)) paint(i, y < headEnd ? pal.hair : pal.clothDark, y < headEnd ? 0.3 : 0.24);
+    else if (STEEL.has(key)) {
+      // olhos (cinza dentro do rosto) ficam como estão
+      const face = y > c.height * 0.3 && y < c.height * 0.47 && x > W * (base === 'archer' ? 0.46 : 0.4) && x < W * 0.64 && l255(d, i) > 70;
+      if (!face) paint(i, pal.cloth, base === 'mage' ? 0.2 : 0.36);
+    } else if (WINE.has(key)) paint(i, pal.clothDark, 0.3);
+    else if (GOLD.has(key) || (base === 'mage' && (MAGE_TRIM.has(key) || (hi > 235 && lo < 150)))) paint(i, pal.trim, 0.6);
+  }
+  ctx.putImageData(data, 0, 0);
+  return c;
+}
+const l255 = (d: Uint8ClampedArray, i: number) => 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+
 /** Textura nítida (sem borrar os pixels). */
 export function pxTexture(c: HTMLCanvasElement): THREE.CanvasTexture {
   const t = new THREE.CanvasTexture(c);

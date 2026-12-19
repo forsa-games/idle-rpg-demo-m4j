@@ -13,15 +13,18 @@ import {
 import type { PetDef } from '../data/pets';
 import { useGame } from '../state/gameStore';
 import type { PlayerSaveState } from '../types';
+import { PET_STYLES, petStyle, shopOwned } from '../data/shop';
 import { petPreviewURL } from '../renderer/sprites';
 import { Gem } from './common';
 import { TipBox, tip } from './Tooltip';
 
 function PetImg({ p, size = 32, locked = false }: { p: PetDef; size?: number; locked?: boolean }) {
+  const style = useGame((s) => (locked || !s.snap ? null : petStyle(s.snap.save, p.id)));
   return (
     <img
-      src={petPreviewURL(p)}
+      src={petPreviewURL(p, style?.id)}
       alt={locked ? 'Pet desconhecido' : p.name}
+      className={style?.effect ? `pet-${style.effect}` : undefined}
       style={{
         width: size,
         height: size,
@@ -63,6 +66,7 @@ export function PetsTab() {
   const [sel, setSel] = useState<string | null>(null);
   const open = openPetSlots(save);
   const slots = save.pets?.slots ?? [];
+  const styles = PET_STYLES.filter((x) => shopOwned(save, x.id));
   const owned = PETS.filter((p) => petStar(save, p.id) > 0).length;
 
   const onSlot = (i: number) => {
@@ -123,6 +127,13 @@ export function PetsTab() {
                 <div className="text-[13px] font-black leading-tight truncate">{star > 0 ? p.name : '???'} <span className="text-[11px] text-amber-200">{star > 0 ? `${star}★` : ''}</span></div>
                 <div className="text-[11px] text-[var(--ui-dim)] truncate">{BIOME_BY_ID[p.biome].icon} {star > 0 ? passiveText(p, star) : `chefe: ${BIOME_BY_ID[p.biome].boss.name}`}</div>
               </div>
+              {star > 0 && styles.length > 0 && (
+                <select aria-label={`Visual de ${p.name}`} className="ui-chip text-[11px] !px-1 max-w-[86px] bg-[var(--ui-raise)]" value={petStyle(save, p.id)?.id ?? ''}
+                  onChange={(e) => { const v = e.target.value || null; dispatch((x) => x.setPetSkin(p.id, v)); }}>
+                  <option value="">Original</option>
+                  {styles.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                </select>
+              )}
               {star > 0 && !eq && open > 0 && <button className="ui-btn ui-btn-primary ui-btn-sm" onClick={() => equipFirst(p.id)}>Equipar</button>}
               {c && (
                 <button className={`ui-btn ui-btn-sm ${can ? 'ui-btn-gold' : 'ui-btn-ghost'} flex flex-col leading-tight`} disabled={!can} onClick={() => dispatch((e) => e.evolvePet(p.id))}

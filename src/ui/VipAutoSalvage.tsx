@@ -1,3 +1,4 @@
+import { VipButton } from './ShopTab';
 import { RARITY_INFO } from '../data/constants';
 import { useGame } from '../state/gameStore';
 import { RARITIES } from '../types';
@@ -25,7 +26,7 @@ export function VipAutoSalvage() {
       {!vip ? (
         <div className="flex items-center justify-between gap-2 text-[12px] text-[var(--ui-dim)]">
           <span>🔒 Exclusivo VIP: escolha raridades e os drops delas viram material sozinhos.</span>
-          <button className="ui-btn ui-btn-gold ui-btn-sm" onClick={() => dispatch((e) => e.setSettings({ vip: true }))}>Ativar VIP</button>
+          <VipButton />
         </div>
       ) : (
         <>

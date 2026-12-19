@@ -32,7 +32,7 @@ function drawWingShape(ctx: CanvasRenderingContext2D, def: CosmeticDef, dark: bo
   const [bone, hi, claw, mem, memD] = def.colors;
   const k = (c: string) => (dark ? shade(c, -0.32) : c);
   ctx.save();
-  if (def.id === 'wing_abyss') {
+  if (def.id === 'wing_abyss' || def.shape === 'feather') {
     // asas etéreas emplumadas com pontas sombrias
     for (let i = 0; i < 4; i++) {
       const a = -0.35 + i * 0.24, len = 56 - i * 7;
@@ -68,7 +68,7 @@ function drawWingShape(ctx: CanvasRenderingContext2D, def: CosmeticDef, dark: bo
   ctx.restore();
 }
 
-function drawWings(ctx: CanvasRenderingContext2D, def: CosmeticDef, flap: number, cx: number, cy: number) {
+export function drawWings(ctx: CanvasRenderingContext2D, def: CosmeticDef, flap: number, cx: number, cy: number) {
   // asa distante atrás
   ctx.save();
   ctx.translate(cx + 8, cy - 3);

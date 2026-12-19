@@ -318,6 +318,10 @@ export interface PlayerSaveState {
   playSecs?: number;
   /** mercado: ações esperando resposta do servidor */
   market?: { ops: MarketOp[] };
+  /** Loja: cópia do que a conta possui (quem manda é o servidor; ver state/shopStore.ts) */
+  shop?: { owned: Record<string, number>; vipUntil: number | null; renamedAt: number | null; /** o VIP ligado agora é o comprado */ vipPaid?: boolean };
+  /** visual de cada pet (id do pet → id do visual comprado) */
+  petSkins?: Record<string, string>;
 }
 
 // ---------- Monstros ----------

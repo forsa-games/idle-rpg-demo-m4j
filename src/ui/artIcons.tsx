@@ -149,6 +149,18 @@ const DRAW: Record<string, Draw> = {
     part(c, 'M38 8h8l6 18H41Z', '#f6ead2', 'mk2', { flat: true, sw: 2 }),
     part(c, circ(32, 40, 8), '#f2c35b', 'mkg'),
   ],
+  shop: (c) => [
+    // sacola com um rubi
+    part(c, 'M20 24v-6a12 12 0 0 1 24 0v6', 'none', 'shh', { flat: true, sw: 4 }),
+    part(c, 'M10 22h44l4 36H6Z', '#8b5cf6', 'shb'),
+    part(c, 'M24 32h16l7 8-15 15-15-15Z', '#f43f5e', 'shr'),
+    shine('M25 34h6l-3 5h-7Z', 'shs', 0.6),
+  ],
+  ruby: (c) => [
+    part(c, 'M18 10h28l14 17-28 30L4 27Z', '#f43f5e', 'rba'),
+    part(c, 'M4 27h56M18 10l6 17 8 30 8-30 6-17', 'none', 'rbf', { flat: true, sw: 2 }),
+    shine('M20 14h9l-3 9H12Z', 'rbs', 0.6),
+  ],
   friends: (c) => [
     // dois amigos lado a lado (um atrás, um na frente) + coraçãozinho
     part(c, 'M30 58v-7c0-8 6-14 13-14s13 6 13 14v7Z', '#5ec8ff', 'fb2'),

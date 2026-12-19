@@ -12,6 +12,8 @@ import {
   OFFLINE_MIN_AWAY, OFFLINE_MIN_RATE, OFFLINE_RATE_WINDOW, OFFLINE_SIM_SECS,
   OUT_OF_COMBAT_REGEN, PACK_SPACING, RARITY_INFO, SIM_STEP, SPAWN_AHEAD, TOWN, VIP_BONUS,
 } from '../data/constants';
+import { PET_STYLE_BY_ID, shopOwned, VIP_FREE } from '../data/shop';
+import type { ShopState } from '../services/shopService';
 import { COSMETIC_BY_ID, isUnlocked } from '../data/cosmetics';
 import { SKILL_FX_TTL } from '../data/skillFx';
 import { modeOf } from '../data/modes';
@@ -39,13 +41,13 @@ import { computeCombatPower, computePlayerStats, itemScore, mitigation } from '.
 
 export function isSkinUnlocked(skinId: string, save: PlayerSaveState) {
   const skin = SKIN_BY_ID[skinId];
-  return !!skin && isUnlocked(skin.unlock, save);
+  return !!skin && isUnlocked(skin, save);
 }
 
 /** Asas/aura equipadas e ainda liberadas (ex.: VIP desligado esconde cosmético VIP). */
 export function activeCosmetic(id: string | null | undefined, save: PlayerSaveState) {
   const c = id ? COSMETIC_BY_ID[id] : undefined;
-  return c && isUnlocked(c.unlock, save) ? c : null;
+  return c && isUnlocked(c, save) ? c : null;
 }
 
 
@@ -578,7 +580,7 @@ export class GameEngine {
       this.addLog(`♻ Auto-quebrado: ${item.name} → +${n} material`, color);
       return;
     }
-    if (s.inventory.length >= inventoryCapacity(s.settings.vip)) {
+    if (s.inventory.length >= inventoryCapacity(s)) {
       s.materials[item.rarity] += salvageRoll(item, salvageBonus(s));
       this.addLog(`Mochila cheia: ${item.name} virou material`, color);
       return;
@@ -664,7 +666,7 @@ export class GameEngine {
   unequip(slot: EquipSlot) {
     const s = this.save;
     const it = s.equipment[slot];
-    if (!it || s.inventory.length >= inventoryCapacity(s.settings.vip)) return;
+    if (!it || s.inventory.length >= inventoryCapacity(s)) return;
     s.equipment[slot] = null;
     s.inventory.push(it);
     this.refreshStats();
@@ -757,7 +759,7 @@ export class GameEngine {
     const s = this.save;
     const ilvl = craftItemLevel(s);
     const gold = craftGold(rarity, ilvl, s);
-    if (craftsByMats(s.materials, rarity) < 1 || s.gold < gold || s.inventory.length >= inventoryCapacity(s.settings.vip)) return null;
+    if (craftsByMats(s.materials, rarity) < 1 || s.gold < gold || s.inventory.length >= inventoryCapacity(s)) return null;
     for (const c of craftMats(rarity)) s.materials[c.rarity] -= c.n;
     s.gold -= gold;
     const type = forceType ?? pick(CRAFT_TYPES);
@@ -1154,13 +1156,41 @@ export class GameEngine {
   }
 
   // ---------- perfil e guilda (o serviço online guarda os dados; aqui só ouro/limites e a cópia local) ----------
-  /** Primeira escolha do nome (grátis). Depois disso o nome fica travado: a troca será paga. */
+  /** Primeira escolha do nome (grátis). Depois disso a troca é pela Loja. */
   setNickname(name: string) {
     if (this.save.profile.nickname) return false;
     const n = name.trim().slice(0, 16);
     if (n.length < 3) return false;
     this.save.profile.nickname = n;
     return true;
+  }
+
+  // ---------- Loja (o servidor guarda saldo e compras; aqui só a cópia para o jogo usar) ----------
+  /** O que a conta possui é diferente do que está no save? */
+  shopChanged(d: ShopState, now: number) {
+    const s = this.save, c = s.shop;
+    const same = !!c && c.vipUntil === d.vip_until && c.renamedAt === d.renamed_at
+      && Object.keys(c.owned).length === Object.keys(d.owned).length && Object.entries(d.owned).every(([k, v]) => c.owned[k] === v);
+    return !same || this.vipWith(d, now) !== !!s.settings.vip;
+  }
+  private vipWith(d: ShopState, now: number) {
+    if (d.vip_until && d.vip_until > now) return true;
+    // o comprado acabou: desliga. Nos testes, o VIP grátis (botão "Ativar VIP") continua valendo.
+    return VIP_FREE && !this.save.shop?.vipPaid && !!this.save.settings.vip;
+  }
+  shopApply(d: ShopState, now: number) {
+    const s = this.save;
+    s.settings.vip = this.vipWith(d, now);
+    // troca de nome comprada: vale também se o save for mais antigo que ela
+    if (d.renamed_to && d.renamed_at && (s.shop?.renamedAt ?? 0) < d.renamed_at) s.profile.nickname = d.renamed_to;
+    s.shop = { owned: { ...d.owned }, vipUntil: d.vip_until, renamedAt: d.renamed_at, vipPaid: !!d.vip_until && d.vip_until > now };
+    this.refreshStats();
+  }
+  setPetSkin(petId: string, styleId: string | null) {
+    const s = this.save;
+    if (!PET_BY_ID[petId] || (styleId && (!PET_STYLE_BY_ID[styleId] || !shopOwned(s, styleId)))) return;
+    s.petSkins = { ...s.petSkins };
+    if (styleId) s.petSkins[petId] = styleId; else delete s.petSkins[petId];
   }
 
   /** Cópia local da guilda (vinda do serviço) — o nível vale para os bônus. */
@@ -1395,7 +1425,7 @@ export class GameEngine {
   setCosmetic(kind: 'wings' | 'aura', id: string | null) {
     if (id) {
       const c = COSMETIC_BY_ID[id];
-      if (!c || c.kind !== kind || !isUnlocked(c.unlock, this.save)) return;
+      if (!c || c.kind !== kind || !isUnlocked(c, this.save)) return;
     }
     this.save[kind] = id;
   }
@@ -1418,7 +1448,7 @@ export class GameEngine {
     this.save.classId = base;
     // tira o que a nova classe não pode usar (arma/mão secundária)
     for (const [slot, it] of Object.entries(this.save.equipment) as [EquipSlot, Item | null][]) {
-      if (it && !canUse(it, base) && this.save.inventory.length < inventoryCapacity(this.save.settings.vip)) {
+      if (it && !canUse(it, base) && this.save.inventory.length < inventoryCapacity(this.save)) {
         this.save.equipment[slot] = null;
         this.save.inventory.push(it);
       }

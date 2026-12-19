@@ -90,7 +90,7 @@ function BuyBox({ l, save, onDone }: { l: Listing; save: PlayerSaveState; onDone
   const { submit, busy } = useMarket();
   const [qty, setQty] = useState(1);
   const total = qty * l.price;
-  const full = !!l.item && save.inventory.length >= inventoryCapacity(save.settings.vip);
+  const full = !!l.item && save.inventory.length >= inventoryCapacity(save);
   const buy = async () => {
     const name = l.item ? itemName(l.item) : `${n(qty)}× ${matName(l.rarity)}`;
     if (await submit({ fn: 'market_buy', args: { p_listing: l.id, p_qty: qty, p_price: l.price }, gold: total }, `Você comprou ${name}.`)) onDone();

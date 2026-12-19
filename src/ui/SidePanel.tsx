@@ -2,6 +2,8 @@
 //   Treino · Mochila · Forja · Perks · Pets · Classe · Arenas · Ranking · Guilda · Visual · Config
 // Cada menu abre numa JANELA CENTRAL grande (moldura dourada, abas com todos os menus no topo,
 // jogo escurecido atrás). Cada menu tem atalho próprio e badge do que pede atenção.
+import { ShopTab } from './ShopTab';
+import { useShop } from '../state/shopStore';
 import { MarketTab } from './MarketTab';
 import { useMarket } from '../state/marketStore';
 import { FriendsTab, useFriendBadge } from './FriendsTab';
@@ -38,7 +40,7 @@ import { TalentsTab } from './TalentsTab';
 import { hideTip } from './Tooltip';
 import { VisualTab } from './VisualTab';
 
-export type Tab = 'train' | 'perks' | 'class' | 'inv' | 'forge' | 'pets' | 'arenas' | 'ranking' | 'guild' | 'friends' | 'market' | 'visual' | 'settings';
+export type Tab = 'train' | 'perks' | 'class' | 'inv' | 'forge' | 'pets' | 'arenas' | 'ranking' | 'guild' | 'friends' | 'market' | 'shop' | 'visual' | 'settings';
 interface MenuDef { id: Tab; label: string; title: string; icon: IconName; art: string; key: string }
 
 /** Grupos do trilho (separados por uma linha). */
@@ -60,6 +62,7 @@ const GROUPS: MenuDef[][] = [
   ],
 ];
 const SMALL: MenuDef[] = [
+  { id: 'shop', label: 'Loja', title: 'Loja', icon: 'bag', art: 'shop', key: 'S' },
   { id: 'visual', label: 'Visual', title: 'Visual', icon: 'shirt', art: 'visual', key: 'K' },
   { id: 'settings', label: 'Config', title: 'Configurações', icon: 'gear', art: 'settings', key: 'O' },
 ];
@@ -107,10 +110,15 @@ function FriendsChips() {
   );
 }
 
+function RubyChip() {
+  const n = useShop((s) => s.data?.balance);
+  return <Chip hot title="Seus rubis (guardados na conta)"><ArtIcon name="ruby" size={15} />{n === undefined ? '—' : n.toLocaleString('pt-BR')}</Chip>;
+}
+
 /** Resumo do contexto no topo da gaveta (sem repetir ouro/materiais — já estão na barra superior). */
 function ContextBar({ tab, save }: { tab: Tab; save: PlayerSaveState }) {
   const b = badgesFor(save);
-  const cap = inventoryCapacity(save.settings.vip);
+  const cap = inventoryCapacity(save);
   const bag = <Chip hot={save.inventory.length >= cap} title="Espaço da mochila"><ArtIcon name="bag" size={15} />{save.inventory.length}/{cap}</Chip>;
   if (tab === 'train' || tab === 'perks' || tab === 'class') return (
     <>
@@ -127,6 +135,7 @@ function ContextBar({ tab, save }: { tab: Tab; save: PlayerSaveState }) {
   );
   if (tab === 'friends') return <FriendsChips />;
   if (tab === 'market') return (<><Chip title="Seu ouro"><ArtIcon name="coin" size={15} />{fmtPower(save.gold)}</Chip>{bag}</>);
+  if (tab === 'shop') return <RubyChip />;
   if (tab === 'arenas') return <Chip title="Rank de promoção"><ArtIcon name="crown" size={15} />Promoção {save.promotionRank ?? 0}/{MAX_PROMOTION}</Chip>;
   if (tab === 'inv') return (<>{bag}<Chip hot={b.better > 0} title="Itens melhores que os equipados">▲ {b.better} melhoria{b.better === 1 ? '' : 's'}</Chip></>);
   if (tab === 'forge') return (
@@ -247,6 +256,7 @@ export function SidePanel() {
               {tab === 'forge' && <ForgeTab />}
               {tab === 'pets' && <PetsTab />}
               {tab === 'market' && <MarketTab />}
+              {tab === 'shop' && <ShopTab />}
               {tab === 'arenas' && <ArenasTab />}
               {tab === 'ranking' && <RankingTab />}
               {tab === 'guild' && <GuildTab />}
@@ -275,5 +285,5 @@ export function SidePanel() {
  */
 const LAYOUT: Record<Tab, string> = {
   train: 'menu-full', perks: 'menu-full', class: 'menu-full', inv: 'menu-full', forge: 'menu-full',
-  pets: 'menu-full', arenas: 'menu-full', ranking: 'menu-full', guild: 'menu-full', friends: 'menu-full', market: 'menu-full', visual: 'menu-full', settings: 'menu-full',
+  pets: 'menu-full', arenas: 'menu-full', ranking: 'menu-full', guild: 'menu-full', friends: 'menu-full', market: 'menu-full', shop: 'menu-full', visual: 'menu-full', settings: 'menu-full',
 };

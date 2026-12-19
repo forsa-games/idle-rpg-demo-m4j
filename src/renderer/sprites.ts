@@ -4,12 +4,14 @@ import type * as THREE from 'three';
 import { COSMETIC_BY_ID } from '../data/cosmetics';
 import { petSpriteDef, type PetDef } from '../data/pets';
 import type { ClassId, MonsterDef } from '../types';
-import { AURA_FRAMES, buildCharacterFrames, buildVillagerFrames, CH, CHAR_ANCHOR_X, CHAR_HEAD_TOP_PX, CW, drawAuraCanvas } from './charArt';
+import { AURA_FRAMES, buildCharacterFrames, buildVillagerFrames, CH, CHAR_ANCHOR_X, CHAR_HEAD_TOP_PX, CW, drawAuraCanvas, drawWings } from './charArt';
 import { buildMonsterFrames } from './monsterArt';
 import { capsule, celEllipse, celPoly, ellipse, INK, logicalH, logicalW, makeCanvas, setInk, starPath, toTexture } from './pixel';
 import { buildPropCanvas, type PropKind } from './propArt';
 import { CLASSES } from '../data/classes';
-import { contentBox, pixelArtOn, pxCanvas, pxFrames, pxImage, pxTexture, PX_BOSSES, PX_MONSTER_SHAPES, PX_PROPS } from './pixelSprites';
+import { DEFAULT_SKIN, SKIN_BY_ID } from '../data/skins';
+import { PET_STYLE_BY_ID } from '../data/shop';
+import { contentBox, pixelArtOn, recolorHero, pxCanvas, pxFrames, pxImage, pxTexture, PX_BOSSES, PX_MONSTER_SHAPES, PX_PROPS } from './pixelSprites';
 
 export { AURA_FRAMES, type PropKind };
 
@@ -38,12 +40,39 @@ function pixelHeroFrames(classId: ClassId) {
 /** Mundo por pixel do herói: a altura do desenho casa com a do herói desenhado por código. */
 const heroPixel = (im: HTMLImageElement) => (CHAR_HEAD_TOP_PX * CHAR_WORLD_SCALE * 0.95) / (contentBox(im).bottom - contentBox(im).top);
 
+/** Folga de cada lado do quadro para as pontas das asas. */
+const WING_PAD = 8;
+const WING_FLAP = [0, 0.12, 0.3, 0.05, -0.2, 0.05, 0.45, 0.2];
+/** Quadro `f` do herói em pixel art com a roupa (paleta) e as asas escolhidas. A roupa padrão é o desenho original. */
+function pixelHeroCanvas(classId: ClassId, frames: HTMLImageElement[], f: number, skinId?: string, wingsId?: string | null) {
+  const base = CLASSES[classId].base;
+  const body = pxCanvas(frames[f]);
+  const skin = skinId && skinId !== DEFAULT_SKIN[base] ? SKIN_BY_ID[skinId] : undefined;
+  if (skin) recolorHero(body, base, skin.palette);
+  const wings = wingsId ? COSMETIC_BY_ID[wingsId] : undefined;
+  if (!wings) return body;
+  const c = document.createElement('canvas');
+  c.width = body.width + WING_PAD * 2; c.height = body.height;
+  const ctx = c.getContext('2d', { willReadFrequently: true })!;
+  const k = 0.62;
+  ctx.scale(k, k);
+  drawWings(ctx, wings, WING_FLAP[f] ?? 0, (WING_PAD + 27) / k, 37 / k);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  // borda dura: mesma cara de pixel do herói
+  const img = ctx.getImageData(0, 0, c.width, c.height);
+  for (let i = 3; i < img.data.length; i += 4) img.data[i] = img.data[i] > 110 ? 255 : 0;
+  ctx.putImageData(img, 0, 0);
+  ctx.drawImage(body, WING_PAD, 0);
+  return c;
+}
+
 export function characterSprite(classId: ClassId, skinId?: string, wingsId?: string | null): SpriteSet {
   const px = pixelArtOn() ? pixelHeroFrames(classId) : null;
   if (px) {
-    return memo(`pxchar|${classId}`, () => {
+    return memo(`pxchar|${CLASSES[classId].base}|${skinId}|${wingsId}`, () => {
       const p = heroPixel(px[0]);
-      return { frames: px.map((im) => pxTexture(pxCanvas(im))), w: px[0].naturalWidth * p, h: px[0].naturalHeight * p, centerX: 0.5 };
+      const cs = px.map((_, f) => pixelHeroCanvas(classId, px, f, skinId, wingsId));
+      return { frames: cs.map(pxTexture), w: cs[0].width * p, h: cs[0].height * p, centerX: 0.5 };
     });
   }
   return memo(`char|${classId}|${skinId}|${wingsId}`, () => {
@@ -55,7 +84,19 @@ export function characterSprite(classId: ClassId, skinId?: string, wingsId?: str
 /** Prévia em alta definição para a UI (Personagem + Asas + Aura opcional). */
 export function characterPreviewURL(classId: ClassId, skinId?: string, wingsId?: string | null, auraId?: string | null): string {
   const px = pixelArtOn() ? pixelHeroFrames(classId) : null;
-  if (px) return memo(`pxprev|${classId}`, () => scaledURL(px[0], 3));
+  if (px) return memo(`pxprev|${CLASSES[classId].base}|${skinId}|${wingsId}|${auraId}`, () => {
+    const hero = pixelHeroCanvas(classId, px, 0, skinId, wingsId);
+    const def = auraId ? COSMETIC_BY_ID[auraId] : undefined;
+    if (!def) return scaledURL(hero, 3);
+    const c = document.createElement('canvas');
+    c.width = hero.width * 3; c.height = hero.height * 3;
+    const ctx = c.getContext('2d')!;
+    const aura = drawAuraCanvas(def, 2), h = c.height * 1.02, w = h * (aura.width / aura.height);
+    ctx.drawImage(aura, (c.width - w) / 2 - 8, c.height - h, w, h);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(hero, 0, 0, c.width, c.height);
+    return c.toDataURL();
+  });
   return memo(`prev|${classId}|${skinId}|${wingsId}|${auraId}`, () => {
     const char = buildCharacterFrames(classId, skinId, wingsId)[0];
     if (!auraId) return char.toDataURL();
@@ -71,11 +112,13 @@ export function characterPreviewURL(classId: ClassId, skinId?: string, wingsId?:
 }
 
 /** Prévia do Pet para a aba Pets (substitui emojis). */
-export function petPreviewURL(pet: PetDef): string {
-  const def = petSpriteDef(pet);
+export function petPreviewURL(pet: PetDef, styleId?: string | null): string {
+  const style = styleId ? PET_STYLE_BY_ID[styleId] : null;
+  // Prismático: a prévia sai colorida e a tela gira as cores (classe .pet-prism)
+  const def = petSpriteDef(pet, style?.effect === 'prism' ? { id: 'prism_prev', color: '#ff6b8f' } : style);
   const px = pixelArtOn() ? pixelMonster(def) : null;
-  if (px) return memo(`pxpetprev|${pet.id}`, () => scaledURL(pxCanvas(px.frames[0], { tint: px.tint }), 3));
-  return memo(`petprev|${pet.id}`, () => mirror(buildMonsterFrames(petSpriteDef(pet)).frames[0]).toDataURL());
+  if (px) return memo(`pxpetprev|${def.id}`, () => scaledURL(pxCanvas(px.frames[0], { tint: px.tint }), 3));
+  return memo(`petprev|${def.id}`, () => mirror(buildMonsterFrames(def).frames[0]).toDataURL());
 }
 
 export function villagerSprite(i: number): SpriteSet {
