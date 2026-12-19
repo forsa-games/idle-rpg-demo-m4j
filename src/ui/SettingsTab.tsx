@@ -63,7 +63,7 @@ export function SettingsTab() {
       <div className="ui-label">Câmera</div>
       <div className="grid grid-cols-2 gap-2">
         {(['2d', '2.5d'] as const).map((m) => (
-          <button key={m} className={`ui-btn ui-btn-lg ${viewMode === m ? 'ui-btn-cyan' : 'ui-btn-ghost'}`} onClick={() => dispatch((e) => e.setSettings({ viewMode: m }))}>
+          <button key={m} className={`ui-btn ui-btn-lg flex-col !gap-0.5 min-w-0 whitespace-normal! ${viewMode === m ? 'ui-btn-cyan' : 'ui-btn-ghost'}`} onClick={() => dispatch((e) => e.setSettings({ viewMode: m }))}>
             {m === '2d' ? '2D' : '2.5D'}
             <div className="text-[11px] font-normal opacity-80">{m === '2d' ? 'Ortográfica (lado)' : 'Perspectiva'}</div>
           </button>
@@ -74,7 +74,7 @@ export function SettingsTab() {
         {([[true, 'Pixel art', 'Sprites novos (PixelLab)'], [false, 'Clássico', 'Desenho anterior']] as const).map(([on, name, sub]) => {
           const cur = save.settings.pixelArt !== false;
           return (
-            <button key={name} aria-pressed={cur === on} className={`ui-btn ui-btn-lg ${cur === on ? 'ui-btn-cyan' : 'ui-btn-ghost'}`}
+            <button key={name} aria-pressed={cur === on} className={`ui-btn ui-btn-lg flex-col !gap-0.5 min-w-0 whitespace-normal! ${cur === on ? 'ui-btn-cyan' : 'ui-btn-ghost'}`}
               onClick={() => { setPixelArt(on); dispatch((e) => e.setSettings({ pixelArt: on })); }}>
               {name}
               <div className="text-[11px] font-normal opacity-80">{sub}</div>

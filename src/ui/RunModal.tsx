@@ -85,7 +85,7 @@ export function RunModal() {
   const actHead = actDef(actFirst);
 
   return (
-    <div className="absolute inset-0 z-30 flex items-center justify-center overflow-y-auto py-3" style={{ background: 'radial-gradient(circle, rgba(10,5,15,.55), rgba(10,5,15,.9))' }}>
+    <div className="absolute inset-0 z-[46] flex items-center justify-center overflow-y-auto py-3" style={{ background: 'radial-gradient(circle, rgba(10,5,15,.55), rgba(10,5,15,.9))' }}>
       <div role="dialog" aria-modal="true" aria-label="Viajar" className="ui-panel ui-panel-gold p-4 w-[760px] max-w-[96vw] flex flex-col gap-3 ui-anim-in">
         {/* cabeçalho */}
         <div className="flex items-center gap-3">

@@ -65,7 +65,7 @@ export function OfflineModal() {
   if (!rep) return null;
   const capped = rep.away > OFFLINE_CAP_SECS + 60;
   return (
-    <div className="absolute inset-0 z-40 flex items-center justify-center bg-black/60">
+    <div className="absolute inset-0 z-[46] flex items-center justify-center bg-black/60">
       <div role="dialog" aria-modal="true" aria-label="Progresso offline" className="ui-panel p-5 w-[440px] max-w-[94vw] flex flex-col gap-3 ui-anim-in">
         <div className="flex items-center gap-3">
           <div className="text-[36px] leading-none ui-float">🌙</div>

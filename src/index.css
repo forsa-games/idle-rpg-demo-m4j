@@ -285,8 +285,25 @@ button:focus-visible, [role="tab"]:focus-visible, a:focus-visible, input:focus-v
 /* habilidade pronta: brilho pulsando na cor da skill */
 @keyframes ui-skill-ready-k { 0%, 100% { box-shadow: inset 0 0 0 1px rgba(0,0,0,.6), 0 0 8px var(--skill-color, #f2c35b); } 50% { box-shadow: inset 0 0 0 1px rgba(0,0,0,.6), 0 0 16px var(--skill-color, #f2c35b); } }
 .ui-skill-ready { animation: ui-skill-ready-k 1.6s ease-in-out infinite; }
+
+/* ---------- telas estreitas (ver ui/fitScreen.ts) ---------- */
+.ui-hud { zoom: var(--hud-zoom, 1); }
+.ui-window { zoom: var(--win-zoom, 1); }
+[data-narrow] .ui-window-back { z-index: 45; padding: 8px; }
+[data-narrow] .ui-window { max-width: none; max-height: calc(820px / var(--win-zoom, 1)); }
+/* abas com o nome embaixo do ícone: os 14 menus cabem sem rolar */
+[data-narrow] .ui-win-tabs { gap: 0; padding-left: 8px; padding-right: 8px; }
+[data-narrow] .ui-win-tab { flex: 1 1 0; min-width: 0; flex-direction: column; gap: 2px; padding: 5px 2px 6px; font-size: 12px; }
+[data-narrow] .ui-win-tab .ui-badge { top: 0 !important; right: 8px !important; }
+[data-narrow] .ui-tab-sep { height: 30px; margin: 0 3px 4px; }
+/* mochila: laterais mais justas para as 7 colunas de itens caberem */
+[data-narrow] { --inv-cols: 322px minmax(0,1fr) 234px; }
+/* ouro em cima, materiais embaixo: não invade a jornada no centro */
+[data-narrow] .ui-resources { flex-direction: column; align-items: flex-end; gap: 6px; }
+[data-narrow] .ui-rail-main { top: 100px; max-height: calc(100% - 110px); }
+
 /* trilho com 12 menus: mais justo em telas baixas para caber sem rolar */
-@media (max-height: 800px) {
+@media (max-height: 900px) {
   .ui-rail-gold .ui-rail-btn { padding: 3px 2px 2px; gap: 0; font-size: 10px; }
   .ui-rail-gold .ui-rail-btn svg { width: 18px; height: 18px; }
   .ui-rail-gold .ui-rail-sep { margin: 2px 8px; }

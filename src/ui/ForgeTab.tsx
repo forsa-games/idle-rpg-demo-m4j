@@ -119,7 +119,7 @@ function CraftPanel() {
     <div className="flex flex-col gap-2.5">
       {/* 1. raridade */}
       <div className="ui-label">1 · Escolha a raridade</div>
-      <div className="text-[11.5px] text-[var(--ui-dim)] -mt-1 flex items-center gap-1">usa a raridade escolhida <b className="text-[var(--ui-text)]">+ as de baixo</b> · ×N = quantos dá
+      <div className="text-[11.5px] text-[var(--ui-dim)] -mt-1">Usa a raridade escolhida <b className="text-[var(--ui-text)]">+ as de baixo</b> · ×N = quantos dá{' '}
         <span className="cursor-help" {...infoTip('Custo em cascata', ['5 da raridade escolhida.', 'De cada raridade abaixo: 5 × a distância.', 'Ex.: Raro = 5 azul + 5 verde + 10 cinza.'])}>ⓘ</span></div>
       <div className="grid grid-cols-5 gap-1.5">
         {RARITIES.map((q) => {
@@ -127,7 +127,7 @@ function CraftPanel() {
           const sel = rarity === q;
           return (
             <button key={q} onClick={() => set({ rarity: q })}
-              className="rounded-xl border-2 py-2.5 flex flex-col items-center gap-1 transition-all hover:-translate-y-0.5"
+              className="min-w-0 rounded-xl border-2 py-2.5 flex flex-col items-center gap-1 transition-all hover:-translate-y-0.5"
               style={{
                 borderColor: sel ? RARITY_INFO[q].color : '#0d0912',
                 background: sel ? RARITY_INFO[q].color + '30' : 'rgba(10,6,14,.55)',
@@ -142,7 +142,7 @@ function CraftPanel() {
       </div>
 
       {/* 3. custo + criar */}
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <div className="flex-1 ui-card px-2.5 py-1.5 flex items-center gap-3 text-[14px] font-bold">
           <span className="ui-label">Custo</span>
           {cost.map((c) => (
@@ -152,7 +152,7 @@ function CraftPanel() {
           <span className={`flex items-center gap-1 ${save.gold >= gold ? 'text-amber-300' : 'text-red-400'}`}><CoinIcon size={16} />{fmtNum(gold)}</span>
           {disc && <span className="text-[10px] text-emerald-300">🤝 Barganha</span>}
         </div>
-        <button className="ui-btn ui-btn-gold ui-btn-lg" disabled={!!missing} onClick={doCraft}>🎲 Criar</button>
+        <button className="ui-btn ui-btn-gold ui-btn-lg grow" disabled={!!missing} onClick={doCraft}>🎲 Criar</button>
       </div>
       <button className="ui-btn ui-btn-primary" disabled={!!missing || canMake < 2} onClick={doCraftAll}
         title="Cria itens desta raridade até acabar o material, o ouro ou o espaço na mochila">

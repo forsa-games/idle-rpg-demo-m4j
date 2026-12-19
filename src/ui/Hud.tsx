@@ -139,7 +139,7 @@ export function Journey({ compact = false }: { compact?: boolean }) {
 export function Resources({ compact = false }: { compact?: boolean }) {
   const save = useGame((s) => s.snap!.save);
   return (
-    <div className="flex items-stretch gap-2 pointer-events-auto">
+    <div className="ui-resources flex items-stretch gap-2 pointer-events-auto">
       <div className="ui-frame flex items-center gap-2 px-3 py-1.5" {...infoTip('Ouro', [fmtExact(save.gold)], '#facc15')}>
         <CoinArt size={22} />
         <span className="font-black text-[15px] tabular-nums">{fmtNum(save.gold)}</span>

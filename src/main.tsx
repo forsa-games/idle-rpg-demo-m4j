@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './index.css';
 import { App } from './ui/App';
+import { fitScreen } from './ui/fitScreen';
 import { MockProviderDialog } from './ui/MockProviderDialog';
 import { bootGame } from './state/gameStore';
 import { bootAuth } from './state/authStore';
@@ -11,6 +12,8 @@ import { startShopSync } from './state/shopStore';
 
 import { preloadPixelSprites, setPixelArt } from './renderer/pixelSprites';
 import { useGame } from './state/gameStore';
+
+fitScreen(); // adapta a interface a telas estreitas
 
 // sprites em pixel art carregados antes do 1º quadro (são pequenos e vêm embutidos no build)
 void preloadPixelSprites().then(() => {

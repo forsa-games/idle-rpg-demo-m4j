@@ -236,7 +236,7 @@ export function InventoryTab() {
   const cat = CATEGORIES.find((c) => c.id === f.category)!;
 
   return (
-    <div className="grid gap-3 h-full min-h-0" style={{ gridTemplateColumns: '336px minmax(0,1fr) 270px' }}>
+    <div className="grid gap-3 h-full min-h-0" style={{ gridTemplateColumns: 'var(--inv-cols, 336px minmax(0,1fr) 270px)' }}>
       {/* equipamento */}
       <Panel title="Equipamento" icon="class" scroll className="h-full"
         right={<span className="inline-flex items-center gap-1 text-[12px] font-black text-[var(--ui-gold)]"><ArtIcon name="power" size={16} />{fmtPower(computeCombatPower(save))}</span>}>

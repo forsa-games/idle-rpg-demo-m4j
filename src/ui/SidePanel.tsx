@@ -226,7 +226,7 @@ export function SidePanel() {
   return (
     <>
       {current && (
-        <div className="fixed inset-0 z-30 flex items-center justify-center pl-4 pr-[92px] py-4" onMouseDown={(e) => { if (e.target === e.currentTarget) open(null); }}
+        <div className="ui-window-back fixed inset-0 z-30 flex items-center justify-center pl-4 pr-[92px] py-4" onMouseDown={(e) => { if (e.target === e.currentTarget) open(null); }}
           style={{ background: 'radial-gradient(ellipse at center, rgba(10,6,16,.55), rgba(10,6,16,.82))', backdropFilter: 'blur(2px)' }}>
           <section key="win" role="dialog" aria-modal="true" aria-label={current.title} className="ui-frame ui-window w-full max-w-[1120px] h-full max-h-[740px] min-h-0 flex flex-col ui-anim-in">
             {/* abas: todos os menus, agrupados (progresso · desafios e social · sistema); setas quando não cabem */}
@@ -268,7 +268,7 @@ export function SidePanel() {
         </div>
       )}
       {/* trilho emoldurado na borda direita (objective.png), sempre visível */}
-      <nav aria-label="Menus do jogo" className="ui-rail-gold fixed right-2.5 top-[76px] max-h-[calc(100%-88px)] z-40 flex flex-col gap-0.5 overflow-y-auto ui-scroll">
+      <nav aria-label="Menus do jogo" className="ui-rail-gold ui-rail-main fixed right-2.5 top-[76px] max-h-[calc(100%-88px)] z-40 flex flex-col gap-0.5 overflow-y-auto ui-scroll">
         {GROUPS[0].map(railBtn)}
         <span className="ui-rail-sep" aria-hidden />
         {GROUPS[1].map(railBtn)}

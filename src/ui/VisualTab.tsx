@@ -19,9 +19,9 @@ function Tile({ img, name, unlock, active, unlocked, onClick, none }: {
       className={`relative rounded-xl p-1.5 flex flex-col items-center gap-1 border transition-transform hover:-translate-y-0.5 disabled:hover:translate-y-0 disabled:cursor-not-allowed ${
         active ? 'border-amber-300 shadow-[0_0_14px_rgba(245,196,81,.55)]' : 'border-[var(--ui-line)]'}`}
       style={{ background: active ? 'linear-gradient(#4a3416,#21160a)' : 'linear-gradient(#33264a,#1a1225)' }}>
-      <div className="w-full aspect-[4/3] rounded-lg flex items-end justify-center overflow-hidden bg-gradient-to-b from-[#2a2350] to-[#173322] border-2 border-[var(--ui-line)]">
+      <div className="relative w-full aspect-square rounded-lg flex items-end justify-center overflow-hidden bg-gradient-to-b from-[#2a2350] to-[#173322] border-2 border-[var(--ui-line)]">
         {none ? <span className="text-[30px] self-center opacity-60">🚫</span>
-          : <img src={img} alt="" className={`shrink-0 w-[150%] max-w-none ${unlocked || forSale ? '' : 'brightness-0 opacity-50'}`} />}
+          : <img src={img} alt="" className={`absolute inset-0 w-full h-full object-contain object-bottom ${unlocked || forSale ? '' : 'brightness-0 opacity-50'}`} />}
       </div>
       <div className="text-[12px] font-bold leading-tight text-center ui-shadow-text">{name}</div>
       <div className={`text-[10px] leading-tight text-center ${active ? 'text-amber-300' : unlocked ? 'text-emerald-300' : forSale ? 'text-rose-300' : unlock === 'vip' ? 'text-yellow-300' : 'text-[var(--ui-dim)]'}`}>

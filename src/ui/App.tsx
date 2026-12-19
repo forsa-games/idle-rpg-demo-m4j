@@ -33,7 +33,7 @@ export function App() {
     <div className="relative h-full w-full min-h-0">
       <main className="relative h-full min-w-0 min-h-0 overflow-hidden">
         <GameCanvas />
-        <div className="absolute inset-0 pointer-events-none">
+        <div className="ui-hud absolute inset-0 pointer-events-none">
           <div className="absolute left-3 top-3 flex flex-col gap-3 items-start">
             <PlayerCard  />
             <SessionPanel />
