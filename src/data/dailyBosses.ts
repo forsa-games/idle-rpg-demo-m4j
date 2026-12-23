@@ -31,21 +31,18 @@ export const DAILY_KINDS: DailyKind[] = ['gold', 'xp'];
 export const DAILY_TIME = 60;
 /** Tentativas por boss por dia. */
 export const DAILY_ATTEMPTS = 3;
-/**
- * 1ª barra: vida e ataque em relação ao chefe do seu ato mais avançado. Calibrado na simulação para quem
- * está no Poder do próprio ato tirar ~3–7 barras em 60 s; cada tentativa vale ~10 min de farm (3 por dia).
- */
-export const DAILY_BAR1_HP = 0.2;
-export const DAILY_BAR1_ATK = 0.8;
+/** 1ª barra: vida e ataque em relação ao chefe de referência do seu ato mais avançado (~4–6 barras para quem está no Poder do próprio ato). */
+export const DAILY_BAR1_HP = 0.25;
+export const DAILY_BAR1_ATK = 0.4;
 /** Crescimento por barra. */
 export const BAR_HP_GROWTH = 1.25;
 export const BAR_ATK_GROWTH = 1.15;
 /** Cada barra vale um pouco mais que a anterior (recompensa). */
 export const BAR_REWARD_GROWTH = 1.15;
-/** Ouro por "unidade" = ouro de DAILY_GOLD_K chefes do seu ato. */
-export const DAILY_GOLD_K = 0.6;
-/** XP por "unidade" = fração do XP do seu nível atual. */
-export const DAILY_XP_K = 0.6;
+/** Cada unidade (ver barUnits) vale estes minutos de farm; uma tentativa dá no máximo DAILY_MAX_MINS. */
+export const DAILY_UNIT_MINS = 1.6;
+export const DAILY_MAX_MINS = 20;
+export const dailyMins = (units: number) => Math.min(DAILY_MAX_MINS, units * DAILY_UNIT_MINS);
 
 /**
  * Unidades de recompensa de uma tentativa: barras inteiras (cada uma vale ×1,25 a anterior)

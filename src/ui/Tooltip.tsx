@@ -8,9 +8,10 @@ import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { MouseEvent, ReactNode } from 'react';
 import { create } from 'zustand';
 import { CLASS_LABEL_SHORT, SLOT_LABEL } from '../data/items';
-import { PCT_STATS, RARITY_INFO, STAT_LABEL, UPGRADE_STAT_BONUS } from '../data/constants';
-import { canUse, itemClasses } from '../engine/items';
-import { itemFinalStats, itemScore } from '../engine/stats';
+import { PCT_STATS, RARITY_INFO, STAT_LABEL, upgradeMult } from '../data/constants';
+import { canUse, canWear, equipStage, itemClasses } from '../engine/items';
+import { stageLabel } from '../data/stages';
+import { asWorn, itemFinalStats, itemScore } from '../engine/stats';
 import { useGame } from '../state/gameStore';
 import type { Item, PlayerSaveState, StatKey } from '../types';
 import { fmtStat, rarityColor } from './common';
@@ -133,10 +134,12 @@ export function ItemTip({ item: given, hint, width }: { item: Item; hint?: strin
   const mine = itemFinalStats(item);
   const cur = !equipped && usable ? equippedFor(item, save) : null;
   const theirs = cur ? itemFinalStats(cur) : {};
+  // na comparação o item já herda os upgrades do que está em uso (é o que acontece ao equipar)
+  const worn = asWorn(item, cur), wornStats = itemFinalStats(worn);
   const keys = [...new Set([...Object.keys(mine), ...Object.keys(theirs)])] as StatKey[];
-  const diffs = keys.map((k) => ({ k, d: +((mine[k] ?? 0) - (theirs[k] ?? 0)).toFixed(3) })).filter((x) => x.d !== 0);
+  const diffs = keys.map((k) => ({ k, d: +((wornStats[k] ?? 0) - (theirs[k] ?? 0)).toFixed(4) })).filter((x) => x.d !== 0);
   const power = itemScore(item, save.classId);
-  const dPower = power - (cur ? itemScore(cur, save.classId) : 0);
+  const dPower = itemScore(worn, save.classId) - (cur ? itemScore(cur, save.classId) : 0);
 
   return (
     <TipBox color={c} width={width}>
@@ -149,13 +152,13 @@ export function ItemTip({ item: given, hint, width }: { item: Item; hint?: strin
       <div className="text-[12px] font-bold" style={{ color: c }}>{RARITY_INFO[item.rarity].label}</div>
       <div className="flex justify-between text-[11px] text-[var(--ui-dim)] font-bold">
         <span>{SLOT_LABEL[item.type]} · {itemOrigin(item.itemLevel).text}</span>
-        <span className="text-amber-200">⚡ Poder {power}</span>
+        <span className="text-amber-200">⚡ Poder {power.toLocaleString('pt-BR')}</span>
       </div>
       <div className="h-px bg-white/10" />
       {Object.entries(mine).map(([k, v]) => {
         const roll = item.rolls?.[k as StatKey];
-        const up = 1 + item.upgrade * UPGRADE_STAT_BONUS;
-        const sc = (x: number) => (PCT_STATS.includes(k as StatKey) ? +(x * up).toFixed(3) : Math.round(x * up));
+        const up = upgradeMult(k as StatKey, item.upgrade);
+        const sc = (x: number) => (PCT_STATS.includes(k as StatKey) ? +(x * up).toFixed(4) : Math.round(x * up));
         const top = roll?.tier === 5;
         return (
           <div key={k} className="text-[13px] font-bold text-[var(--ui-text)] flex items-baseline gap-1.5">
@@ -169,13 +172,15 @@ export function ItemTip({ item: given, hint, width }: { item: Item; hint?: strin
         );
       })}
       {!usable && <div className="text-[12px] font-black text-red-300">✖ Só {owners?.map((o) => CLASS_LABEL_SHORT[o]).join('/')} pode usar</div>}
+      {usable && !equipped && !canWear(item, save) && <div className="text-[12px] font-black text-red-300">🔒 Para usar, chegue a {stageLabel(equipStage(item))}</div>}
       {!equipped && usable && (
         <>
           <div className="h-px bg-white/10" />
           <div className="flex justify-between items-center">
             <span className="ui-label">{cur ? `vs. ${cur.name}${cur.upgrade ? ` +${cur.upgrade}` : ''}` : 'Espaço vazio — tudo é ganho'}</span>
-            {dPower !== 0 && <span className={`text-[12px] font-black ${dPower > 0 ? 'text-emerald-300' : 'text-red-300'}`}>{dPower > 0 ? '+' : ''}{dPower} ⚡</span>}
+            {dPower !== 0 && <span className={`text-[12px] font-black ${dPower > 0 ? 'text-emerald-300' : 'text-red-300'}`}>{dPower > 0 ? '+' : ''}{dPower.toLocaleString('pt-BR')} ⚡</span>}
           </div>
+          {worn.upgrade > item.upgrade && <div className="text-[11px] text-amber-200">já contando o +{worn.upgrade}, que passa para ele ao equipar</div>}
           {diffs.length === 0 ? <div className="text-[12px] text-[var(--ui-dim)]">Sem diferença</div> : diffs.map(({ k, d }) => (
             <div key={k} className={`text-[12px] font-black ${d > 0 ? 'text-emerald-300' : 'text-red-300'}`}>
               {d > 0 ? '▲ +' : '▼ '}{fmtStat(k, d)} {STAT_LABEL[k]}

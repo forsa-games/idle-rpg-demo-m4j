@@ -11,14 +11,16 @@ import { CLASSES } from '../data/classes';
 import { DEFAULT_SKIN } from '../data/skins';
 import { activeCosmetic } from '../engine/GameEngine';
 import { characterPreviewURL } from '../renderer/sprites';
-import { canUse } from '../engine/items';
-import { itemScore } from '../engine/stats';
+import { canUse, canWear, transferCost } from '../engine/items';
+import { CoinIcon } from './artIcons';
+import { fmtNum } from './format';
+import { asWorn, itemScore } from '../engine/stats';
 import { useGame } from '../state/gameStore';
 import { RARITIES } from '../types';
 import type { EquipSlot, Item, ItemType, PlayerSaveState, Rarity } from '../types';
 import { Gem, ItemIcon } from './common';
 import { ItemArt, slotBaseId } from './ItemArt';
-import { ItemTip, tip, tipIf } from './Tooltip';
+import { equippedFor, infoTip, ItemTip, tip, tipIf } from './Tooltip';
 import { Empty, Panel } from './menuKit';
 import { computeCombatPower } from '../engine/stats';
 import { fmtPower } from './Hud';
@@ -68,10 +70,10 @@ const useInvSel = create<{ id: string | null; slot: EquipSlot | null; set: (p: {
 
 /** Ganho de pontuação contra o que está equipado no slot (anel compara com o mais fraco). */
 export function scoreDelta(item: Item, save: PlayerSaveState) {
-  const cur = item.type === 'ring'
-    ? Math.min(itemScore(save.equipment.ring1, save.classId), itemScore(save.equipment.ring2, save.classId))
-    : itemScore(save.equipment[item.type], save.classId);
-  return itemScore(item, save.classId) - cur;
+  const { ring1, ring2 } = save.equipment;
+  const cur = item.type !== 'ring' ? save.equipment[item.type] : itemScore(ring1, save.classId) <= itemScore(ring2, save.classId) ? ring1 : ring2;
+  // o item novo herda os upgrades do que está em uso
+  return itemScore(asWorn(item, cur), save.classId) - itemScore(cur, save.classId);
 }
 
 function applyFilters(save: PlayerSaveState, f: Filters): Item[] {
@@ -83,7 +85,7 @@ function applyFilters(save: PlayerSaveState, f: Filters): Item[] {
     (f.rarities.length === 0 || f.rarities.includes(it.rarity)) &&
     (f.category === 'all' || cat.types.includes(it.type)) &&
     (f.slot === 'all' || it.type === f.slot) &&
-    (!f.onlyBetter || (scoreDelta(it, save) > 0 && canUse(it, save.classId))) &&
+    (!f.onlyBetter || (scoreDelta(it, save) > 0 && canWear(it, save))) &&
     (!f.onlyMine || canUse(it, save.classId)));
 
   const val = (it: Item): number => {
@@ -231,7 +233,7 @@ export function InventoryTab() {
   const items = applyFilters(save, f);
   const active = f.search !== '' || f.rarities.length > 0 || f.category !== 'all' || f.slot !== 'all' || f.onlyBetter || f.onlyMine;
   const nFilters = (f.rarities.length ? 1 : 0) + (f.category !== 'all' ? 1 : 0) + (f.slot !== 'all' ? 1 : 0) + (f.onlyBetter ? 1 : 0) + (f.onlyMine ? 1 : 0);
-  const better = save.inventory.filter((it) => canUse(it, save.classId) && scoreDelta(it, save) > 0).length;
+  const better = save.inventory.filter((it) => canWear(it, save) && scoreDelta(it, save) > 0).length;
   const cap = inventoryCapacity(save);
   const cat = CATEGORIES.find((c) => c.id === f.category)!;
 
@@ -297,6 +299,20 @@ export function InventoryTab() {
   );
 }
 
+/** Ao equipar, os upgrades do item em uso passam para o novo por um custo em ouro. */
+function TransferNote({ item, save }: { item: Item; save: PlayerSaveState }) {
+  const cur = canUse(item, save.classId) ? equippedFor(item, save) : null;
+  const cost = transferCost(cur, item);
+  if (!cur || !cost) return null;
+  const ok = save.gold >= cost;
+  return (
+    <div className="ui-card px-2.5 py-1.5 text-[12px] leading-snug" {...infoTip('Passar upgrades', [`O +${cur.upgrade} do item em uso vai para o novo, e o antigo volta a +0.`, 'Não gasta materiais.', 'Sem ouro suficiente, o item é equipado sem herdar.'])}>
+      {ok ? <>⬆ Ao equipar, herda <b className="text-amber-300">+{cur.upgrade}</b> por </> : <span className="text-red-300">Sem ouro para herdar +{cur.upgrade}: </span>}
+      <span className={`inline-flex items-center gap-1 font-black ${ok ? 'text-amber-200' : 'text-red-300'}`}><CoinIcon size={13} />{fmtNum(cost)}</span>
+    </div>
+  );
+}
+
 /** Painel da direita: o item selecionado (mochila ou equipado), comparação e ações. */
 function DetailPanel() {
   const save = useGame((s) => s.snap!.save);
@@ -316,8 +332,11 @@ function DetailPanel() {
           <div className="flex justify-center py-1"><ItemIcon item={item} size={84} /></div>
           <ItemTip item={item} width="100%" />
           {bagItem ? (
+            <TransferNote item={bagItem} save={save} />
+          ) : null}
+          {bagItem ? (
             <div className="grid grid-cols-2 gap-1.5">
-              <button className="ui-btn ui-btn-primary" disabled={!canUse(bagItem, save.classId)} onClick={() => { dispatch((e) => e.equip(bagItem.id)); set({ id: null }); }}>Equipar</button>
+              <button className="ui-btn ui-btn-primary" disabled={!canWear(bagItem, save)} onClick={() => { dispatch((e) => e.equip(bagItem.id)); set({ id: null }); }}>Equipar</button>
               <button className="ui-btn ui-btn-ghost" onClick={() => { dispatch((e) => e.salvage(bagItem.id)); set({ id: null }); }}>Quebrar</button>
             </div>
           ) : slot && (
@@ -354,7 +373,7 @@ function InventoryGrid({ items, showEmpty }: { items: Item[]; showEmpty: boolean
   const countIn = (t: number) => Math.max(0, Math.min(INVENTORY_TAB_SIZE, items.length - t * INVENTORY_TAB_SIZE));
 
   const equip = (it: Item) => {
-    if (!canUse(it, save.classId)) return;
+    if (!canWear(it, save)) return;
     dispatch((e) => e.equip(it.id));
     setSelId(null);
   };
@@ -393,7 +412,7 @@ function InventoryGrid({ items, showEmpty }: { items: Item[]; showEmpty: boolean
       <div className="ui-card p-2 grid gap-1.5" style={{ gridTemplateColumns: `repeat(7, ${CELL}px)`, justifyContent: 'space-evenly' }}>
         {pageItems.map((it) => {
           const usable = canUse(it, save.classId);
-          const better = usable && scoreDelta(it, save) > 0;
+          const better = canWear(it, save) && scoreDelta(it, save) > 0;
           return (
             <button key={it.id}
               onClick={() => setSelId(selId === it.id ? null : it.id)}

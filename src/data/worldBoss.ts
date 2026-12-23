@@ -18,16 +18,12 @@ export const WB_TIME = 60;
 /** 1ª barra (igual para todos) e crescimento por barra. */
 export const WB_BAR1_HP = 6000;
 export const WB_BAR1_ATK = 40;
-export const WB_BAR_HP_GROWTH = 1.3;
-export const WB_BAR_ATK_GROWTH = 1.12;
-/**
- * Tentativa: ouro/XP por √(barras) × estes fatores (ouro = chefes do seu ato; XP = fração do nível).
- * Raiz porque as barras do World Boss são as MESMAS para todos: um jogador forte tira 40+ barras,
- * e com a soma exponencial (como nos bosses diários) uma tentativa chegava a valer 50 níveis.
- */
-export const WB_GOLD_K = 1.5;
-export const WB_XP_K = 0.15;
-export const wbAttemptUnits = (bars: number) => Math.sqrt(Math.max(0, bars));
+export const WB_BAR_HP_GROWTH = 1.6;
+export const WB_BAR_ATK_GROWTH = 1.35;
+/** Tentativa: minutos de farm (ouro e XP) pela raiz das barras, até WB_MAX_MINS. */
+export const WB_BAR_MINS = 2.5;
+export const WB_MAX_MINS = 20;
+export const wbAttemptMins = (bars: number) => Math.min(WB_MAX_MINS, WB_BAR_MINS * Math.sqrt(Math.max(0, bars)));
 
 /** Chefe da semana: gira entre os cenários (semana nº % 10). */
 const WB_ROTATION: { biome: BiomeId; name: string; color: string }[] = [
@@ -47,28 +43,28 @@ export const wbBossOf = (weekKey: string) => {
   return WB_ROTATION[((weeks % WB_ROTATION.length) + WB_ROTATION.length) % WB_ROTATION.length];
 };
 
-/** Marcos da semana: barras SOMADAS em todas as tentativas. */
+/** Marcos da semana: barras SOMADAS em todas as tentativas. gold / xp = minutos de farm. */
 export interface WbMilestone { bars: number; gold: number; xp: number; mats: { rarity: Rarity; n: number }[] }
 export const WB_MILESTONES: WbMilestone[] = [
-  { bars: 1, gold: 2, xp: 0.2, mats: [{ rarity: 'uncommon', n: 5 }] },
-  { bars: 10, gold: 3, xp: 0.3, mats: [{ rarity: 'uncommon', n: 10 }, { rarity: 'rare', n: 3 }] },
-  { bars: 30, gold: 4, xp: 0.4, mats: [{ rarity: 'rare', n: 8 }] },
-  { bars: 60, gold: 6, xp: 0.5, mats: [{ rarity: 'rare', n: 12 }, { rarity: 'epic', n: 3 }] },
-  { bars: 100, gold: 8, xp: 0.6, mats: [{ rarity: 'epic', n: 6 }] },
-  { bars: 150, gold: 12, xp: 0.8, mats: [{ rarity: 'epic', n: 10 }, { rarity: 'legendary', n: 2 }] },
-  { bars: 220, gold: 16, xp: 1, mats: [{ rarity: 'legendary', n: 4 }] },
-  { bars: 300, gold: 24, xp: 1.2, mats: [{ rarity: 'legendary', n: 6 }] },
-  { bars: 400, gold: 32, xp: 1.5, mats: [{ rarity: 'legendary', n: 8 }] },
-  { bars: 500, gold: 40, xp: 2, mats: [{ rarity: 'legendary', n: 12 }] },
+  { bars: 1, gold: 5, xp: 5, mats: [{ rarity: 'uncommon', n: 5 }] },
+  { bars: 30, gold: 8, xp: 8, mats: [{ rarity: 'uncommon', n: 10 }] },
+  { bars: 80, gold: 10, xp: 10, mats: [{ rarity: 'uncommon', n: 15 }] },
+  { bars: 150, gold: 12, xp: 12, mats: [{ rarity: 'rare', n: 5 }] },
+  { bars: 230, gold: 15, xp: 15, mats: [{ rarity: 'rare', n: 10 }] },
+  { bars: 310, gold: 15, xp: 15, mats: [{ rarity: 'rare', n: 15 }] },
+  { bars: 390, gold: 20, xp: 20, mats: [{ rarity: 'epic', n: 8 }] },
+  { bars: 470, gold: 20, xp: 20, mats: [{ rarity: 'legendary', n: 5 }] },
+  { bars: 550, gold: 25, xp: 25, mats: [{ rarity: 'legendary', n: 8 }, { rarity: 'mythic', n: 2 }] },
+  { bars: 640, gold: 30, xp: 30, mats: [{ rarity: 'mythic', n: 4 }, { rarity: 'divine', n: 1 }] },
 ];
 
-/** Recompensa de classificação (no reset). gold = chefes do seu ato; xp = níveis. */
+/** Recompensa de classificação (no reset). gold / xp = minutos de farm. */
 export type WbTier = 'top1' | 'top10' | 'top50' | 'part';
 export const WB_TIERS: Record<WbTier, { label: string; icon: string; color: string; gold: number; xp: number; mats: { rarity: Rarity; n: number }[] }> = {
-  top1: { label: 'Top 1', icon: '🥇', color: '#fde047', gold: 60, xp: 4, mats: [{ rarity: 'legendary', n: 15 }, { rarity: 'epic', n: 20 }] },
-  top10: { label: 'Top 10', icon: '🥈', color: '#cbd5e1', gold: 30, xp: 2.5, mats: [{ rarity: 'legendary', n: 6 }, { rarity: 'epic', n: 12 }] },
-  top50: { label: 'Top 50', icon: '🥉', color: '#d97706', gold: 15, xp: 1.5, mats: [{ rarity: 'epic', n: 8 }, { rarity: 'rare', n: 10 }] },
-  part: { label: 'Participação', icon: '🎖️', color: '#93c5fd', gold: 5, xp: 0.5, mats: [{ rarity: 'rare', n: 6 }, { rarity: 'uncommon', n: 10 }] },
+  top1: { label: 'Top 1', icon: '🥇', color: '#fde047', gold: 180, xp: 180, mats: [{ rarity: 'legendary', n: 10 }, { rarity: 'epic', n: 20 }] },
+  top10: { label: 'Top 10', icon: '🥈', color: '#cbd5e1', gold: 120, xp: 120, mats: [{ rarity: 'legendary', n: 4 }, { rarity: 'epic', n: 12 }] },
+  top50: { label: 'Top 50', icon: '🥉', color: '#d97706', gold: 60, xp: 60, mats: [{ rarity: 'epic', n: 8 }, { rarity: 'rare', n: 10 }] },
+  part: { label: 'Participação', icon: '🎖️', color: '#93c5fd', gold: 30, xp: 30, mats: [{ rarity: 'rare', n: 6 }, { rarity: 'uncommon', n: 10 }] },
 };
 export const tierFor = (rank: number): WbTier => (rank <= 1 ? 'top1' : rank <= 10 ? 'top10' : rank <= 50 ? 'top50' : 'part');
 

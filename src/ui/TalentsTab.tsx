@@ -8,7 +8,7 @@ import { KV, Panel } from './menuKit';
 import { useState } from 'react';
 import {
   actsCleared, awakenTier, COMBAT_PERKS, COMBAT_SLOTS, CORE_LEVEL_STEP, CORES_PER_ACT, CORES_PER_PROMO, freeTalentPoints, isEquipped,
-  nextCoreMilestones, openCombatSlots, perkMaxed, PASSIVE_PERKS, perkRank, perkUnlocked, perkValues, rankCost, roman, talentPointsEarned, unlockText,
+  nextCoreMilestones, openCombatSlots, perkMaxed, PASSIVE_PERKS, perkRank, perkUnlocked, perkValues, rankCost, roman, talentPointsEarned, towerCores, unlockText, MASTERY_PER, masteryBonus,
 } from '../data/talents';
 import type { PerkDef } from '../data/talents';
 import { globalActLabel } from '../data/stages';
@@ -168,12 +168,14 @@ export function TalentsTab() {
           <KV k={`Nível (+1 a cada ${CORE_LEVEL_STEP})`} v={`próximo Nv ${nx.level}`} />
           <KV k={`Chefe de ato (+${CORES_PER_ACT}, 1ª vez)`} v={`${actsCleared(save)} feitos`} />
           <KV k={`Promoção (+${CORES_PER_PROMO} cada)`} v={`${save.promotionRank ?? 0}/${MAX_PROMOTION}`} />
+          <KV k="Chefe da Torre (+1; +2 do andar 100)" v={`${towerCores(save.tower.best)} ganhos`} />
           <div className="text-[11px] text-[var(--ui-dim)] mt-1">Agora em {globalActLabel(nx.act)}.</div>
         </Panel>
         <Panel title={`Slots de combate · ${openCombatSlots(save)}/${COMBAT_SLOTS.length}`} icon="arenas"
-          right={<span className="text-[13px] text-[var(--ui-dim)] cursor-help" {...infoTip('Slots de combate', ['Valem no farm e nos chefes.', 'Clique num perk de combate e depois num slot.', 'Clique num slot ocupado e depois em outro para trocar.'])}>ⓘ</span>}>
+          right={<span className="text-[13px] text-[var(--ui-dim)] cursor-help" {...infoTip('Slots de combate', ['Valem no farm e nos chefes.', `Maestria: cada rank em uso dá +${MASTERY_PER * 100}% de ATQ e Vida.`, 'Clique num perk de combate e depois num slot.', 'Clique num slot ocupado e depois em outro para trocar.'])}>ⓘ</span>}>
 
           <CombatSlots sel={sel} setSel={setSel} />
+          <div className="ui-chip mt-1.5 w-full justify-center text-[12px] text-emerald-300 font-black" {...infoTip('Maestria', [`Cada rank dos perks em uso dá +${MASTERY_PER * 100}% de ATQ e Vida.`])}>Maestria: +{Math.round(masteryBonus(save) * 100)}% ATQ e Vida</div>
           {sel && <div className="text-[11.5px] font-bold text-[var(--ui-gold)] mt-2">Escolha o slot para {COMBAT_PERKS.find((p) => p.id === sel)?.name} · <button className="underline" onClick={() => setSel(null)}>cancelar</button></div>}
         </Panel>
       </div>

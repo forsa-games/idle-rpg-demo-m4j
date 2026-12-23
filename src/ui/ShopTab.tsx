@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react';
 import { create } from 'zustand';
 import { CLASSES } from '../data/classes';
 import { INVENTORY_TAB_SIZE, INVENTORY_TABS_VIP_EXTRA, OFFLINE_RATE_VIP, VIP_BONUS } from '../data/constants';
+import { CODEX, codexNeed } from '../data/codex';
+import { bonusText } from './CodexPanel';
 import { COSMETICS } from '../data/cosmetics';
 import { PETS, petStar } from '../data/pets';
 import { PET_STYLES, RUBY_PACKS, VIP_FREE, VIP_PLANS } from '../data/shop';
@@ -44,6 +46,9 @@ interface Entry {
   kind: 'vip' | 'skin' | 'wings' | 'aura' | 'pet' | 'rename' | 'bag'; base?: BaseClassId; fx?: string;
 }
 
+/** De qual conjunto do Códex a peça faz parte. */
+const codexLine = (id: string) => { const set = CODEX.find((x) => x.pieces.some((p) => p.includes(id))); return set ? `Peça do conjunto ${set.name} no Códex (${bonusText(set)} com as ${codexNeed(set)})` : 'Só visual, sem bônus'; };
+
 /** Vitrine de cada aba (o que o servidor não vende não aparece). */
 function entries(view: View, save: PlayerSaveState): Entry[] {
   const base = CLASSES[save.classId].base;
@@ -55,11 +60,11 @@ function entries(view: View, save: PlayerSaveState): Entry[] {
   if (view === 'looks') return [
     ...SKINS.filter((s) => s.unlock === 'shop').sort((a, b) => Number(b.base === base) - Number(a.base === base)).map((s): Entry => ({
       id: s.id, name: s.name, kind: 'skin', base: s.base, sub: `Roupa · ${CLASSES[s.base].name}`,
-      img: characterPreviewURL(s.base === base ? save.classId : s.base, s.id), lines: [`Vale para ${CLASSES[s.base].name} e suas ascensões`, 'Só visual, sem bônus'],
+      img: characterPreviewURL(s.base === base ? save.classId : s.base, s.id), lines: [`Vale para ${CLASSES[s.base].name} e suas ascensões`, codexLine(s.id)],
     })),
     ...COSMETICS.filter((c) => c.unlock === 'shop').map((c): Entry => ({
       id: c.id, name: c.name, kind: c.kind, sub: c.kind === 'wings' ? 'Asas · todas as classes' : 'Aura · todas as classes',
-      img: c.kind === 'wings' ? characterPreviewURL(save.classId, skin, c.id) : characterPreviewURL(save.classId, skin, null, c.id), lines: ['Vale para todas as classes', 'Só visual, sem bônus'],
+      img: c.kind === 'wings' ? characterPreviewURL(save.classId, skin, c.id) : characterPreviewURL(save.classId, skin, null, c.id), lines: ['Vale para todas as classes', codexLine(c.id)],
     })),
   ];
   if (view === 'pets') {

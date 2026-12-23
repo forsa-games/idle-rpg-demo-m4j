@@ -54,7 +54,7 @@ export const PERKS: PerkDef[] = [
     desc: (v) => `+${pct(v[0])} Vel. Ataque por alguns segundos ao abater OU a cada 8 acertos no mesmo alvo`,
     awaken: { 1: 'o Frenesi dura 6 s (antes 4 s)' }, flavor: 'Embala em grupos e em lutas longas.' },
   { id: 'vamp', kind: 'combat', name: 'Vampirismo', icon: '🩸', color: '#e11d48', unlock: { level: 5 },
-    effects: [{ effect: 'leech', per: 0.001, cap: 0.02 }],
+    effects: [{ effect: 'leech', per: 0.0005, cap: 0.01 }],
     desc: (v) => `Cada ataque básico que acerta cura ${pct(v[0])} da vida máxima`, flavor: 'Quanto mais rápido bate, mais aguenta.' },
   { id: 'haste', kind: 'combat', name: 'Mente Ágil', icon: '⏳', color: '#38bdf8', unlock: { act: 2 },
     effects: [{ effect: 'cdr', per: 0.03, cap: 0.5 }, { effect: 'skillDmg', per: 0.05 }],
@@ -91,7 +91,7 @@ export const PERKS: PerkDef[] = [
     effects: [{ effect: 'xpPct', per: 0.01, cap: 0.1 }], maxAtCap: true, // teto 10% (rank 8)
     desc: (v) => `+${pct(v[0])} de XP${v[0] >= 0.1 ? ' (máx.)' : ''}`, flavor: 'Níveis (e núcleos) mais rápido.' },
   { id: 'recycle', kind: 'passive', name: 'Reciclagem', icon: '♻️', color: '#34d399', unlock: { act: 2 },
-    effects: [{ effect: 'salvageBonus', per: 0.1 }],
+    effects: [{ effect: 'salvageBonus', per: 0.05 }],
     desc: (v) => `+${pct(v[0])} de materiais ao quebrar itens`, flavor: 'Mais upgrades e forja.' },
   { id: 'chest', kind: 'passive', name: 'Baú do Chefe', icon: '🧰', color: '#c084fc', unlock: { act: 3 },
     effects: [{ effect: 'bossExtraDrop', per: 0.06, cap: 1 }],
@@ -112,9 +112,15 @@ export const CORE_LEVEL_STEP = 5;
 export const CORES_PER_ACT = 1;
 export const CORES_PER_PROMO = 2;
 
+/** Núcleos dos chefes da Torre vencidos: +1 por chefe até o andar 90, +2 do 100 em diante. */
+export function towerCores(best: number) {
+  const bosses = Math.floor(best / 10);
+  return bosses + Math.max(0, bosses - 9);
+}
+
 export const coresFromLevel = (save: PlayerSaveState) => Math.floor(save.level / CORE_LEVEL_STEP);
 export const talentPointsEarned = (save: PlayerSaveState) =>
-  coresFromLevel(save) + actsCleared(save) * CORES_PER_ACT + (save.promotionRank ?? 0) * CORES_PER_PROMO;
+  coresFromLevel(save) + actsCleared(save) * CORES_PER_ACT + (save.promotionRank ?? 0) * CORES_PER_PROMO + towerCores(save.tower?.best ?? 0);
 
 /** Custo do próximo rank (rank atual r → r+1). */
 export const rankCost = (r: number) => 1 + Math.floor(r / 5);
@@ -197,6 +203,15 @@ export function activeAwaken(save: PlayerSaveState, id: string) {
 }
 
 export const doubleHitChance = (save: PlayerSaveState) => talent(save, 'doubleHit');
+/**
+ * Maestria: cada rank dos perks de COMBATE em uso dá também +MASTERY_PER de ATQ e Vida. Assim todo núcleo
+ * gasto na build aparece no Poder, qualquer que seja o perk.
+ */
+export const MASTERY_PER = 0.03;
+export function masteryBonus(save: PlayerSaveState) {
+  const p = perksOf(save);
+  return (p.slots ?? []).slice(0, openCombatSlots(save)).reduce((t, id) => t + (id && PERK_BY_ID[id] && perkUnlocked(save, PERK_BY_ID[id]) ? perkRank(save, id) : 0), 0) * MASTERY_PER;
+}
 /** Marca da Jornada: bônus total de dano/vida. */
 export const journeyBonus = (save: PlayerSaveState) => talent(save, 'journey') * actsCleared(save);
 export const petBoost = (save: PlayerSaveState) => talent(save, 'petBoost');

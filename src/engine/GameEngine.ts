@@ -3,41 +3,47 @@
 //  A UI chama as ações públicas; o renderer só LÊ `run`.
 // =====================================================================
 import { CLASSES } from '../data/classes';
-import { actDef, actLevelAt, actProgress, isActUnlocked, maxUnlockedAct, packMax, poolPctAt, rewardPace } from '../data/acts';
+import { actDef, actLevelAt, actProgress, isActUnlocked, maxUnlockedAct, packMax, poolPctAt } from '../data/acts';
+import { FIRST_CLEAR_K, RARITY_FROM } from '../data/acts';
+import { farmGold, farmXp, KILL_GOLD, KILL_XP, SIM } from '../data/pace';
 import { diffName, stageInfo, stageLabel, STAGES_PER_DIFF, TOTAL_STAGES } from '../data/stages';
 import { BIOME_BY_ID, biomeForAct } from '../data/biomes';
 import { attrCost, attrMaxAffordable, AUTO_BUILD, TRACK_BY_KEY, trackCostAt } from '../data/attributes';
 import {
-  AGGRO_RANGE, AUTO_RESTART_DELAY, BOSS_DROPS, BOSS_ENRAGE_AFTER, BOSS_ENRAGE_RAMP, OFFLINE_CAP_SECS, offlineRate, GRIT_MAX, gritMult, craftMats, craftsByMats, CRAFT_RARITY_UP_CHANCE, DROP_CHANCE, ELITE_DROP_CHANCE, XP_GAIN_MULT, inventoryCapacity,
+  AGGRO_RANGE, AUTO_RESTART_DELAY, BOSS_DROPS, BOSS_ENRAGE_AFTER, BOSS_ENRAGE_RAMP, OFFLINE_CAP_SECS, offlineRate, GRIT_MAX, gritMult, craftMats, craftsByMats, CRAFT_RARITY_UP_CHANCE, ACT_BOSS_DROP, DROP_CHANCE, ELITE_DROP_CHANCE, STAGE_BOSS_DROP, XP_GAIN_MULT, inventoryCapacity,
   OFFLINE_MIN_AWAY, OFFLINE_MIN_RATE, OFFLINE_RATE_WINDOW, OFFLINE_SIM_SECS,
   OUT_OF_COMBAT_REGEN, PACK_SPACING, RARITY_INFO, SIM_STEP, SPAWN_AHEAD, TOWN, VIP_BONUS,
 } from '../data/constants';
 import { PET_STYLE_BY_ID, shopOwned, VIP_FREE } from '../data/shop';
 import type { ShopState } from '../services/shopService';
-import { COSMETIC_BY_ID, isUnlocked } from '../data/cosmetics';
+import { COSMETIC_BY_ID, isUnlocked, towerLooks } from '../data/cosmetics';
 import { SKILL_FX_TTL } from '../data/skillFx';
 import { modeOf } from '../data/modes';
 import { canChallenge, nextPromotion, PROMO_TIME, PROMOTIONS, promotionMult, trialBoss } from '../data/promotions';
-import { BAR_ATK_GROWTH, BAR_HP_GROWTH, barUnits, DAILY_ATTEMPTS, DAILY_BAR1_ATK, DAILY_BAR1_HP, DAILY_BOSSES, DAILY_GOLD_K, DAILY_TIME, DAILY_XP_K } from '../data/dailyBosses';
+import { BAR_ATK_GROWTH, BAR_HP_GROWTH, barUnits, DAILY_ATTEMPTS, DAILY_BAR1_ATK, DAILY_BAR1_HP, DAILY_BOSSES, DAILY_TIME, dailyMins } from '../data/dailyBosses';
 import type { DailyKind } from '../data/dailyBosses';
-import { tierFor, wbAttemptUnits, WB_ATTEMPTS_PER_DAY, WB_GOLD_K, WB_MILESTONES, WB_RESET_WEEKDAY, WB_TIERS, WB_TIME, WB_XP_K, wbBarAtk, wbBarHp, wbBossOf } from '../data/worldBoss';
-import { GUILD_ACTIVITY_XP, GUILD_CHECKIN_XP, GUILD_CREATE_COST, GUILD_CREATE_LEVEL, GUILD_DONATE_GOLD_K, GUILD_DONATE_GOLD_XP, GUILD_DONATE_MATS_N, GUILD_DONATE_MATS_XP, GUILD_DONATIONS_PER_DAY, guildBonus } from '../data/guilds';
+import { tierFor, wbAttemptMins, WB_ATTEMPTS_PER_DAY, WB_MILESTONES, WB_RESET_WEEKDAY, WB_TIERS, WB_TIME, wbBarAtk, wbBarHp, wbBossOf } from '../data/worldBoss';
+import { GUILD_ACTIVITY_XP, GUILD_CHECKIN_XP, GUILD_CREATE_COST, GUILD_CREATE_LEVEL, GUILD_DONATE_GOLD_MINS, GUILD_DONATE_GOLD_XP, GUILD_DONATE_MATS_N, GUILD_DONATE_MATS_XP, GUILD_DONATIONS_PER_DAY, guildBonus } from '../data/guilds';
 import { dayKey, weekKey } from '../data/time';
-import { emptyPets, equippedPets, evolveCost, INVOKE_GOLD_K, openPetSlots, PET_ELITE_CHANCE, PETS, petStarCap, PET_SLOT_LEVELS, PET_BY_BIOME, PET_BY_ID, PET_DROP_CHANCE, PET_HASTE_SECS, PET_MAX_STAR, petBonus, petStar, skillPower } from '../data/pets';
+import { emptyPets, equippedPets, evolveCost, INVOKE_MINS, openPetSlots, PET_ELITE_CHANCE, PETS, petStarCap, PET_SLOT_LEVELS, PET_BY_BIOME, PET_BY_ID, PET_DROP_CHANCE, PET_HASTE_SECS, PET_MAX_STAR, petBonus, petStar, skillPower } from '../data/pets';
 import { activeAwaken, allocatePerks, perkMaxed, AUTO_PERKS, COMBAT_SLOTS, CORE_LEVEL_STEP, emptyPerks, freeTalentPoints, openCombatSlots, PERK_BY_ID, perkRank, perkUnlocked, PERKS, petBoost, rankCost, salvageBonus, talent } from '../data/talents';
 import type { TalentEffect } from '../data/talents';
 import { SKIN_BY_ID } from '../data/skins';
-import { ATK_SCALE_PER_LEVEL, HP_SCALE_PER_LEVEL } from '../data/monsters';
+import { monsterDefMul } from '../data/monsters';
 import { RARITIES } from '../types';
 import type {
   ActDef, AttrKey, AutoTarget, IdleSettings, BaseClassId, EndReason, BiomeId, EquipSlot, ItemType, FxEvent, Item, LogEntry, MonsterDef, MonsterEntity, OfflineReport, PlayerSaveState,
   GuildMembership, Rarity, RunState, SkillDef, Snapshot, StartPoint, Stats,
 } from '../types';
-import { canUse, CRAFT_TYPES, craftBaseFor, craftGold, generateItem, itemLevelAt, rollRarity, salvageRoll, upgradeCost } from './items';
+import { canUse, canWear, CRAFT_TYPES, craftBaseFor, craftGold, generateItem, itemLevelAt, modernizeItem, rollRarity, salvageRoll, transferCost, upgradeCost } from './items';
 import { chance, pick, rand, randInt } from './rng';
+import { LOGIN_REWARDS, loginRarity, WELCOME_REWARDS, type LoginTrack } from '../data/dailyLogin';
+import { TOWER_COLOR, towerBest, towerFloor, towerItemLevel, towerReward, towerTime } from '../data/tower';
+import type { TowerFoe } from '../data/tower';
+import { codexBonus, codexSetsAt } from '../data/codex';
 import type { MarketOp } from '../types';
 import { ITEM_BASE_BY_ID } from '../data/items';
-import { computeCombatPower, computePlayerStats, itemScore, mitigation } from './stats';
+import { asWorn, computeCombatPower, computePlayerStats, itemScore, mitigation, playerMitigation } from './stats';
 
 export function isSkinUnlocked(skinId: string, save: PlayerSaveState) {
   const skin = SKIN_BY_ID[skinId];
@@ -56,6 +62,9 @@ export function activeCosmetic(id: string | null | undefined, save: PlayerSaveSt
 export function craftItemLevel(save: PlayerSaveState) {
   return Math.max(1, ...Object.values(save.acts).map((p) => itemLevelAt(actDef(p.actId), p.bestProgress)));
 }
+
+/** A sorte da forja só dá uma raridade que já cai na sua fase mais avançada. */
+export const craftUpUnlocked = (save: PlayerSaveState, r: Rarity) => maxUnlockedAct(save) >= RARITY_FROM[RARITIES[RARITIES.indexOf(r) + 1] ?? r];
 
 /** XP para o próximo nível — a curva depende do modo de jogo (data/modes.ts). */
 export const xpToNext = (level: number, save?: Pick<PlayerSaveState, 'mode'>) => modeOf(save ?? {}).xpToNext(level);
@@ -195,7 +204,7 @@ export class GameEngine {
 
     if (inRange && target) {
       p.moving = false;
-      p.hp = Math.min(p.maxHp, p.hp + st.hpRegen * dt);
+      p.hp = Math.min(p.maxHp, p.hp + p.maxHp * st.hpRegen * dt); // regeneração: % da vida por segundo
       for (let i = 0; i < 2; i++) {
         if (p.skillCds[i] <= 0) {
           this.castSkill(cls.skills[i], target, st);
@@ -223,18 +232,22 @@ export class GameEngine {
       }
     } else {
       p.moving = true;
-      p.hp = Math.min(p.maxHp, p.hp + (st.hpRegen + p.maxHp * OUT_OF_COMBAT_REGEN) * dt);
+      p.hp = Math.min(p.maxHp, p.hp + p.maxHp * (st.hpRegen + OUT_OF_COMBAT_REGEN) * dt);
       p.x = Math.min(this.act.length + 6, p.x + st.moveSpeed * dt); // arena do boss além dos 100%
     }
 
     // ---------- mortes ----------
     // vida infinita (boss diário / World Boss): barra zerada abre a próxima
-    if (run.arena && run.arena.kind !== 'promo') for (const m of run.monsters) if (m.isBoss && m.hp <= 0) this.breakBar(m);
+    if (run.arena && run.arena.kind !== 'promo' && run.arena.kind !== 'tower') for (const m of run.monsters) if (m.isBoss && m.hp <= 0) this.breakBar(m);
     const dead = run.monsters.filter((m) => m.hp <= 0);
     if (dead.length) {
       run.monsters = run.monsters.filter((m) => m.hp > 0);
       dead.forEach((m) => this.onKill(m));
       if (this.run !== run) return; // a arena terminou e devolveu a run de antes
+      if (run.arena?.kind === 'tower' && !run.monsters.length) {
+        this.towerNext();
+        if (this.run !== run) return;
+      }
     }
     if (p.hp <= 0 && run.arena) { this.endArena(false, 'Você caiu'); return; }
     if (p.hp <= 0 && run.status === 'running') {
@@ -303,10 +316,10 @@ export class GameEngine {
   private spawnMonster(def: MonsterDef, x: number, pct: number, isBoss = false, isElite = false) {
     const level = actLevelAt(this.act, isBoss ? 100 : pct);
     const pw = this.act.power, bp = this.act.bossPower;
-    // chefes escalam pelo número do ato; monstros pelo nível + dificuldade do ato
-    const hpMul = isBoss ? bp.hp : (1 + (level - 1) * HP_SCALE_PER_LEVEL) * pw.hp;
-    const atkMul = isBoss ? bp.atk : (1 + (level - 1) * ATK_SCALE_PER_LEVEL) * pw.atk;
-    const defMul = isBoss ? bp.def : 1 + (level - 1) * 0.15;
+    // a força vem da fase (data/pace.ts → CURVE)
+    const hpMul = isBoss ? bp.hp : pw.hp;
+    const atkMul = isBoss ? bp.atk : pw.atk;
+    const defMul = isBoss ? bp.def : monsterDefMul(level);
     const laneZ = isBoss ? 0 : rand(-1.8, 1.8);
     this.run.monsters.push({
       id: this.nextId++, def, level, x, z: laneZ, laneZ, prevX: x, prevZ: laneZ,
@@ -395,7 +408,7 @@ export class GameEngine {
       this.thorns(m, st);
       return;
     }
-    let dmg = raw * mitigation(st.def) * rand(0.9, 1.1);
+    let dmg = raw * playerMitigation(st.def) * rand(0.9, 1.1);
     if (m.isBoss || m.isElite) dmg *= 1 - this.tal('bossGuard');
     p.hp -= dmg;
     this.thorns(m, st);
@@ -455,40 +468,42 @@ export class GameEngine {
   }
 
   private onKill(m: MonsterEntity) {
-    if (this.run.arena) { if (m.isBoss && this.run.arena.kind === 'promo') this.endArena(true); return; }
+    if (this.run.arena) {
+      if (m.isBoss && this.run.arena.kind === 'promo') this.endArena(true);
+      else if (this.run.arena.kind === 'tower') this.fx({ kind: 'death', x: m.x, z: m.z, y: m.def.height / 2, ttl: 0.4, color: m.def.color, size: m.isBoss ? 3 : 1 });
+      return;
+    }
     const s = this.save;
     const vip = s.settings.vip ? 1 + VIP_BONUS : 1;
     s.stats.kills++;
     this.fx({ kind: 'death', x: m.x, z: m.z, y: m.def.height / 2, ttl: 0.4, color: m.def.color, size: m.isBoss ? 3 : 1 });
 
-    const mode = modeOf(s);
-    const reward = m.isBoss ? this.act.bossPower.reward : 1;
-    // chefe: XP escala menos que o ouro com o número do ato (antes o chefe do Ato IV dava ~4 níveis)
-    const xpReward = m.isBoss ? this.act.bossPower.xpReward : 1;
-    const actGold = m.isBoss ? 1 : this.act.goldMult;
-    const pace = rewardPace(this.act.pos); // ritmo da jornada (ver REWARD_PACE)
-    const xp = Math.round(pace * m.def.xp * (1 + (m.level - 1) * 0.3) * xpReward * vip * (1 + petBonus(s, 'xp') + guildBonus(s, 'xp') + this.tal('xpPct')) * XP_GAIN_MULT * mode.xpMult);
-    const gold = Math.round(pace * m.def.gold * (1 + (m.level - 1) * 0.3) * rand(0.8, 1.2) * reward * actGold * vip * mode.goldMult * (1 + petBonus(s, 'gold') + guildBonus(s, 'gold') + this.tal('goldPct')));
+    const act = this.act;
+    const pct = this.progress;
+    const actBoss = m.isBoss && act.isActBoss;
+    const firstWin = m.isBoss && actProgress(s).clears === 0;
+    const k = SIM.k; // sempre 1 no jogo (acelerador do simulador)
+    // chefe: poucos múltiplos de um monstro comum; a 1ª vitória contra o chefe do ato paga FIRST_CLEAR_K vezes
+    const first = actBoss && firstWin ? FIRST_CLEAR_K : 1;
+    const xp = Math.round(k * KILL_XP * m.def.xp * act.xpMult * (m.isBoss ? act.bossPower.xpReward * first : 1) * vip * (1 + petBonus(s, 'xp') + guildBonus(s, 'xp') + this.tal('xpPct') + codexBonus(s).xp) * XP_GAIN_MULT);
+    const gold = Math.round(k * KILL_GOLD * m.def.gold * act.goldMult * rand(0.8, 1.2) * (m.isBoss ? act.bossPower.reward * first : 1) * vip * (1 + petBonus(s, 'gold') + guildBonus(s, 'gold') + this.tal('goldPct') + codexBonus(s).gold));
     s.gold += gold;
     this.gainXp(xp);
     this.trackRate('gold', gold); this.trackRate('xp', xp); this.trackRate('kills', 1);
 
-    const pct = this.progress;
-    const act = this.act;
-    const dropChance = DROP_CHANCE * pace;
-    // elite: 50% de chance de 1 drop, sorteado na tabela do FIM da fase.
-    // chefe do ato (fase 10): vários drops na tabela de chefe; chefe da fase: 1 drop na tabela do fim da fase.
-    const actBoss = m.isBoss && act.isActBoss;
-    const extra = chance(this.tal('bossExtraDrop')) ? 1 : 0;
-    const drops = actBoss ? BOSS_DROPS + extra : m.isBoss ? 1 + extra : m.isElite ? (chance(ELITE_DROP_CHANCE * pace) ? 1 : 0) : chance(dropChance) ? 1 : 0;
+    // itens: chefes e elites rolam na tabela do FIM da fase; o chefe do ato tem a tabela dele e garante itens na 1ª vitória
+    const base = k * (m.isBoss ? (actBoss ? ACT_BOSS_DROP : STAGE_BOSS_DROP) : m.isElite ? ELITE_DROP_CHANCE : DROP_CHANCE);
+    const n = m.isBoss && firstWin ? (actBoss ? BOSS_DROPS : 1) : Math.floor(base) + (chance(base - Math.floor(base)) ? 1 : 0);
+    const drops = n + (m.isBoss && n > 0 && chance(this.tal('bossExtraDrop')) ? 1 : 0);
     const rollPct = m.isElite || m.isBoss ? 100 : pct;
     for (let i = 0; i < drops; i++) {
-      if (m.isBoss && !chance(pace)) continue;
-      let rarity = rollRarity(act, rollPct, actBoss);
+      // a tabela especial do chefe do ato vale só na 1ª vitória: refazer a luta curta não pode render mais que a jornada
+      const special = actBoss && firstWin;
+      let rarity = rollRarity(act, rollPct, special);
       // Sorte Grande: rola 2x na MESMA tabela do ato e fica com a melhor (nunca passa do teto da tabela)
       let boost = 0;
       if (chance(this.tal('luck'))) {
-        const again = rollRarity(act, rollPct, actBoss);
+        const again = rollRarity(act, rollPct, special);
         if (RARITIES.indexOf(again) > RARITIES.indexOf(rarity)) rarity = again;
         boost = 1; // e sobe 1 Tier nos status
         this.fx({ kind: 'text', x: m.x, z: m.z, y: m.def.height + 2, ttl: 1, color: '#4ade80', text: 'SORTE!', size: 0.9 });
@@ -501,7 +516,7 @@ export class GameEngine {
     if (m.isElite) {
       this.addLog(`★ Elite derrotado: ${m.def.name}!`, '#fbbf24');
       const ep = PET_BY_BIOME[this.act.biome];
-      if (ep && chance(PET_ELITE_CHANCE * pace)) this.givePet(ep.id);
+      if (ep && chance(PET_ELITE_CHANCE * k)) this.givePet(ep.id);
     }
     if (m.isBoss) {
       const ap = actProgress(s);
@@ -516,10 +531,10 @@ export class GameEngine {
       this.endReason = 'boss';
       this.endAt = { actId: act.id, pct: 100 };
       this.addLog(act.isActBoss ? `${act.bossName} derrotado! Ato concluído (${stageLabel(act.id)})!` : `${act.bossName} derrotado! Fase ${act.short} concluída!`, '#fbbf24');
-      // pet do cenário: drop raro do CHEFE DO ATO (repetido = +1 estrela); o 1º pet vem garantido no 1º chefe
+      // pet do cenário: garantido na 1ª vitória contra o CHEFE DO ATO (repetido = +1 estrela); o 1º pet vem já no 1º chefe
       const pet = PET_BY_BIOME[act.biome];
-      const first = Object.keys(s.pets?.owned ?? {}).length === 0;
-      if (pet && (first || (act.isActBoss && chance(PET_DROP_CHANCE * pace)))) this.givePet(pet.id);
+      const none = Object.keys(s.pets?.owned ?? {}).length === 0;
+      if (pet && (none || (act.isActBoss && (firstClear || chance(PET_DROP_CHANCE * k))))) this.givePet(pet.id);
       if (firstClear && act.id < TOTAL_STAGES) {
         const nx = stageInfo(act.id + 1);
         if (act.id % STAGES_PER_DIFF === 0) this.addLog(`🔓 Dificuldade ${diffName(nx.diff)} liberada!`, '#f43f5e');
@@ -558,13 +573,13 @@ export class GameEngine {
   isUpgrade(item: Item) {
     const s = this.save;
     if (!canUse(item, s.classId)) return false;
-    let cur = item.type === 'ring'
-      ? Math.min(itemScore(s.equipment.ring1, s.classId), itemScore(s.equipment.ring2, s.classId))
-      : itemScore(s.equipment[item.type], s.classId);
-    for (const it of s.inventory) {
-      if (it.type === item.type && canUse(it, s.classId)) cur = Math.max(cur, itemScore(it, s.classId));
-    }
-    return itemScore(item, s.classId) > cur;
+    const { ring1, ring2 } = s.equipment;
+    const cur = item.type !== 'ring' ? s.equipment[item.type] : itemScore(ring1, s.classId) <= itemScore(ring2, s.classId) ? ring1 : ring2;
+    // todos comparados com o upgrade do equipado, que passa para quem entrar no lugar
+    const val = (it: Item | null) => (it ? itemScore(asWorn(it, cur), s.classId) : 0);
+    let best = val(cur);
+    for (const it of s.inventory) if (it.type === item.type && canWear(it, s)) best = Math.max(best, val(it));
+    return val(item) > best;
   }
 
   private lootItem(item: Item) {
@@ -648,7 +663,7 @@ export class GameEngine {
     const idx = s.inventory.findIndex((i) => i.id === itemId);
     if (idx < 0) return;
     const item = s.inventory[idx];
-    if (!canUse(item, s.classId)) return; // arma/mão secundária de outra classe
+    if (!canWear(item, s)) return; // de outra classe, ou de uma fase bem à frente da sua
     let slot: EquipSlot;
     if (item.type === 'ring') {
       if (forceSlot === 'ring1' || forceSlot === 'ring2') slot = forceSlot;
@@ -660,6 +675,14 @@ export class GameEngine {
     s.equipment[slot] = item;
     s.inventory.splice(idx, 1);
     if (old) s.inventory.push(old);
+    // os upgrades do item antigo passam para o novo (o antigo volta a +0), se o ouro der
+    const cost = transferCost(old, item);
+    if (old && cost > 0 && s.gold >= cost) {
+      s.gold -= cost;
+      item.upgrade = old.upgrade;
+      old.upgrade = 0;
+      this.addLog(`⬆ ${item.name} herdou +${item.upgrade} (${cost.toLocaleString('pt-BR')} de ouro)`, '#fde047');
+    }
     this.refreshStats();
   }
 
@@ -676,12 +699,15 @@ export class GameEngine {
   autoEquip(): Item[] {
     const s = this.save;
     const equipped: Item[] = [];
-    const sorted = s.inventory.filter((it) => canUse(it, s.classId)).sort((a, b) => itemScore(b, s.classId) - itemScore(a, s.classId));
+    // quanto o item vale no lugar de `cur`: com os upgrades dele, se der para pagar a passagem
+    const worn = (it: Item, cur: Item | null) => itemScore(transferCost(cur, it) <= s.gold ? asWorn(it, cur) : it, s.classId);
+    const best = (it: Item) => itemScore(asWorn(it, it.type === 'ring' ? s.equipment.ring1 : s.equipment[it.type]), s.classId);
+    const sorted = s.inventory.filter((it) => canWear(it, s)).sort((a, b) => best(b) - best(a));
     for (const it of sorted) {
       if (!s.inventory.includes(it)) continue;
       const slots: EquipSlot[] = it.type === 'ring' ? ['ring1', 'ring2'] : [it.type];
       const weakest = slots.reduce((w, sl) => (itemScore(s.equipment[sl], s.classId) < itemScore(s.equipment[w], s.classId) ? sl : w), slots[0]);
-      if (itemScore(it, s.classId) > itemScore(s.equipment[weakest], s.classId)) {
+      if (worn(it, s.equipment[weakest]) > itemScore(s.equipment[weakest], s.classId)) {
         this.equip(it.id, weakest);
         equipped.push(it);
       }
@@ -733,7 +759,7 @@ export class GameEngine {
       if (r.gold > 0) { s.gold += r.gold; this.addLog(`🪙 Mercado: +${r.gold.toLocaleString('pt-BR')} ouro`, '#fde047'); }
       else if (r.item) {
         if (s.inventory.some((i) => i.id === r.item!.id)) continue;
-        s.inventory.push({ ...r.item, name: ITEM_BASE_BY_ID[r.item.baseId]?.name ?? r.item.name });
+        s.inventory.push(modernizeItem({ ...r.item, name: ITEM_BASE_BY_ID[r.item.baseId]?.name ?? r.item.name }));
         this.addLog(`📦 Mercado: ${r.item.name}`, RARITY_INFO[r.item.rarity].color);
       } else if (r.rarity && r.qty > 0) {
         s.materials[r.rarity] += r.qty;
@@ -759,12 +785,12 @@ export class GameEngine {
     const s = this.save;
     const ilvl = craftItemLevel(s);
     const gold = craftGold(rarity, ilvl, s);
-    if (craftsByMats(s.materials, rarity) < 1 || s.gold < gold || s.inventory.length >= inventoryCapacity(s)) return null;
+    if (maxUnlockedAct(s) < RARITY_FROM[rarity] || craftsByMats(s.materials, rarity) < 1 || s.gold < gold || s.inventory.length >= inventoryCapacity(s)) return null;
     for (const c of craftMats(rarity)) s.materials[c.rarity] -= c.n;
     s.gold -= gold;
     const type = forceType ?? pick(CRAFT_TYPES);
-    // sorte do ferreiro: 2% de chance de o item sair 1 raridade acima (Lendário não sobe)
-    const lucky = rarity !== 'legendary' && chance(CRAFT_RARITY_UP_CHANCE);
+    // sorte do ferreiro: 2% de chance de o item sair 1 raridade acima (a mais alta não sobe)
+    const lucky = rarity !== RARITIES[RARITIES.length - 1] && craftUpUnlocked(s, rarity) && chance(CRAFT_RARITY_UP_CHANCE);
     const outRarity = lucky ? RARITIES[RARITIES.indexOf(rarity) + 1] : rarity;
     const item = generateItem(outRarity, ilvl, CLASSES[s.classId].base, { type, baseId: craftBaseFor(type, s.classId).id });
     s.inventory.push(item);
@@ -949,14 +975,15 @@ export class GameEngine {
 
   // ---------- arenas cronometradas (promoção · bosses diários · World Boss) ----------
   /** Guarda a run atual e abre uma arena só com o chefe. */
-  private openArena(arena: RunState['arena'] & {}, boss: { def: MonsterDef; hp: number; atk: number; armor: number; level: number }, biome: BiomeId) {
+  private openArena(arena: RunState['arena'] & {}, boss: { def: MonsterDef; hp: number; atk: number; armor: number; level: number } | null, biome: BiomeId) {
     const s = this.save;
-    this.arenaReturn = { run: this.run, saveRun: s.run };
+    // Torre subindo direto: já está numa arena e a run de antes continua guardada
+    if (!this.run.arena) this.arenaReturn = { run: this.run, saveRun: s.run };
     s.run = null; // recarregar a página no meio da arena volta para a escolha de ponto
     this.stats = computePlayerStats(s);
     const run = this.createRun(0, 20, this.stats.maxHp, biome);
     const x = run.player.x + 7;
-    run.monsters.push({
+    if (boss) run.monsters.push({
       id: this.nextId++, def: boss.def, level: boss.level, x, z: 0, laneZ: 0, prevX: x, prevZ: 0,
       hp: boss.hp, maxHp: boss.hp, atk: boss.atk, armor: boss.armor, attackCd: 1, specialCd: 5, engageDist: 2.2,
       isBoss: true, isElite: false, bornAt: 0, lastAttackAt: -9, lastHitAt: -9,
@@ -979,6 +1006,71 @@ export class GameEngine {
     return true;
   }
 
+  // ---------- Torre Infinita (data/tower.ts) ----------
+  /** Desafia o próximo andar (o seguinte ao maior vencido). */
+  startTower() {
+    if (this.run.arena) return false;
+    this.openTowerFloor(towerBest(this.save) + 1);
+    return true;
+  }
+  private openTowerFloor(floor: number) {
+    const f = towerFloor(floor), secs = towerTime(floor);
+    this.openArena({ kind: 'tower', floor, wave: 1, left: secs, bar: 1, damage: 0 }, null, f.biome);
+    this.spawnTowerWave(f.waves[0]);
+    this.addLog(`🗼 Torre, andar ${floor}: ${f.boss ? f.waves[0][0].def.name : `${f.waves.length} ondas`} em ${secs}s`, TOWER_COLOR);
+    this.fx({ kind: 'text', x: this.run.player.x + 3, z: 0, y: 4, ttl: 1.6, color: TOWER_COLOR, text: f.boss ? `ANDAR ${floor}: CHEFE!` : `ANDAR ${floor}`, size: 1.6 });
+  }
+  private spawnTowerWave(foes: TowerFoe[]) {
+    const run = this.run;
+    foes.forEach((f, i) => {
+      const x = run.player.x + 7 + i * 1.3, laneZ = f.boss ? 0 : rand(-1.8, 1.8);
+      run.monsters.push({
+        id: this.nextId++, def: f.def, level: f.level, x, z: laneZ, laneZ, prevX: x, prevZ: laneZ,
+        hp: f.hp, maxHp: f.hp, atk: f.atk, armor: f.armor, attackCd: f.boss ? 1 : rand(0.3, 1), specialCd: 5,
+        engageDist: f.boss ? 2.2 : f.elite ? 1.4 : rand(0.9, 1.9),
+        isBoss: f.boss, isElite: f.elite, bornAt: run.time, lastAttackAt: -9, lastHitAt: -9,
+      });
+    });
+  }
+  /** Onda limpa: chama a próxima ou, na última, vence o andar. */
+  private towerNext() {
+    const ar = this.run.arena!;
+    const f = towerFloor(ar.floor!);
+    if (ar.wave! < f.waves.length) { ar.wave!++; this.spawnTowerWave(f.waves[ar.wave! - 1]); return; }
+    const floor = ar.floor!;
+    this.towerGrant(floor);
+    if (this.save.tower.auto) this.openTowerFloor(floor + 1);
+    else this.endArena(true);
+  }
+  /** Recompensa da 1ª vitória do andar. */
+  private towerGrant(floor: number) {
+    const s = this.save;
+    if (floor <= towerBest(s)) return;
+    const before = codexBonus(s).done;
+    s.tower.best = floor;
+    const r = towerReward(floor);
+    const got: string[] = [];
+    if (r.gold) { s.gold += r.gold; got.push(`+${r.gold.toLocaleString('pt-BR')} ouro`); }
+    if (r.mats) { s.materials[r.mats.rarity] += r.mats.n; got.push(`+${r.mats.n} material ${RARITY_INFO[r.mats.rarity].label}`); }
+    if (r.item) {
+      // nunca abaixo do nível em que você já joga; entra mesmo com a mochila cheia
+      const it = generateItem(r.item, Math.max(towerItemLevel(floor), craftItemLevel(s)), CLASSES[s.classId].base);
+      s.inventory.push(it);
+      got.push(`${it.name} (${RARITY_INFO[r.item].label})`);
+    }
+    if (r.cores) got.push(`+${r.cores} Núcleo${r.cores > 1 ? 's' : ''} de Perk`);
+    if (r.xp) got.push(`+${r.xp.toLocaleString('pt-BR')} XP`);
+    this.addLog(`🗼 Andar ${floor} vencido! ${got.join(' · ')}`, '#fde047');
+    const pet = r.pet && PET_BY_BIOME[r.pet];
+    // pet já no teto de estrelas: vira material no lugar
+    if (pet && !this.givePet(pet.id)) { s.materials.epic += 10; this.addLog(`🐾 ${pet.name} já está no máximo: +10 material Épico`, pet.color); }
+    for (const c of towerLooks(floor, CLASSES[s.classId].base)) this.addLog(`👘 Visual liberado: ${c.name}! (menu Visual)`, '#f0abfc');
+    if (codexBonus(s).done > before) for (const set of codexSetsAt(floor)) this.addLog(`📖 Conjunto completo no Códex: ${set.name}!`, '#f0abfc');
+    if (r.xp) this.gainXp(r.xp);
+    if (r.item) this.autoEquipIfOn();
+    this.refreshStats();
+  }
+
   /** Zera o contador diário se o dia (Brasília) virou. */
   private rollDaily() {
     const s = this.save;
@@ -989,31 +1081,32 @@ export class GameEngine {
   }
 
   /** Semana do World Boss: se virou, guarda a semana anterior para o fechamento (o ranking é do serviço). */
-  rollWorldBossWeek(): { week: string; damage: number; bars: number } | null {
+  rollWorldBossWeek() {
     const s = this.save;
     const wk = weekKey(WB_RESET_WEEKDAY);
     const today = dayKey();
-    let closed: { week: string; damage: number; bars: number } | null = null;
     if (s.worldBoss.week !== wk) {
-      if (s.worldBoss.damage > 0) closed = { week: s.worldBoss.week, damage: s.worldBoss.damage, bars: s.worldBoss.bars };
+      if (s.worldBoss.damage > 0) this.closedWeek = { week: s.worldBoss.week, damage: s.worldBoss.damage, bars: s.worldBoss.bars };
       s.worldBoss = { ...s.worldBoss, week: wk, day: today, usedToday: 0, damage: 0, bars: 0, bestBars: 0, attempts: 0, milestones: 0 };
     }
     if (s.worldBoss.day !== today) { s.worldBoss.day = today; s.worldBoss.usedToday = 0; }
-    return closed;
+  }
+  /** semana encerrada esperando o fechamento (qualquer consulta pode virar a semana; só a sincronização consome) */
+  private closedWeek: { week: string; damage: number; bars: number } | null = null;
+  takeClosedWeek() {
+    this.rollWorldBossWeek();
+    const c = this.closedWeek;
+    this.closedWeek = null;
+    return c;
   }
 
   /** Tentativas restantes hoje. */
   dailyLeft(kind: DailyKind) { this.rollDaily(); return DAILY_ATTEMPTS - this.save.daily.used[kind]; }
   worldBossLeft() { this.rollWorldBossWeek(); return WB_ATTEMPTS_PER_DAY - this.save.worldBoss.usedToday; }
 
-  /** Ouro de 1 chefe do ato mais avançado (base das recompensas que acompanham a sua progressão). */
-  bossGoldUnit() {
-    const s = this.save;
-    const a = actDef(maxUnlockedAct(s));
-    const lv = a.levelRange[1];
-    return Math.round(BIOME_BY_ID[a.biome].boss.gold * (1 + (lv - 1) * 0.3) * a.refBoss.reward * modeOf(s).goldMult);
-  }
-  xpUnit() { return modeOf(this.save).xpToNext(this.save.level); }
+  /** Ouro / XP de `mins` minutos de farm na sua fase mais avançada (base das recompensas e dos custos que acompanham a progressão). */
+  goldFor(mins: number) { return farmGold(maxUnlockedAct(this.save), mins); }
+  xpFor(mins: number) { return farmXp(maxUnlockedAct(this.save), mins); }
 
   /** Boss Diário (Ouro ou XP): 60 s, vida infinita; gasta 1 tentativa. */
   startDailyBoss(kind: DailyKind) {
@@ -1072,6 +1165,8 @@ export class GameEngine {
         this.addLog(`${promo.icon} PROMOVIDO a ${promo.name}! ATQ e Vida ×${promotionMult(s.promotionRank).toFixed(2).replace('.', ',')} (permanente)`, promo.color);
         this.addLog('🔷 +2 Núcleos de Perk (promoção)', '#7dd3fc');
       } else if (promo) this.addLog(`${why} no desafio ${promo.name}. Sem punição: tente de novo quando quiser.`, '#fb923c');
+    } else if (ar.kind === 'tower') {
+      if (!win) this.addLog(`🗼 ${why} no andar ${ar.floor}. Sem punição: tente de novo quando quiser.`, '#fb923c');
     } else {
       // vida infinita: barras inteiras + fração da barra atual
       const boss = this.run.monsters.find((m) => m.isBoss);
@@ -1085,11 +1180,11 @@ export class GameEngine {
         s.daily.bestEver[kind] = Math.max(s.daily.bestEver[kind], broken + partial);
         const def = DAILY_BOSSES[kind];
         if (kind === 'gold') {
-          const gold = Math.round(units * DAILY_GOLD_K * this.bossGoldUnit() * (1 + guildBonus(s, 'gold')));
+          const gold = Math.round(this.goldFor(dailyMins(units)) * (1 + guildBonus(s, 'gold')));
           s.gold += gold;
           this.addLog(`${def.icon} ${why}! ${broken} barra(s) + ${Math.round(partial * 100)}% → +${gold.toLocaleString('pt-BR')} de ouro`, def.color);
         } else {
-          const xp = Math.round(units * DAILY_XP_K * this.xpUnit() * (1 + guildBonus(s, 'xp')));
+          const xp = Math.round(this.xpFor(dailyMins(units)) * (1 + guildBonus(s, 'xp')));
           this.addLog(`${def.icon} ${why}! ${broken} barra(s) + ${Math.round(partial * 100)}% → +${xp.toLocaleString('pt-BR')} de XP`, def.color);
           this.gainXp(xp);
         }
@@ -1099,9 +1194,8 @@ export class GameEngine {
         w.bars += broken;
         w.bestBars = Math.max(w.bestBars, broken + partial);
         w.attempts++;
-        const wu = wbAttemptUnits(broken + partial);
-        const gold = Math.round(wu * WB_GOLD_K * this.bossGoldUnit());
-        const xp = Math.round(wu * WB_XP_K * this.xpUnit());
+        const mins = wbAttemptMins(broken + partial);
+        const gold = this.goldFor(mins), xp = this.xpFor(mins);
         s.gold += gold;
         this.addLog(`🌍 ${why}! World Boss: ${broken} barra(s), ${Math.round(ar.damage).toLocaleString('pt-BR')} de dano → +${gold.toLocaleString('pt-BR')} ouro, +${xp.toLocaleString('pt-BR')} XP`, '#7dd3fc');
         this.gainXp(xp);
@@ -1130,15 +1224,51 @@ export class GameEngine {
     }
   }
 
-  /** Recompensa em "chefes do seu ato" (ouro), "níveis" (XP) e materiais. */
-  private grantReward(goldBosses: number, xpLevels: number, mats: { rarity: Rarity; n: number }[], label: string) {
+  /** Recompensa em minutos de farm (ouro e XP) e materiais. */
+  private grantReward(goldMins: number, xpMins: number, mats: { rarity: Rarity; n: number }[], label: string) {
     const s = this.save;
-    const gold = Math.round(goldBosses * this.bossGoldUnit());
-    const xp = Math.round(xpLevels * this.xpUnit());
+    const gold = this.goldFor(goldMins), xp = this.xpFor(xpMins);
     s.gold += gold;
     for (const m of mats) s.materials[m.rarity] += m.n;
     this.addLog(`${label}: +${gold.toLocaleString('pt-BR')} ouro, +${xp.toLocaleString('pt-BR')} XP, ${mats.map((m) => `${m.n} ${RARITY_INFO[m.rarity].label}`).join(', ')}`, '#fde047');
     this.gainXp(xp);
+  }
+
+  /** Login diário: entrega a recompensa do dia `n` (o servidor confirmou a coleta `op`). Devolve o que veio, em texto. */
+  loginGrant(op: string, n: number, track: LoginTrack = 'month'): string {
+    const s = this.save;
+    const key = track === 'welcome' ? 'welcomeOp' : 'loginOp';
+    if (s[key] !== op) return ''; // já entregue
+    delete s[key];
+    const r = (track === 'welcome' ? WELCOME_REWARDS : LOGIN_REWARDS)[n - 1];
+    if (!r) return '';
+    let text = '';
+    if (r.kind === 'gold' || r.kind === 'xp') {
+      this.ensureRate();
+      const { rate } = s.offline;
+      const v = rate.secs > 0 ? Math.round((rate[r.kind] / rate.secs) * r.mins * 60) : 0;
+      if (r.kind === 'gold') s.gold += v; else this.gainXp(v);
+      text = `+${v.toLocaleString('pt-BR')} de ${r.kind === 'gold' ? 'ouro' : 'XP'}`;
+    } else if (r.kind === 'mats') {
+      const q = loginRarity(r.step, maxUnlockedAct(s));
+      s.materials[q] += r.n;
+      text = `+${r.n} materiais (${RARITY_INFO[q].label})`;
+    } else if (r.kind === 'item') {
+      const q = loginRarity(r.step, maxUnlockedAct(s));
+      const it = generateItem(q, craftItemLevel(s), CLASSES[s.classId].base, { tierBoost: r.step === 0 ? 1 : 0 });
+      s.inventory.push(it); // entra mesmo com a mochila cheia
+      text = `${it.name} (${RARITY_INFO[q].label})`;
+    } else if (r.kind === 'daily') {
+      this.rollDaily();
+      s.daily.used.gold--; s.daily.used.xp--;
+      text = '+1 tentativa em cada boss diário, só hoje';
+    } else {
+      this.rollWorldBossWeek();
+      s.worldBoss.usedToday--;
+      text = '+1 tentativa no World Boss, só hoje';
+    }
+    this.addLog(`${track === 'welcome' ? '🎁 Boas-vindas' : '📅 Login diário'}, dia ${n}: ${text}`, '#fde047');
+    return text;
   }
 
   /** Fechamento semanal: o serviço calculou sua posição na semana anterior. */
@@ -1212,7 +1342,7 @@ export class GameEngine {
   }
 
   /** Custo da doação de ouro (acompanha o seu ato). */
-  guildDonateGoldCost() { return Math.round(GUILD_DONATE_GOLD_K * this.bossGoldUnit()); }
+  guildDonateGoldCost() { return this.goldFor(GUILD_DONATE_GOLD_MINS); }
 
   /** Contribuições diárias: devolvem o XP de guilda gerado (0 = não deu). */
   guildCheckIn() {
@@ -1275,13 +1405,13 @@ export class GameEngine {
     });
   }
 
-  /** Ganha um pet (ou +1 estrela se já tiver). Equipa sozinho se houver slot aberto vazio. */
-  givePet(id: string) {
+  /** Ganha um pet (ou +1 estrela se já tiver; false = já no teto). Equipa sozinho se houver slot aberto vazio. */
+  givePet(id: string): boolean {
     const def = PET_BY_ID[id];
-    if (!def) return;
+    if (!def) return false;
     const own = this.pets.owned;
     if (own[id]) {
-      if (own[id].star >= Math.min(PET_MAX_STAR, petStarCap(this.save) + 2)) return; // repetido também respeita o teto (com folga de 2)
+      if (own[id].star >= Math.min(PET_MAX_STAR, petStarCap(this.save) + 1)) return false; // repetido também respeita o teto (com folga de 1)
       own[id].star++;
       this.addLog(`🐾 ${def.name} repetido: agora ${own[id].star}★!`, def.color);
     } else {
@@ -1293,6 +1423,7 @@ export class GameEngine {
       if (i >= 0) slots[i] = id;
     }
     this.refreshStats();
+    return true;
   }
 
   /** Preenche slots abertos vazios com os pets de mais estrelas que estão guardados. */
@@ -1308,7 +1439,7 @@ export class GameEngine {
   }
 
   /** Custo da invocação de pet (acompanha a economia). */
-  invokeCost() { return Math.round(INVOKE_GOLD_K * this.bossGoldUnit()); }
+  invokeCost() { return this.goldFor(INVOKE_MINS); }
 
   /** Invocação: pet aleatório entre os cenários dos atos já liberados (repetido = +1★). */
   invokePet() {
@@ -1346,7 +1477,7 @@ export class GameEngine {
     const s = this.save;
     const star = petStar(s, id);
     if (star <= 0 || star >= PET_MAX_STAR || star >= petStarCap(s)) return false;
-    const c = evolveCost(star, this.bossGoldUnit());
+    const c = evolveCost(star, this.goldFor(1));
     if (s.gold < c.gold || s.materials[c.rarity] < c.mats) return false;
     s.gold -= c.gold;
     s.materials[c.rarity] -= c.mats;
@@ -1422,6 +1553,8 @@ export class GameEngine {
     this.refreshStats();
   }
 
+  setTowerAuto(auto: boolean) { this.save.tower.auto = auto; }
+
   setCosmetic(kind: 'wings' | 'aura', id: string | null) {
     if (id) {
       const c = COSMETIC_BY_ID[id];
@@ -1492,7 +1625,7 @@ export class GameEngine {
   }
   debugResources() {
     this.save.gold += 1000;
-    for (const r of RARITIES) this.save.materials[r] += r === 'legendary' ? 5 : 10;
+    for (const r of RARITIES) this.save.materials[r] += RARITIES.indexOf(r) >= 4 ? 5 : 10;
   }
 
   private refreshStats(heal = false) {

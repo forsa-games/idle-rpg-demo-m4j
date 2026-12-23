@@ -9,6 +9,7 @@ import { bootAuth } from './state/authStore';
 import { startCloudSync } from './state/cloudSync';
 import { startMarketSync } from './state/marketStore';
 import { startShopSync } from './state/shopStore';
+import { startLoginSync } from './state/loginStore';
 
 import { preloadPixelSprites, setPixelArt } from './renderer/pixelSprites';
 import { useGame } from './state/gameStore';
@@ -21,6 +22,7 @@ void preloadPixelSprites().then(() => {
   bootGame(); // carrega save + inicia o loop da engine
   startMarketSync(); // mercado: entregas e ações pendentes (antes da nuvem, para ouvir o login)
   startShopSync(); // Loja: itens da conta e fim do VIP
+  startLoginSync(); // login diário
   startCloudSync(); // progresso na conta (quando logado)
   setPixelArt(useGame.getState().snap?.save.settings.pixelArt !== false);
   createRoot(document.getElementById('root')!).render(

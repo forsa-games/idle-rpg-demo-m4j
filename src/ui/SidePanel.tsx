@@ -17,7 +17,7 @@ import { craftsByMats, inventoryCapacity, RARITY_INFO } from '../data/constants'
 import { canSpendPerks, freeTalentPoints } from '../data/talents';
 import { attrMaxAffordable, trackLevel, TRACKS } from '../data/attributes';
 import { equippedPets, PET_SLOT_LEVELS } from '../data/pets';
-import { canUse } from '../engine/items';
+import { canWear } from '../engine/items';
 import { computeCombatPower } from '../engine/stats';
 import { fmtPower } from './Hud';
 import { Icon } from './icons';
@@ -26,6 +26,8 @@ import { infoTip, tipIf } from './Tooltip';
 import type { IconName } from './icons';
 import { useGame } from '../state/gameStore';
 import { RARITIES } from '../types';
+import { RARITY_FROM } from '../data/acts';
+import { maxStage } from '../data/stages';
 import type { PlayerSaveState } from '../types';
 import { ArenasTab, arenaBadges } from './ArenasTab';
 import { AttributesTab } from './AttributesTab';
@@ -81,8 +83,8 @@ function badgesFor(save: PlayerSaveState) {
   const cls = CLASSES[save.classId];
   const talents = canSpendPerks(save) ? freeTalentPoints(save) : 0;
   const ascend = !!cls.ascendLevel && !!cls.ascendsTo && save.level >= cls.ascendLevel;
-  const better = save.inventory.filter((i) => canUse(i, save.classId) && scoreDelta(i, save) > 0).length;
-  const forge = RARITIES.some((r) => craftsByMats(save.materials, r) >= 1);
+  const better = save.inventory.filter((i) => canWear(i, save) && scoreDelta(i, save) > 0).length;
+  const forge = RARITIES.some((r) => maxStage(save) >= RARITY_FROM[r] && craftsByMats(save.materials, r) >= 1);
   // treino: só avisa quando alguma trilha alcança o próximo marco (×25) — ouro sempre sobra um pouco
   const train = TRACKS.map((t) => t.key).some((a) => { const lv = trackLevel(save, a); const need = 25 - (lv % 25); return attrMaxAffordable(save, a).k >= need; });
   const petSlots = PET_SLOT_LEVELS.filter((l) => save.level >= l).length;
@@ -136,11 +138,16 @@ function ContextBar({ tab, save }: { tab: Tab; save: PlayerSaveState }) {
   if (tab === 'friends') return <FriendsChips />;
   if (tab === 'market') return (<><Chip title="Seu ouro"><ArtIcon name="coin" size={15} />{fmtPower(save.gold)}</Chip>{bag}</>);
   if (tab === 'shop') return <RubyChip />;
-  if (tab === 'arenas') return <Chip title="Rank de promoção"><ArtIcon name="crown" size={15} />Promoção {save.promotionRank ?? 0}/{MAX_PROMOTION}</Chip>;
+  if (tab === 'arenas') return (
+    <>
+      <Chip title="Rank de promoção"><ArtIcon name="crown" size={15} />Promoção {save.promotionRank ?? 0}/{MAX_PROMOTION}</Chip>
+      <Chip title="Maior andar vencido na Torre"><ArtIcon name="tower" size={15} />Andar {save.tower.best}</Chip>
+    </>
+  );
   if (tab === 'inv') return (<>{bag}<Chip hot={b.better > 0} title="Itens melhores que os equipados">▲ {b.better} melhoria{b.better === 1 ? '' : 's'}</Chip></>);
   if (tab === 'forge') return (
     <>
-      {(() => { const ok = RARITIES.filter((r) => craftsByMats(save.materials, r) >= 1); return ok.length > 0 && (
+      {(() => { const ok = RARITIES.filter((r) => maxStage(save) >= RARITY_FROM[r] && craftsByMats(save.materials, r) >= 1); return ok.length > 0 && (
         <Chip hot title={`Dá para forjar: ${ok.map((r) => RARITY_INFO[r].label).join(', ')}`}><Gem color={RARITY_INFO[ok[ok.length - 1]].color} size={9} />forjável ×{ok.length}</Chip>
       ); })()}
       {bag}

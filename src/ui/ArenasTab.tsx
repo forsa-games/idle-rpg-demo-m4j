@@ -1,4 +1,4 @@
-// Menu Arenas: lutas cronometradas fora da jornada, uma sub-aba por modo (Promoção · Bosses Diários · World Boss).
+// Menu Arenas: lutas cronometradas fora da jornada, uma sub-aba por modo (Promoção · Torre · Bosses Diários · World Boss).
 // Cada modo mostra o que fazer agora, o que falta, o que custa e o que rende; detalhes de cálculo ficam nos balões.
 import { ArtIcon, CoinIcon, PerkArt } from './artIcons';
 import { Check, Empty, Meter, Panel, Reward, StatTile, SubTabs } from './menuKit';
@@ -7,10 +7,13 @@ import { globalActLabel, globalActReached } from '../data/stages';
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { RARITY_INFO } from '../data/constants';
-import { BAR_REWARD_GROWTH, barUnits, DAILY_ATTEMPTS, DAILY_BOSSES, DAILY_GOLD_K, DAILY_KINDS, DAILY_TIME, DAILY_XP_K } from '../data/dailyBosses';
+import { BAR_REWARD_GROWTH, barUnits, DAILY_ATTEMPTS, DAILY_BOSSES, DAILY_KINDS, DAILY_MAX_MINS, DAILY_TIME, dailyMins } from '../data/dailyBosses';
 import type { DailyKind } from '../data/dailyBosses';
 import { dayKey, devAdvance, devOffsetMs, devResetClock, fmtLeft, nextDayAt, nextWeekAt, now } from '../data/time';
 import { WB_ATTEMPTS_PER_DAY, WB_MILESTONES, WB_RESET_WEEKDAY, WB_TIERS, WB_TIME, wbBossOf } from '../data/worldBoss';
+import { CLASSES } from '../data/classes';
+import { maxUpgrade } from '../engine/items';
+import { petStarCap } from '../data/pets';
 import { canChallenge, currentPromotion, promoActLabel, MAX_PROMOTION, nextPromotion, PROMO_MULTS, PROMO_TIME, PROMOTIONS, promotionMult, promotionRank, trialBoss, trialPower } from '../data/promotions';
 import { powerRisk } from '../data/acts';
 import { CORES_PER_PROMO, PERKS } from '../data/talents';
@@ -21,6 +24,7 @@ import { useGame } from '../state/gameStore';
 import type { PlayerSaveState } from '../types';
 import { Gem } from './common';
 import { fmtPower } from './Hud';
+import { TowerView } from './TowerView';
 import { useResync, wbDevEnabled } from './SocialTab';
 
 const fmt = (n: number) => Math.round(n).toLocaleString('pt-BR');
@@ -39,7 +43,7 @@ function Pips({ left, total, color }: { left: number; total: number; color: stri
 }
 
 /** Botão de ação principal das arenas (texto muda com o estado). */
-function ActionBtn({ ok, arena, onClick, children, locked }: { ok: boolean; arena: boolean; onClick: () => void; children: ReactNode; locked?: ReactNode }) {
+export function ActionBtn({ ok, arena, onClick, children, locked }: { ok: boolean; arena: boolean; onClick: () => void; children: ReactNode; locked?: ReactNode }) {
   return (
     <button className={`ui-btn ui-btn-lg w-full ${ok && !arena ? 'ui-btn-gold' : 'ui-btn-ghost'}`} disabled={!ok || arena} onClick={onClick}>
       {arena ? '⏱ Arena em andamento…' : ok ? children : locked}
@@ -58,7 +62,7 @@ function PromotionView() {
   const cur = currentPromotion(save);
   const next = nextPromotion(save);
   const power = computeCombatPower(save);
-  const rec = next ? trialPower(next) : 0;
+  const rec = next ? trialPower(next, CLASSES[save.classId].base) : 0;
   const rk = powerRisk(power, rec);
   const ga = globalActReached(save);
   const lvOk = !!next && save.level >= next.level;
@@ -123,8 +127,8 @@ function PromotionView() {
           <Panel title="Ao vencer" icon="chest" accent="#86efac">
             <Reward icon={<ArtIcon name="power" size={20} />}>ATQ e Vida ×{fmtX(PROMO_MULTS[rank] ?? PROMO_MULTS[PROMO_MULTS.length - 1])}</Reward>
             <Reward icon={<ArtIcon name="core" size={20} />} color="#7dd3fc">+{CORES_PER_PROMO} Núcleos de Perk</Reward>
-            <Reward icon={<ArtIcon name="forge" size={20} />}>Upgrade máx. +{Math.min(15, 6 + rank)}</Reward>
-            <Reward icon={<ArtIcon name="pets" size={20} />}>Pets até {Math.min(10, 2 + rank)}★</Reward>
+            <Reward icon={<ArtIcon name="forge" size={20} />}>Upgrade máx. +{maxUpgrade({ ...save, promotionRank: rank + 1 })}</Reward>
+            <Reward icon={<ArtIcon name="pets" size={20} />}>Pets até {petStarCap({ ...save, promotionRank: rank + 1 })}★</Reward>
             {PERKS.filter((pk) => pk.unlock.promo === rank + 1).map((pk) => (
               <Reward key={pk.id} icon={<PerkArt id={pk.id} size={20} />} color={pk.color}>Perk {pk.name}</Reward>
             ))}
@@ -164,7 +168,7 @@ function DailyCard({ kind }: { kind: DailyKind }) {
   const sameDay = d.day === dayKey();
   const used = sameDay ? d.used[kind] : 0;
   const left = DAILY_ATTEMPTS - used;
-  const unit = kind === 'gold' ? DAILY_GOLD_K * engine.bossGoldUnit() : DAILY_XP_K * engine.xpUnit();
+  const val = (b: number) => { const m = dailyMins(barUnits(b, 0)); return kind === 'gold' ? engine.goldFor(m) : engine.xpFor(m); };
   const what = kind === 'gold' ? 'ouro' : 'XP';
   return (
     <Panel title={def.name} accent={def.color} className="h-full" fill>
@@ -177,14 +181,14 @@ function DailyCard({ kind }: { kind: DailyKind }) {
           </div>
         </div>
         <div className="grid grid-cols-3 gap-2">
-          <StatTile label="Tentativas" value={<Pips left={left} total={DAILY_ATTEMPTS} color={def.color} />} sub={`${left}/${DAILY_ATTEMPTS} hoje`} />
+          <StatTile label="Tentativas" value={<Pips left={left} total={Math.max(left, DAILY_ATTEMPTS)} color={def.color} />} sub={`${left}/${DAILY_ATTEMPTS} hoje`} />
           <StatTile label="Melhor hoje" value={bars(sameDay ? d.best[kind] : 0)} sub="barras" />
           <StatTile label="Reset" value={fmtLeft(nextDayAt() - now())} sub="00:00" />
         </div>
         <div className="ui-card px-3 py-2 flex items-center gap-2 text-[13px]"
-          {...infoTip('Recompensa', [`1ª barra ≈ ${fmt(unit)} de ${what}.`, `Cada barra seguinte vale ×${BAR_REWARD_GROWTH.toFixed(2).replace('.', ',')} da anterior.`, `3 barras ≈ ${fmt(unit * barUnits(3, 0))} de ${what}.`], def.color)}>
+          {...infoTip('Recompensa', [`1ª barra ≈ ${fmt(val(1))} de ${what}.`, `Cada barra seguinte vale ×${BAR_REWARD_GROWTH.toFixed(2).replace('.', ',')} da anterior.`, `Uma tentativa vale até ${DAILY_MAX_MINS} min de farm na sua fase.`], def.color)}>
           {kind === 'gold' ? <CoinIcon size={22} /> : <ArtIcon name="xp" size={22} />}
-          <span className="flex-1">3 barras ≈ <b className="tabular-nums" style={{ color: def.color }}>{fmt(unit * barUnits(3, 0))}</b> de {what}</span>
+          <span className="flex-1">3 barras ≈ <b className="tabular-nums" style={{ color: def.color }}>{fmt(val(3))}</b> de {what}</span>
           <span className="text-[var(--ui-dim)] text-[11px]">ⓘ</span>
         </div>
         <div className="mt-2">
@@ -235,7 +239,7 @@ function WorldBossView() {
             </div>
           </div>
           <div className="grid grid-cols-2 gap-2">
-            <StatTile label="Tentativas hoje" value={<Pips left={left} total={WB_ATTEMPTS_PER_DAY} color={boss.color} />} sub={`${left}/${WB_ATTEMPTS_PER_DAY}`} />
+            <StatTile label="Tentativas hoje" value={<Pips left={left} total={Math.max(left, WB_ATTEMPTS_PER_DAY)} color={boss.color} />} sub={`${left}/${WB_ATTEMPTS_PER_DAY}`} />
             <StatTile label="Nova semana em" value={fmtLeft(nextWeekAt(WB_RESET_WEEKDAY) - now())} sub="segunda 00:00" />
           </div>
           <div className="flex items-center gap-1.5 flex-wrap text-[12px]" {...infoTip('Prêmios do fim da semana', (['top1', 'top10', 'top50', 'part'] as const).map((t) => `${WB_TIERS[t].icon} ${WB_TIERS[t].label}: ouro, XP e materiais`), '#93c5fd')}>
@@ -298,16 +302,18 @@ export function ArenasTab() {
   const today = dayKey();
   const dailyLeft = DAILY_KINDS.reduce((a, k) => a + DAILY_ATTEMPTS - (save.daily.day === today ? save.daily.used[k] : 0), 0);
   const wbLeft = WB_ATTEMPTS_PER_DAY - (save.worldBoss.day === today ? save.worldBoss.usedToday : 0);
-  const [view, setView] = useState<'promo' | 'daily' | 'wb'>(() => (canChallenge(save) ? 'promo' : save.worldBoss.pending ? 'wb' : dailyLeft > 0 ? 'daily' : 'promo'));
+  const [view, setView] = useState<'promo' | 'tower' | 'daily' | 'wb'>(() => (canChallenge(save) ? 'promo' : save.worldBoss.pending ? 'wb' : dailyLeft > 0 ? 'daily' : 'promo'));
   return (
     <div className="flex flex-col gap-3 h-full min-h-0">
       <SubTabs value={view} onChange={setView} label="Modos de arena" items={[
         ['promo', 'Promoção', 'crown', canChallenge(save) ? '!' : undefined],
+        ['tower', 'Torre', 'tower'],
         ['daily', 'Bosses diários', 'skull', dailyLeft > 0 ? String(dailyLeft) : undefined],
         ['wb', 'World Boss', 'arenas', save.worldBoss.pending ? '!' : wbLeft > 0 ? String(wbLeft) : undefined],
       ]} />
       <div className="flex-1 min-h-0">
         {view === 'promo' && <PromotionView />}
+        {view === 'tower' && <TowerView />}
         {view === 'daily' && (
           <div className="grid gap-3 h-full min-h-0" style={{ gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)' }}>
             {DAILY_KINDS.map((k) => <DailyCard key={k} kind={k} />)}

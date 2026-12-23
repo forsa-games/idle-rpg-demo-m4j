@@ -1,16 +1,18 @@
 import { CLASSES } from '../data/classes';
 import { COSMETICS, isUnlocked } from '../data/cosmetics';
-import { DEFAULT_SKIN, SKIN_UNLOCK_LABEL, SKINS, type SkinUnlock } from '../data/skins';
+import { DEFAULT_SKIN, SKINS, unlockLabel, type SkinUnlock } from '../data/skins';
 import { activeCosmetic } from '../engine/GameEngine';
 import { characterPreviewURL } from '../renderer/sprites';
 import { useGame } from '../state/gameStore';
 import { useState } from 'react';
 import { useMenu } from './SidePanel';
 import { useShopView } from './ShopTab';
+import { CODEX, codexBonus } from '../data/codex';
+import { bonusText, CodexPanel } from './CodexPanel';
 import { KV, Panel, SubTabs } from './menuKit';
 
-function Tile({ img, name, unlock, active, unlocked, onClick, none }: {
-  img?: string; name: string; unlock: SkinUnlock; active: boolean; unlocked: boolean; onClick: () => void; none?: boolean;
+function Tile({ img, name, unlock, floor, active, unlocked, onClick, none }: {
+  img?: string; name: string; unlock: SkinUnlock; floor?: number; active: boolean; unlocked: boolean; onClick: () => void; none?: boolean;
 }) {
   const forSale = !unlocked && unlock === 'shop';
   const goShop = () => { useShopView.getState().set('looks'); useMenu.getState().open('shop'); };
@@ -25,7 +27,7 @@ function Tile({ img, name, unlock, active, unlocked, onClick, none }: {
       </div>
       <div className="text-[12px] font-bold leading-tight text-center ui-shadow-text">{name}</div>
       <div className={`text-[10px] leading-tight text-center ${active ? 'text-amber-300' : unlocked ? 'text-emerald-300' : forSale ? 'text-rose-300' : unlock === 'vip' ? 'text-yellow-300' : 'text-[var(--ui-dim)]'}`}>
-        {active ? '✔ Equipado' : unlocked ? 'Disponível' : forSale ? '🛒 Ver na Loja' : `🔒 ${SKIN_UNLOCK_LABEL[unlock]}`}
+        {active ? '✔ Equipado' : unlocked ? 'Disponível' : forSale ? '🛒 Ver na Loja' : `🔒 ${unlockLabel({ unlock, floor })}`}
       </div>
     </button>
   );
@@ -38,9 +40,11 @@ export function VisualTab() {
   const skin = save.skins[cls.base] ?? DEFAULT_SKIN[cls.base];
   const wings = activeCosmetic(save.wings, save)?.id ?? null;
   const aura = activeCosmetic(save.aura, save)?.id ?? null;
-  const [tab, setTab] = useState<'skin' | 'wings' | 'aura'>('skin');
+  const [tab, setTab] = useState<'skin' | 'wings' | 'aura' | 'codex'>('skin');
   const skinList = SKINS.filter((s) => s.base === cls.base);
   const count = (kind: 'wings' | 'aura') => COSMETICS.filter((c) => c.kind === kind && isUnlocked(c, save)).length;
+
+  const codex = codexBonus(save);
 
   return (
     <div className="grid gap-3 h-full min-h-0" style={{ gridTemplateColumns: '340px minmax(0,1fr)' }}>
@@ -51,17 +55,19 @@ export function VisualTab() {
         <KV k="Roupa" v={SKINS.find((x) => x.id === skin)?.name ?? '—'} />
         <KV k="Asas" v={COSMETICS.find((x) => x.id === wings)?.name ?? 'Nenhuma'} />
         <KV k="Aura" v={COSMETICS.find((x) => x.id === aura)?.name ?? 'Nenhuma'} />
-        <div className="text-[11px] text-center text-[var(--ui-dim)] mt-2">Só visual, sem bônus. Asas e aura valem para todas as classes.</div>
+        <KV k="Bônus do Códex" v={bonusText(codex) || 'Nenhum'} color={codex.done ? '#6ee7b7' : undefined} />
+        <div className="text-[11.5px] text-center text-[var(--ui-dim)] mt-2">O que você equipa é só visual. O bônus vem de completar conjuntos no Códex.</div>
       </Panel>
       <Panel className="h-full" scroll
         title={<SubTabs value={tab} onChange={setTab} items={[
           ['skin', `Roupas · ${skinList.filter((s) => isUnlocked(s, save)).length}/${skinList.length}`, 'visual'],
           ['wings', `Asas · ${count('wings')}/${COSMETICS.filter((c) => c.kind === 'wings').length}`, 'second'],
           ['aura', `Auras · ${count('aura')}/${COSMETICS.filter((c) => c.kind === 'aura').length}`, 'perks'],
+          ['codex', `Códex · ${codex.done}/${CODEX.length}`, 'codex'],
         ]} />}>
-        <div className="grid gap-2.5" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))' }}>
+        {tab === 'codex' ? <CodexPanel /> : <div className="grid gap-2.5" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))' }}>
           {tab === 'skin' && skinList.map((s) => (
-            <Tile key={s.id} img={characterPreviewURL(save.classId, s.id)} name={s.name} unlock={s.unlock}
+            <Tile key={s.id} img={characterPreviewURL(save.classId, s.id)} name={s.name} unlock={s.unlock} floor={s.floor}
               unlocked={isUnlocked(s, save)} active={s.id === skin} onClick={() => dispatch((e) => e.setSkin(s.id))} />
           ))}
           {tab !== 'skin' && (() => {
@@ -70,13 +76,13 @@ export function VisualTab() {
               <Tile key="none" none name="Nenhuma" unlock="free" unlocked active={(kind === 'wings' ? wings : aura) === null}
                 onClick={() => dispatch((e) => e.setCosmetic(kind, null))} />,
               ...COSMETICS.filter((c) => c.kind === kind).map((c) => (
-                <Tile key={c.id} name={c.name} unlock={c.unlock} unlocked={isUnlocked(c, save)}
+                <Tile key={c.id} name={c.name} unlock={c.unlock} floor={c.floor} unlocked={isUnlocked(c, save)}
                   img={kind === 'wings' ? characterPreviewURL(save.classId, skin, c.id) : characterPreviewURL(save.classId, skin, null, c.id)}
                   active={(kind === 'wings' ? wings : aura) === c.id} onClick={() => dispatch((e) => e.setCosmetic(kind, c.id))} />
               )),
             ];
           })()}
-        </div>
+        </div>}
       </Panel>
     </div>
   );

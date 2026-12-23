@@ -46,9 +46,9 @@ export async function syncOnline(getEngine: () => GameEngine | null, dispatch: (
   busy = true;
   try {
     // semana do World Boss virou? fecha a anterior no serviço
-    let closed: ReturnType<GameEngine['rollWorldBossWeek']> = null;
-    dispatch((en) => { closed = en.rollWorldBossWeek(); });
-    const c = closed as ReturnType<GameEngine['rollWorldBossWeek']>;
+    let closed: ReturnType<GameEngine['takeClosedWeek']> = null;
+    dispatch((en) => { closed = en.takeClosedWeek(); });
+    const c = closed as ReturnType<GameEngine['takeClosedWeek']>;
     if (c) {
       const res = await online.closeWorldBossWeek(c.week, c.damage);
       dispatch((en) => en.setWorldBossResult(c.week, res.rank, res.total));

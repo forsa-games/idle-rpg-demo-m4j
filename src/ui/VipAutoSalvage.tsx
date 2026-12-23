@@ -31,7 +31,7 @@ export function VipAutoSalvage() {
       ) : (
         <>
           <div className="text-[11px] text-[var(--ui-dim)] -mt-1">Marque as raridades que devem virar material assim que caírem:</div>
-          <div className="grid grid-cols-5 gap-1">
+          <div className="grid gap-1" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(58px, 1fr))' }}>
             {RARITIES.map((r) => {
               const on = list.includes(r);
               const c = RARITY_INFO[r].color;

@@ -215,6 +215,18 @@ const DRAW: Record<string, Draw> = {
     part(c, 'M32 38l-3 6h6Z', '#2a1d33', 'kn', { flat: true, sw: 2 }),
     part(c, 'M26 50v6M32 50v6M38 50v6', 'none', 'kt', { flat: true, sw: 2.4 }),
   ],
+  tower: (c) => [
+    part(c, 'M20 22h24l4 36H16Z', '#9aa3b3', 'tb'),
+    part(c, 'M14 10h8v5h6v-5h8v5h6v-5h8v14H14Z', '#b9c2d0', 'tt'),
+    part(c, 'M26 58V46c0-8 12-8 12 0v12Z', '#6b4220', 'td'),
+    part(c, 'M29 29h6v9h-6Z', '#7dd3fc', 'tw', { flat: true, sw: 2 }),
+  ],
+  codex: (c) => [
+    part(c, 'M8 12c8-4 17-3 24 2v42c-7-5-16-6-24-2Z', '#efdcae', 'xl'),
+    part(c, 'M56 12c-8-4-17-3-24 2v42c7-5 16-6 24-2Z', '#e3cb92', 'xr'),
+    part(c, 'M38 24l8 3v7c0 5-4 8-8 10V24Z', '#c084fc', 'xs', { flat: true, sw: 2 }),
+    line('M14 24h11M14 32h11M14 40h8', '#8a6a3a', 2.6, 'xt'),
+  ],
   crown: (c) => [
     part(c, 'M6 20l12 12 14-20 14 20 12-12-6 32H12Z', '#f2b632', 'cr'),
     part(c, 'M12 46h40v8H12Z', '#d79a2b', 'cb'),

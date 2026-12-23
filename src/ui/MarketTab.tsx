@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { CLASSES } from '../data/classes';
 import { inventoryCapacity } from '../data/constants';
 import { CLASS_LABEL_SHORT, ITEM_BASE_BY_ID, ITEM_BASES } from '../data/items';
-import { canUse, isLegitItem } from '../engine/items';
+import { canUse, canWear, isLegitItem } from '../engine/items';
 import {
   afterFee, market, MARKET_DAYS, MARKET_FEE, MARKET_MAX_ITEM_QTY, MARKET_MAX_LISTINGS, MARKET_MAX_ORDERS, MARKET_MAX_QTY, MARKET_MAX_TOTAL,
 } from '../services/marketService';
@@ -72,7 +72,7 @@ function BuyView({ save }: { save: PlayerSaveState }) {
         </div>
         {!p.error && rows.map((l) => (
           <Row key={l.id} item={l.item} rarity={l.rarity} active={cur?.id === l.id} onClick={() => setSel(l.id)}
-            title={l.item ? <>{itemName(l.item)}{canUse(l.item, save.classId) && scoreDelta(l.item, save) > 0 && <span className="text-emerald-400"> ▲ melhor</span>}</> : `${matName(l.rarity)} ×${n(l.qty)}`}
+            title={l.item ? <>{itemName(l.item)}{canWear(l.item, save) && scoreDelta(l.item, save) > 0 && <span className="text-emerald-400"> ▲ melhor</span>}</> : `${matName(l.rarity)} ×${n(l.qty)}`}
             sub={`${l.item ? `Nv ${l.item.itemLevel} · ${itemStatsText(l.item)}` : 'preço por unidade'} · ${l.mine ? 'seu anúncio' : l.seller_name ?? ANON}`}
             right={<Gold n={l.price} />} />
         ))}

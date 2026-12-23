@@ -4,7 +4,7 @@ import { infoTip, tipIf } from './Tooltip';
 import { attrCost, attrMaxAffordable, TRACKS, trackDesc, trackLabel, trackLevel, trackText } from '../data/attributes';
 import { CLASSES } from '../data/classes';
 import { STAT_LABEL } from '../data/constants';
-import { computeCombatPower } from '../engine/stats';
+import { computeCombatPower, playerMitigation } from '../engine/stats';
 import { useGame } from '../state/gameStore';
 import type { StatKey } from '../types';
 import { ArtIcon, CoinIcon } from './artIcons';
@@ -88,7 +88,7 @@ export function AttributesTab() {
         </button>
         <div className="ui-label mt-3 mb-1">Status atuais</div>
         {SHOWN.filter((k) => !(k === 'atk' && cls.damageType === 'magic') && !(k === 'matk' && cls.damageType === 'physical')).map((k) => (
-          <KV key={k} k={STAT_LABEL[k]} v={fmtStat(k, stats[k])} />
+          <KV key={k} k={STAT_LABEL[k]} v={k === 'def' ? `${fmtStat(k, stats[k])} · −${Math.round((1 - playerMitigation(stats[k])) * 100)}% dano` : fmtStat(k, stats[k])} />
         ))}
       </Panel>
 

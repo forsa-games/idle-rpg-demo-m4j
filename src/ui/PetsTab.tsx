@@ -1,5 +1,6 @@
 // Pets: 3 slots (por nível) + coleção dos 10 pets (1 por cenário).
 // Obtidos como drop raro do chefe do cenário; evoluem com ouro + materiais.
+import { fmtNum } from './format';
 import { ArtIcon } from './artIcons';
 import { infoTip } from './Tooltip';
 import { useState } from 'react';
@@ -8,7 +9,7 @@ import { Panel, StatTile } from './menuKit';
 import { RARITY_INFO } from '../data/constants';
 import { BIOME_BY_ID } from '../data/biomes';
 import {
-  evolveCost, openPetSlots, PET_DROP_CHANCE, PET_MAX_STAR, PET_SLOT_LEVELS, passiveText, petStar, petStarCap, PETS, skillText,
+  BOND_ALL, BOND_EQUIP, evolveCost, openPetSlots, petBond, PET_DROP_CHANCE, PET_MAX_STAR, PET_SLOT_LEVELS, passiveText, petStar, petStarCap, PETS, skillText,
 } from '../data/pets';
 import type { PetDef } from '../data/pets';
 import { useGame } from '../state/gameStore';
@@ -36,7 +37,6 @@ function PetImg({ p, size = 32, locked = false }: { p: PetDef; size?: number; lo
   );
 }
 
-const fmt = (n: number) => n.toLocaleString('pt-BR');
 
 function PetTip({ p, save }: { p: PetDef; save: PlayerSaveState }) {
   const star = petStar(save, p.id);
@@ -102,13 +102,16 @@ export function PetsTab() {
       </div>
       {sel && <button className="ui-btn ui-btn-ghost ui-btn-sm mt-1.5 w-full" onClick={() => setSel(null)}>Cancelar troca</button>}
     </Panel>
+    <div {...infoTip('Vínculo', [`Cada estrela dos pets ativos: +${(BOND_EQUIP * 100).toFixed(0)}% de ATQ e Vida.`, `Cada estrela da coleção inteira: +${(BOND_ALL * 100).toFixed(1).replace('.', ',')}%.`])}>
+      <StatTile icon="bond" label="Vínculo" value={`+${Math.round(petBond(save) * 100)}%`} sub="ATQ e Vida pelas estrelas" />
+    </div>
     <div className="grid grid-cols-2 gap-2">
       <StatTile icon="bond" label="Coleção" value={`${owned}/${PETS.length}`} />
       <StatTile icon="perks" label="Estrelas" value={`${petStarCap(save)}★`} sub="máx. · sobe c/ promoção" />
     </div>
     <div className="flex flex-wrap gap-1.5">
-      <span className="ui-chip cursor-help text-[12px]" {...infoTip('Como conseguir', ['Cada cenário tem um pet.', `Cai do chefe do ato (${Math.round(PET_DROP_CHANCE * 100)}% por vitória).`, 'Repetido vira +1★.'])}><ArtIcon name="skull" size={14} /> como conseguir ⓘ</span>
-      <span className="ui-chip cursor-help text-[12px]" {...infoTip('Pets ativos', ['Dão a passiva o tempo todo.', 'Usam a habilidade sozinhos no combate.'])}><ArtIcon name="pets" size={14} /> o que fazem ⓘ</span>
+      <span className="ui-chip cursor-help text-[12px]" {...infoTip('Como conseguir', ['Cada cenário tem um pet.', 'Vem certo na 1ª vitória contra o chefe do ato.', `Vencendo de novo: ${Math.round(PET_DROP_CHANCE * 100)}% de chance.`, 'Repetido vira +1★.'])}><ArtIcon name="skull" size={14} /> como conseguir ⓘ</span>
+      <span className="ui-chip cursor-help text-[12px]" {...infoTip('Pets ativos', ['Dão a passiva e o Vínculo (ATQ e Vida) o tempo todo.', 'Usam a habilidade sozinhos no combate.'])}><ArtIcon name="pets" size={14} /> o que fazem ⓘ</span>
     </div>
     </div>
     <Panel title={`Coleção · ${owned}/${PETS.length}`} icon="bond" scroll className="h-full">
@@ -117,7 +120,7 @@ export function PetsTab() {
           const star = petStar(save, p.id);
           const eq = slots.slice(0, open).includes(p.id);
           const capped = star >= petStarCap(save) && star < PET_MAX_STAR;
-          const c = star > 0 && star < PET_MAX_STAR ? evolveCost(star, engine.bossGoldUnit()) : null;
+          const c = star > 0 && star < PET_MAX_STAR ? evolveCost(star, engine.goldFor(1)) : null;
           const can = !!c && !capped && save.gold >= c.gold && save.materials[c.rarity] >= c.mats;
           return (
             <div key={p.id} {...tip(() => <PetTip p={p} save={save} />)} className="ui-card p-2.5 flex items-center gap-2.5"
@@ -139,7 +142,7 @@ export function PetsTab() {
                 <button className={`ui-btn ui-btn-sm ${can ? 'ui-btn-gold' : 'ui-btn-ghost'} flex flex-col leading-tight`} disabled={!can} onClick={() => dispatch((e) => e.evolvePet(p.id))}
                   title={capped ? `Limite de ${petStarCap(save)}★ pela promoção: suba de rank para evoluir` : `Evoluir para ${star + 1}★`}>
                   <span className="text-[11px]">{capped ? '🔒 Promoção' : 'Evoluir'}</span>
-                  <span className="text-[10px] flex items-center gap-1"><CoinIcon size={11} />{fmt(c.gold)} · <Gem color={RARITY_INFO[c.rarity].color} size={9} />{c.mats}</span>
+                  <span className="text-[10px] flex items-center gap-1"><CoinIcon size={11} />{fmtNum(c.gold)} · <Gem color={RARITY_INFO[c.rarity].color} size={9} />{c.mats}</span>
                 </button>
               )}
               {star >= PET_MAX_STAR && <span className="text-[11px] font-black text-amber-300">MÁX.</span>}

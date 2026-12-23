@@ -1,14 +1,14 @@
 import { LEGACY_NORMAL_KEY, SAVE_VERSION, saveKeyFor } from '../data/constants';
 import { EQUIP_SLOTS } from '../types';
-import type { BaseClassId, BiomeId, Equipment, GameMode, PlayerSaveState, Rarity } from '../types';
-import { generateItem } from './items';
+import type { BaseClassId, BiomeId, Equipment, GameMode, Item, PlayerSaveState, Rarity } from '../types';
+import { generateItem, rescaleItem } from './items';
 import { allocatePerks, AUTO_PERKS, emptyPerks, PERK_BY_ID, perkMaxRank, PERKS } from '../data/talents';
 import { CLASSES } from '../data/classes';
 import { legacyAttrCostAt } from '../data/attributes';
 import { dayKey, weekKey } from '../data/time';
 import { WB_RESET_WEEKDAY } from '../data/worldBoss';
 import { emptyPets } from '../data/pets';
-import { posToStage } from '../data/stages';
+import { legacyItemStage, legacyPosToStage } from '../data/stages';
 import { legacyEcoRefund } from '../data/attributes';
 
 /**
@@ -25,7 +25,7 @@ function migrateV15(save: PlayerSaveState) {
   for (const it of save.inventory) it.rarity = ren(it.rarity);
   for (const it of Object.values(save.equipment)) if (it) it.rarity = ren(it.rarity);
   const m = save.materials as unknown as Record<string, number>;
-  save.materials = { common: m.normal ?? 0, uncommon: m.common ?? 0, rare: m.rare ?? 0, epic: m.epic ?? 0, legendary: m.legendary ?? 0 };
+  save.materials = { common: m.normal ?? 0, uncommon: m.common ?? 0, rare: m.rare ?? 0, epic: m.epic ?? 0, legendary: m.legendary ?? 0, mythic: 0, divine: 0 };
   save.settings.autoSalvage = (save.settings.autoSalvage ?? []).map(ren);
   // Viajar: ao morrer, o padrão passa a ser 🏠 Início do ato
   (save.settings as unknown as { idle: unknown }).idle = { ...(save.settings.idle ?? { onBoss: 'advance' }), onDeath: 'actStart' };
@@ -40,7 +40,7 @@ function migrateV22(save: PlayerSaveState) {
   let n = 1;
   while ((old[n]?.clears ?? 0) > 0) n++;
   const pos = n + Math.min(99, old[n]?.bestProgress ?? 0) / 100;
-  const reached = posToStage(pos);
+  const reached = legacyPosToStage(pos);
   const acts: PlayerSaveState['acts'] = {};
   for (let g = 1; g < reached; g++) acts[g] = { actId: g, bestProgress: 100, cleared: true, clears: 1 };
   acts[reached] = { actId: reached, bestProgress: 0, cleared: false, clears: 0 };
@@ -94,6 +94,18 @@ export function migrateV21(save: PlayerSaveState) {
   allocatePerks(save, [...keptCombat, ...plan.combat], passiveW);
 }
 
+/**
+ * v26: o progresso continua (fase, nível, promoções, pets), mas os números dos itens mudaram de escala:
+ * o nível vira a fase equivalente e os status são recalculados com os mesmos Tiers.
+ */
+function migrateV26(save: PlayerSaveState) {
+  save.materials.mythic ??= 0; save.materials.divine ??= 0;
+  const seen = new Set<Item>();
+  for (const it of [...save.inventory, ...Object.values(save.equipment), ...(save.market?.ops ?? []).map((o) => o.item)]) if (it && !seen.has(it)) { seen.add(it); rescaleItem(it, legacyItemStage(it.itemLevel)); }
+  save.offline = newOffline(); // o ritmo medido era o antigo
+  save.run = null;
+}
+
 /** Modo único: o jogo só tem o 'fast'. */
 export const getActiveMode = (): GameMode => 'fast';
 
@@ -112,7 +124,7 @@ export function createNewSave(classId: BaseClassId, mode: GameMode = 'fast'): Pl
     level: 1,
     xp: 0,
     gold: 0,
-    materials: { common: 0, uncommon: 0, rare: 0, epic: 0, legendary: 0 },
+    materials: { common: 0, uncommon: 0, rare: 0, epic: 0, legendary: 0, mythic: 0, divine: 0 },
     inventory: [],
     equipment,
     attributes: { atk: 0, hp: 0, def: 0, critDmg: 0, atkSpeed: 0, gold: 0, xp: 0 },
@@ -123,6 +135,7 @@ export function createNewSave(classId: BaseClassId, mode: GameMode = 'fast'): Pl
     perks: emptyPerks(),
     pets: emptyPets(),
     promotionRank: 0,
+    tower: { best: 0, auto: true },
     ...socialDefaults(),
     settings: { viewMode: '2.5d', speed: 1, vip: false, autoRun: true, autoEquipOnRestart: true, autoEquipAlways: false, idle: { onBoss: 'advance', onDeath: 'back' }, autoSalvage: [], autoSalvageKeepUpgrades: true },
     skins: {},
@@ -220,6 +233,10 @@ export function migrateSave(input: unknown): PlayerSaveState | null {
       }
       data.version = 24;
     }
+    // v25: Torre Infinita
+    if (data.version === 24) { data.tower = { best: 0, auto: true }; data.version = 25; }
+    // v26: balanceamento novo — 7 raridades, nível do item = fase em que caiu, regeneração em % da vida
+    if (data.version === 25) { migrateV26(data); data.version = 26; }
     if (data.version !== SAVE_VERSION) return null;
     return data;
   } catch {

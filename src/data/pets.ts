@@ -25,25 +25,25 @@ export interface PetDef {
 const P = (kind: PetPassive, per: number, label: string) => ({ kind, per, label });
 
 export const PETS: PetDef[] = [
-  { id: 'p_floresta', biome: 'floresta', name: 'Lobinho da Mata', icon: '🐺', shape: 'wolf', color: '#4ade80', passive: P('gold', 0.2, 'de ouro'),
+  { id: 'p_floresta', biome: 'floresta', name: 'Lobinho da Mata', icon: '🐺', shape: 'wolf', color: '#4ade80', passive: P('gold', 0.015, 'de ouro'),
     skill: { kind: 'strike', name: 'Mordida', cooldown: 5, power: 4.5, desc: 'morde o alvo' } },
-  { id: 'p_neve', biome: 'neve', name: 'Gelinho', icon: '🧊', shape: 'slime', color: '#a5f3fc', passive: P('def', 0.2, 'de defesa'),
+  { id: 'p_neve', biome: 'neve', name: 'Gelinho', icon: '🧊', shape: 'slime', color: '#a5f3fc', passive: P('def', 0.15, 'de defesa'),
     skill: { kind: 'heal', name: 'Casca de Gelo', cooldown: 9, power: 0.08, desc: 'cura parte da sua vida' } },
-  { id: 'p_deserto', biome: 'deserto', name: 'Escorpião Dourado', icon: '🦂', shape: 'scorpion', color: '#fbbf24', passive: P('critMult', 0.3, 'de dano crítico'),
+  { id: 'p_deserto', biome: 'deserto', name: 'Escorpião Dourado', icon: '🦂', shape: 'scorpion', color: '#fbbf24', passive: P('critMult', 0.05, 'de dano crítico'),
     skill: { kind: 'strike', name: 'Ferroada', cooldown: 6, power: 6, desc: 'ferroa o alvo' } },
-  { id: 'p_pantano', biome: 'pantano', name: 'Gosma do Brejo', icon: '🟢', shape: 'slime', color: '#84cc16', passive: P('xp', 0.15, 'de experiência'),
+  { id: 'p_pantano', biome: 'pantano', name: 'Gosma do Brejo', icon: '🟢', shape: 'slime', color: '#84cc16', passive: P('xp', 0.015, 'de experiência'),
     skill: { kind: 'aoe', name: 'Poça Tóxica', cooldown: 7, power: 3.8, radius: 2.5, desc: 'veneno em área' } },
-  { id: 'p_esgoto', biome: 'esgoto', name: 'Ratinho Ladrão', icon: '🐀', shape: 'rat', color: '#a16207', passive: P('gold', 0.2, 'de ouro'),
+  { id: 'p_esgoto', biome: 'esgoto', name: 'Ratinho Ladrão', icon: '🐀', shape: 'rat', color: '#a16207', passive: P('gold', 0.015, 'de ouro'),
     skill: { kind: 'strike', name: 'Roer', cooldown: 4, power: 3.6, desc: 'rói o alvo' } },
-  { id: 'p_submundo', biome: 'submundo', name: 'Fantasminha', icon: '👻', shape: 'ghost', color: '#c4b5fd', passive: P('critChance', 0.035, 'de chance de crítico'),
+  { id: 'p_submundo', biome: 'submundo', name: 'Fantasminha', icon: '👻', shape: 'ghost', color: '#c4b5fd', passive: P('critChance', 0.015, 'de chance de crítico'),
     skill: { kind: 'aoe', name: 'Lamento', cooldown: 8, power: 4.5, radius: 3, desc: 'grito em área' } },
-  { id: 'p_inferno', biome: 'inferno', name: 'Diabrete', icon: '😈', shape: 'imp', color: '#ef4444', passive: P('atk', 0.25, 'de dano'),
+  { id: 'p_inferno', biome: 'inferno', name: 'Diabrete', icon: '😈', shape: 'imp', color: '#ef4444', passive: P('atk', 0.04, 'de dano'),
     skill: { kind: 'strike', name: 'Bola de Fogo', cooldown: 6, power: 7.5, desc: 'bola de fogo no alvo' } },
-  { id: 'p_cidade', biome: 'cidade', name: 'Golem de Bolso', icon: '🪨', shape: 'golem', color: '#f97316', passive: P('maxHp', 0.25, 'de vida'),
+  { id: 'p_cidade', biome: 'cidade', name: 'Golem de Bolso', icon: '🪨', shape: 'golem', color: '#f97316', passive: P('maxHp', 0.06, 'de vida'),
     skill: { kind: 'aoe', name: 'Pancada', cooldown: 7, power: 5.2, radius: 2.5, desc: 'pancada em área' } },
-  { id: 'p_templo', biome: 'templo', name: 'Guardião Ósseo', icon: '💀', shape: 'skeleton', color: '#facc15', passive: P('hpRegen', 0.4, 'de regeneração'),
+  { id: 'p_templo', biome: 'templo', name: 'Guardião Ósseo', icon: '💀', shape: 'skeleton', color: '#facc15', passive: P('hpRegen', 0.12, 'de regeneração'),
     skill: { kind: 'heal', name: 'Bênção', cooldown: 10, power: 0.12, desc: 'cura parte da sua vida' } },
-  { id: 'p_ceu', biome: 'ceu', name: 'Harpinha', icon: '🪶', shape: 'harpy', color: '#f472b6', passive: P('atkSpeed', 0.07, 'de velocidade de ataque'),
+  { id: 'p_ceu', biome: 'ceu', name: 'Harpinha', icon: '🪶', shape: 'harpy', color: '#f472b6', passive: P('atkSpeed', 0.03, 'de velocidade de ataque'),
     skill: { kind: 'haste', name: 'Rajada de Vento', cooldown: 10, power: 0.3, desc: 'velocidade de ataque por 4 s' } },
 ];
 export const PET_BY_ID: Record<string, PetDef> = Object.fromEntries(PETS.map((p) => [p.id, p]));
@@ -51,10 +51,11 @@ export const PET_BY_BIOME: Partial<Record<BiomeId, PetDef>> = Object.fromEntries
 
 export const PET_SLOT_LEVELS = [5, 40, 100];
 export const PET_MAX_STAR = 10;
-/** Teto de estrelas pela promoção: 2★ + 1 por rank (pets fortes dependem de promoção). */
-export const petStarCap = (save: PlayerSaveState) => Math.min(PET_MAX_STAR, 2 + (save.promotionRank ?? 0));
-/** Chance do chefe do cenário dropar o pet dele (repetido = +1 estrela). */
-export const PET_DROP_CHANCE = 0.3;
+/** Teto de estrelas pela promoção: 2★ + 1 a cada ~2 promoções (10★ só na última). */
+export const petStarCap = (save: PlayerSaveState) => Math.min(PET_MAX_STAR, 2 + Math.floor(((save.promotionRank ?? 0) * 8) / 15));
+/** Pet do cenário: garantido na 1ª vitória contra o chefe do ato; depois, esta chance (repetido = +1 estrela). */
+export const PET_DROP_CHANCE = 0.02;
+/** Teto de estrelas dos repetidos acima do teto da promoção. */
 /** Duração do buff da habilidade "haste". */
 export const PET_HASTE_SECS = 4;
 
@@ -72,6 +73,18 @@ export const passiveValue = (p: PetDef, star: number) => p.passive.per * star;
 /** Força da habilidade (multiplicador de dano / % de cura / % de velocidade) na estrela `star`. */
 export const skillPower = (p: PetDef, star: number) => p.skill.power * (1 + 0.3 * (star - 1));
 
+/**
+ * Vínculo: cada estrela de pet equipado dá +BOND_EQUIP de ATQ e Vida, e cada estrela da coleção inteira
+ * (equipada ou não) dá +BOND_ALL. Todo pet repetido serve para alguma coisa.
+ */
+export const BOND_EQUIP = 0.05;
+export const BOND_ALL = 0.008;
+export function petBond(save: PlayerSaveState) {
+  const all = Object.values(petsOf(save).owned).reduce((t, o) => t + o.star, 0);
+  const on = equippedPets(save).reduce((t, p) => t + petStar(save, p.id), 0);
+  return on * BOND_EQUIP + all * BOND_ALL;
+}
+
 /** Soma das passivas de ouro/XP dos pets equipados. */
 export function petBonus(save: PlayerSaveState, kind: 'gold' | 'xp') {
   let v = 0;
@@ -80,17 +93,17 @@ export function petBonus(save: PlayerSaveState, kind: 'gold' | 'xp') {
 }
 
 /** Elites também podem trazer o pet do cenário (raro). */
-export const PET_ELITE_CHANCE = 0.02;
-/** Invocação na aba Pets: custa INVOKE_GOLD_K × ouro de 1 chefe do seu ato; pet aleatório dos cenários já liberados. */
-export const INVOKE_GOLD_K = 25;
+export const PET_ELITE_CHANCE = 0.001;
+/** Invocação na aba Pets: custa estes minutos de farm na sua fase; pet aleatório dos cenários já liberados. */
+export const INVOKE_MINS = 150;
 
 /**
- * Custo para evoluir da estrela `star` para `star + 1`. `unit` = ouro de 1 chefe do seu ato mais avançado
- * (o custo acompanha a economia). Materiais: Incomum → Raro → Épico → Lendário.
+ * Custo para evoluir da estrela `star` para `star + 1`. `unit` = ouro de 1 minuto de farm na sua fase mais avançada
+ * (o custo acompanha a economia). Materiais: Incomum → Raro → Épico → Lendário → Mítico.
  */
-export function evolveCost(star: number, unit = 3000): { gold: number; rarity: Rarity; mats: number } {
-  const rarity: Rarity = star <= 2 ? 'uncommon' : star <= 5 ? 'rare' : star <= 8 ? 'epic' : 'legendary';
-  return { gold: Math.round(unit * 1.5 * Math.pow(1.6, star - 1)), rarity, mats: 3 + star };
+export function evolveCost(star: number, unit = 100): { gold: number; rarity: Rarity; mats: number } {
+  const rarity: Rarity = star <= 2 ? 'uncommon' : star <= 4 ? 'rare' : star <= 6 ? 'epic' : star <= 8 ? 'legendary' : 'mythic';
+  return { gold: Math.round(unit * 10 * Math.pow(1.5, star - 1)), rarity, mats: 3 + star };
 }
 
 /** MonsterDef "de mentira" só para o renderer desenhar o pet (sprite pequeno do formato do bioma). */

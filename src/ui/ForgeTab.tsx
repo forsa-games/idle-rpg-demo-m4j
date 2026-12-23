@@ -2,15 +2,16 @@
 // Em "Criar" o jogador escolhe SÓ a raridade (com custo); o tipo do item é SORTEADO
 // entre os 10 tipos (arma e mão secundária sempre da sua classe).
 import { infoTip, tipIf } from './Tooltip';
-import { itemOrigin } from '../data/acts';
+import { itemOrigin, RARITY_FROM } from '../data/acts';
+import { maxStage, stageLabel } from '../data/stages';
 import { useState } from 'react';
 import { create } from 'zustand';
-import { craftMats, craftsByMats, CRAFT_RARITY_UP_CHANCE, inventoryCapacity, RARITY_INFO, STAT_LABEL } from '../data/constants';
+import { craftMats, craftsByMats, CRAFT_RARITY_UP_CHANCE, inventoryCapacity, rarityAtLeast, RARITY_INFO, STAT_LABEL } from '../data/constants';
 import { AFFIX_POOL, SLOT_LABEL } from '../data/items';
 import { priceMult, salvageBonus } from '../data/talents';
-import { craftItemLevel } from '../engine/GameEngine';
+import { craftItemLevel, craftUpUnlocked } from '../engine/GameEngine';
 import { fmtNum } from './format';
-import { canUse, CRAFT_TYPES, craftGold, maxUpgrade, salvageYield, upgradeCost } from '../engine/items';
+import { canUse, canWear, CRAFT_TYPES, craftGold, maxUpgrade, salvageYield, upgradeCost } from '../engine/items';
 import { useGame } from '../state/gameStore';
 import { RARITIES } from '../types';
 import type { Item, Rarity } from '../types';
@@ -32,7 +33,7 @@ const useForge = create<{ mode: Mode; rarity: Rarity; lastId: string | null; set
 
 const MODES: [Mode, string, string, string][] = [
   ['craft', 'Criar', 'forge', 'Item novo de uma raridade (tipo sorteado)'],
-  ['upgrade', 'Melhorar', 'perks', '+15% em todos os atributos por nível'],
+  ['upgrade', 'Melhorar', 'perks', '+15% em ATQ, DEF e Vida por nível'],
   ['salvage', 'Quebrar', 'recycle', 'Vira material da mesma raridade'],
 ];
 
@@ -89,13 +90,14 @@ function CraftPanel() {
   const gold = craftGold(rarity, ilvl, save);
   const disc = priceMult(save) < 1;
   const cost = craftMats(rarity);
+  const locked = maxStage(save) < RARITY_FROM[rarity];
   const short = cost.find((c) => save.materials[c.rarity] < c.n);
   const full = save.inventory.length >= inventoryCapacity(save);
-  const missing = short ? `Faltam ${short.n - save.materials[short.rarity]} materiais ${RARITY_INFO[short.rarity].label.toLowerCase()}s` : save.gold < gold ? `Faltam ${fmtNum(gold - save.gold)} de ouro` : full ? 'Mochila cheia' : null;
+  const missing = locked ? `${r.label}: libera em ${stageLabel(RARITY_FROM[rarity])}` : short ? `Faltam ${short.n - save.materials[short.rarity]} materiais ${RARITY_INFO[short.rarity].label.toLowerCase()}s` : save.gold < gold ? `Faltam ${fmtNum(gold - save.gold)} de ouro` : full ? 'Mochila cheia' : null;
   const last = lastId ? save.inventory.find((i) => i.id === lastId) ?? null : null;
 
   const freeSlots = Math.max(0, inventoryCapacity(save) - save.inventory.length);
-  const canMake = Math.min(craftsByMats(save.materials, rarity), gold > 0 ? Math.floor(save.gold / gold) : Infinity, freeSlots);
+  const canMake = locked ? 0 : Math.min(craftsByMats(save.materials, rarity), gold > 0 ? Math.floor(save.gold / gold) : Infinity, freeSlots);
   const [batch, setBatch] = useState<Item[] | null>(null);
 
   const doCraft = () => {
@@ -119,11 +121,11 @@ function CraftPanel() {
     <div className="flex flex-col gap-2.5">
       {/* 1. raridade */}
       <div className="ui-label">1 · Escolha a raridade</div>
-      <div className="text-[11.5px] text-[var(--ui-dim)] -mt-1">Usa a raridade escolhida <b className="text-[var(--ui-text)]">+ as de baixo</b> · ×N = quantos dá{' '}
-        <span className="cursor-help" {...infoTip('Custo em cascata', ['5 da raridade escolhida.', 'De cada raridade abaixo: 5 × a distância.', 'Ex.: Raro = 5 azul + 5 verde + 10 cinza.'])}>ⓘ</span></div>
-      <div className="grid grid-cols-5 gap-1.5">
+      <div className="text-[11.5px] text-[var(--ui-dim)] -mt-1">Usa a raridade escolhida <b className="text-[var(--ui-text)]">+ as duas de baixo</b> · ×N = quantos dá{' '}
+        <span className="cursor-help" {...infoTip('Custo em cascata', ['5 da raridade escolhida.', 'Das duas raridades abaixo: 5 e 10.', 'Ex.: Raro = 5 azul + 5 verde + 10 cinza.'])}>ⓘ</span></div>
+      <div className="grid gap-1.5" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(66px, 1fr))' }}>
         {RARITIES.map((q) => {
-          const can = craftsByMats(save.materials, q);
+          const lock = maxStage(save) < RARITY_FROM[q], can = lock ? 0 : craftsByMats(save.materials, q);
           const sel = rarity === q;
           return (
             <button key={q} onClick={() => set({ rarity: q })}
@@ -135,7 +137,7 @@ function CraftPanel() {
               }}>
               <GemIcon color={RARITY_INFO[q].color} size={28} />
               <span className="text-[11px] font-black" style={{ color: RARITY_INFO[q].color }}>{RARITY_INFO[q].label}</span>
-              <span className={`text-[11px] font-bold tabular-nums ${can > 0 ? 'text-emerald-300' : 'text-[var(--ui-dim)]'}`}>{can > 0 ? `×${can}` : 'falta'}</span>
+              <span className={`text-[11px] font-bold tabular-nums ${can > 0 ? 'text-emerald-300' : 'text-[var(--ui-dim)]'}`}>{lock ? '🔒' : can > 0 ? `×${can}` : 'falta'}</span>
             </button>
           );
         })}
@@ -195,7 +197,7 @@ function CraftPanel() {
           <div className="ui-card px-2 py-1"><span className="ui-label">Origem do item</span><div className="font-black text-[15px]">{itemOrigin(ilvl).text}</div></div>
           <div className="ui-card px-2 py-1 cursor-help" {...(r.affixes > 0 ? infoTip('Atributos extras', ['Sorteados entre:', AFFIX_POOL.map((a) => STAT_LABEL[a.stat]).join(', ')], r.color) : {})}><span className="ui-label">Atributos extras {r.affixes > 0 ? 'ⓘ' : ''}</span><div className="font-black text-[15px]" style={{ color: r.color }}>{r.affixes > 0 ? `+${r.affixes} sorteados` : 'nenhum'}</div></div>
         </div>
-        {rarity !== 'legendary' && (() => {
+        {craftUpUnlocked(save, rarity) && rarity !== RARITIES[RARITIES.length - 1] && (() => {
           const up = RARITY_INFO[RARITIES[RARITIES.indexOf(rarity) + 1]];
           return <div className="text-[12px] font-bold text-amber-200">✨ Sorte do ferreiro: {Math.round(CRAFT_RARITY_UP_CHANCE * 100)}% de chance de sair <span style={{ color: up.color }}>{up.label}</span></div>;
         })()}
@@ -214,7 +216,7 @@ function CraftPanel() {
               <div className="font-black text-[16px] ui-shadow-text truncate" style={{ color: rarityColor(last.rarity) }}>{last.name}</div>
               <div className="text-[11px] text-[var(--ui-dim)]">{RARITY_INFO[last.rarity].label} · {SLOT_LABEL[last.type]} · {itemOrigin(last.itemLevel).text}</div>
             </div>
-            <button className="ui-btn ui-btn-primary ui-btn-sm" disabled={!canUse(last, save.classId)} onClick={() => { dispatch((e) => e.equip(last.id)); set({ lastId: null }); }}>Equipar</button>
+            <button className="ui-btn ui-btn-primary ui-btn-sm" disabled={!canWear(last, save)} onClick={() => { dispatch((e) => e.equip(last.id)); set({ lastId: null }); }}>Equipar</button>
           </div>
         </div>
       )}
@@ -239,9 +241,9 @@ function UpgradePanel() {
       </div>}>
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap gap-1.5 text-[12px]">
-        <span className="ui-chip font-bold">+15% em tudo por nível</span>
+        <span className="ui-chip font-bold">+15% em ATQ, DEF e Vida por nível</span>
         <span className="ui-chip font-bold text-amber-200">limite +{maxUpgrade(save)}</span>
-        <span className="ui-chip cursor-help" {...infoTip('Upgrade', ['Cada +1 dá +15% em todos os atributos do item.', 'Limite: +5, e +1 por promoção (até +15).', 'Custa ouro + material da mesma raridade do item.'])}>ⓘ detalhes</span>
+        <span className="ui-chip cursor-help" {...infoTip('Upgrade', ['Cada +1: +15% em ATQ, DEF e Vida; +5% nos atributos em %.', 'Limite: +5, e +2 a cada 3 promoções (até +15).', 'Custa ouro + material. De Épico para cima usa o material da raridade de baixo.', 'Ao trocar de item, os upgrades passam para o novo por parte do ouro.'])}>ⓘ detalhes</span>
       </div>
       {list.length === 0 && <Empty icon="bag">Nenhum item para melhorar.</Empty>}
       <div className="grid gap-1.5" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(360px, 1fr))' }}>
@@ -286,7 +288,7 @@ function SalvagePanel() {
     !(f.protectUpgraded && it.upgrade > 0) &&
     (!f.onlyForeign || !canUse(it, save.classId)));
   const gain = RARITIES.map((r) => [r, list.filter((i) => i.rarity === r).reduce((t, i) => t + salvageYield(i), 0)] as const).filter(([, n]) => n > 0);
-  const precious = list.some((i) => i.rarity === 'rare' || i.rarity === 'epic' || i.rarity === 'legendary');
+  const precious = list.some((i) => rarityAtLeast(i.rarity, 'rare'));
   const toggleR = (r: Rarity) => { setConfirm(false); f.set({ rarities: f.rarities.includes(r) ? f.rarities.filter((x) => x !== r) : [...f.rarities, r] }); };
   const opt = (on: boolean, label: string, key: 'protectBetter' | 'protectUpgraded' | 'onlyForeign') => (
     <button onClick={() => { setConfirm(false); f.set({ [key]: !on }); }}
@@ -301,7 +303,7 @@ function SalvagePanel() {
     <Panel title="Quebrar em massa" icon="recycle" scroll className="h-full" accent="#3ccf8e">
     <div className="flex flex-col gap-2">
       <div className="ui-label">Raridades</div>
-      <div className="grid grid-cols-5 gap-1">
+      <div className="grid gap-1" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(58px, 1fr))' }}>
         {RARITIES.map((q) => {
           const on = f.rarities.includes(q);
           const n = save.inventory.filter((i) => i.rarity === q).length;

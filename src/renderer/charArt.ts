@@ -42,6 +42,16 @@ function drawWingShape(ctx: CanvasRenderingContext2D, def: CosmeticDef, dark: bo
       ctx.restore();
     }
     celEllipse(ctx, -18, -6, 12, 4, k(hi), { ink: null, rot: -0.2 });
+  } else if (def.shape === 'blade') {
+    // lâminas soltas em leque, com fio claro
+    for (let i = 0; i < 4; i++) {
+      const len = 60 - i * 9;
+      ctx.save();
+      ctx.rotate(0.62 - i * 0.36);
+      celPoly(ctx, [[-9, 0], [-len * 0.6, -6], [-len, 0], [-len * 0.6, 5]], i % 2 ? k(memD) : k(mem), { ink: INK, lw: 2, hiColor: k(hi) });
+      ctx.restore();
+    }
+    celEllipse(ctx, -7, 0, 6, 6, k(bone), { ink: INK });
   } else if (def.id === 'wing_inferno') {
     // asas flamejantes estilizadas
     for (let i = 0; i < 3; i++) {

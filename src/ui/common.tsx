@@ -1,6 +1,6 @@
 import { itemOrigin } from '../data/acts';
 import type { ReactNode } from 'react';
-import { PCT_STATS, RARITY_INFO, STAT_LABEL } from '../data/constants';
+import { PCT_STATS, rarityAtLeast, RARITY_INFO, STAT_LABEL } from '../data/constants';
 import { SLOT_LABEL } from '../data/items';
 import { itemFinalStats } from '../engine/stats';
 import type { Item, Rarity, StatKey } from '../types';
@@ -8,7 +8,7 @@ import { ItemArt, slotBaseId } from './ItemArt';
 import { ItemTip, tip } from './Tooltip';
 
 export const fmtStat = (k: StatKey, v: number) =>
-  PCT_STATS.includes(k) && k !== 'moveSpeed' ? `${(v * 100).toFixed(1)}%` : k === 'moveSpeed' ? v.toFixed(2) : `${Math.round(v)}`;
+  k === 'hpRegen' ? `${(v * 100).toFixed(2).replace('.', ',')}%/s` : PCT_STATS.includes(k) && k !== 'moveSpeed' ? `${(v * 100).toFixed(1).replace('.', ',')}%` : k === 'moveSpeed' ? v.toFixed(2).replace('.', ',') : Math.round(v).toLocaleString('pt-BR');
 
 export const itemStatsText = (item: Item) =>
   Object.entries(itemFinalStats(item))
@@ -40,7 +40,7 @@ export function Gem({ color, size = 14 }: { color: string; size?: number }) {
 /** Ícone quadrado do item com moldura da raridade. */
 export function ItemIcon({ item, size = 46, empty }: { item: Item | null; size?: number; empty?: string }) {
   const rc = item ? rarityColor(item.rarity) : '#3b2d4a';
-  const glow = item && (item.rarity === 'rare' || item.rarity === 'epic' || item.rarity === 'legendary');
+  const glow = item && rarityAtLeast(item.rarity, 'rare');
   const baseId = item ? item.baseId : empty ? slotBaseId(empty) : null;
   return (
     <div className={`ui-itemslot ${glow ? 'glow' : ''}`} style={{ width: size, height: size, ['--rc' as string]: rc }}>

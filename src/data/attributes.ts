@@ -26,11 +26,11 @@ export interface TrackDef {
 }
 
 export const TRACKS: TrackDef[] = [
-  { key: 'atk', icon: '⚔️', color: '#f87171', base: 25, growth: 1.075, kind: 'mult', per: 0.015, m25: 0.05 },
-  { key: 'hp', icon: '❤️', color: '#f9a8d4', base: 25, growth: 1.075, kind: 'mult', per: 0.015, m25: 0.05 },
+  { key: 'atk', icon: '⚔️', color: '#f87171', base: 25, growth: 1.075, kind: 'mult', per: 0.013, m25: 0.045 },
+  { key: 'hp', icon: '❤️', color: '#f9a8d4', base: 25, growth: 1.075, kind: 'mult', per: 0.013, m25: 0.045 },
   { key: 'def', icon: '🛡️', color: '#93c5fd', base: 30, growth: 1.075, kind: 'mult', per: 0.015, m25: 0.05 },
-  { key: 'critDmg', icon: '💥', color: '#fbbf24', base: 50, growth: 1.08, kind: 'add', per: 0.02, m25: 0.1 },
-  { key: 'atkSpeed', icon: '⚡', color: '#fde047', base: 80, growth: 1.1, max: 100, kind: 'add', per: 0.01, m25: 0.05 },
+  { key: 'critDmg', icon: '💥', color: '#fbbf24', base: 50, growth: 1.08, kind: 'add', per: 0.006, m25: 0.02 },
+  { key: 'atkSpeed', icon: '⚡', color: '#fde047', base: 80, growth: 1.1, max: 100, kind: 'add', per: 0.005, m25: 0.025 },
 ];
 /**
  * Trilhas de economia (ouro/XP) foram REMOVIDAS do treino (playtest: deixavam o VIP e os perks sem graça).
@@ -96,12 +96,13 @@ export function trackText(key: AttrKey, n: number) {
 export function trackDesc(key: AttrKey, base: BaseClassId) {
   const t = TRACK_BY_KEY[key];
   const p = (x: number) => `${(x * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`;
+  const m = (1 + t.m25).toLocaleString('pt-BR');
   switch (key) {
-    case 'atk': return `+${p(t.per)} ${base === 'mage' ? 'ATQ Mág' : 'ATQ'} por nível · ×1,05 a cada 25 · ×1,1 a cada 100`;
-    case 'hp': return `+${p(t.per)} Vida por nível · ×1,05 a cada 25 · ×1,1 a cada 100`;
-    case 'def': return `+${p(t.per)} DEF por nível · ×1,05 a cada 25 · ×1,1 a cada 100`;
-    case 'critDmg': return `+${p(t.per)} Dano Crítico por nível · +10% a cada 25`;
-    case 'atkSpeed': return `+${p(t.per)} Vel. Ataque por nível (máx. ${t.max}) · +5% a cada 25`;
+    case 'atk': return `+${p(t.per)} ${base === 'mage' ? 'ATQ Mág' : 'ATQ'} por nível · ×${m} a cada 25 · ×1,1 a cada 100`;
+    case 'hp': return `+${p(t.per)} Vida por nível · ×${m} a cada 25 · ×1,1 a cada 100`;
+    case 'def': return `+${p(t.per)} DEF por nível · ×${m} a cada 25 · ×1,1 a cada 100`;
+    case 'critDmg': return `+${p(t.per)} Dano Crítico por nível · +${p(t.m25)} a cada 25`;
+    case 'atkSpeed': return `+${p(t.per)} Vel. Ataque por nível (máx. ${t.max}) · +${p(t.m25)} a cada 25`;
     case 'gold': return `+${p(t.per)} de ouro por nível · +15% a cada 25`;
     case 'xp': return `+${p(t.per)} de XP por nível · +10% a cada 25`;
   }

@@ -21,7 +21,7 @@ import { CLASSES } from '../data/classes';
 const fmt = (n: number) => n.toLocaleString('pt-BR');
 /** número curto: 12,3 mil · 4,5 mi */
 const fmtK = (n: number) => (n >= 1e12 ? `${(n / 1e12).toFixed(1).replace('.', ',')} tri` : n >= 1e9 ? `${(n / 1e9).toFixed(1).replace('.', ',')} bi` : n >= 1e6 ? `${(n / 1e6).toFixed(1).replace('.', ',')} mi` : n >= 1e4 ? `${(n / 1e3).toFixed(1).replace('.', ',')} mil` : fmt(n));
-const rarePlus = (act: ActDef) => { const t = act.isActBoss ? act.drops.boss : act.drops.late; return t.rare + t.epic + t.legendary; };
+const rarePlus = (act: ActDef) => { const t = act.isActBoss ? act.drops.boss : act.drops.late; return t.rare + t.epic + t.legendary + t.mythic + t.divine; };
 
 const KIND_TEXT: Record<AutoTarget['kind'], string> = {
   next: 'Próxima',

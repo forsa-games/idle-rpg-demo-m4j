@@ -5,12 +5,13 @@ import { infoTip, tipIf } from './Tooltip';
 import { ArtIcon, PassiveIcon, SkillIcon } from './artIcons';
 import { CLASSES } from '../data/classes';
 import { GRIT_PER, OFFLINE_CAP_SECS, OFFLINE_RATE_VIP, offlineRate } from '../data/constants';
-import { actDef, powerRisk, recommendedBoss, recommendedStage } from '../data/acts';
+import { actDef, powerRisk, RARITY_FROM, recommendedBoss, recommendedStage } from '../data/acts';
 import { BIOME_BY_ID } from '../data/biomes';
-import { actFirstStage, diffColor, diffName, roman, stageCleared, stageInfo, stageLabel, STAGES_PER_ACT } from '../data/stages';
+import { actFirstStage, diffColor, diffName, maxStage, roman, stageCleared, stageInfo, stageLabel, STAGES_PER_ACT } from '../data/stages';
 import { RARITY_INFO } from '../data/constants';
 import { PROMO_TIME, PROMOTIONS } from '../data/promotions';
 import { DAILY_BOSSES, DAILY_TIME } from '../data/dailyBosses';
+import { TOWER_COLOR, towerFloor, towerTime } from '../data/tower';
 import { WB_TIME, wbBossOf } from '../data/worldBoss';
 import { DEFAULT_SKIN } from '../data/skins';
 import { activeCosmetic } from '../engine/GameEngine';
@@ -22,6 +23,7 @@ import { Bar } from './common';
 import { fmtExact, fmtNum } from './format';
 import { CoinArt, GemArt, Icon } from './icons';
 import { fmtDur } from './OfflineModal';
+import { LoginButton } from './LoginCalendar';
 import { goOffline } from '../state/cloudSync';
 
 /** Poder curto (compat): 12.345 · 1,2 mi · 3,4 bi · 5,6 tri */
@@ -74,7 +76,7 @@ export function PlayerCard({ compact = false }: { compact?: boolean }) {
 /** Poder atual (cor = risco da fase atual). */
 function PowerChip() {
   const snap = useGame((s) => s.snap)!;
-  const act = actDef(snap.save.currentAct, snap.biome);
+  const act = actDef(snap.save.currentAct, snap.arena ? undefined : snap.biome);
   const rec = recommendedStage(act, CLASSES[snap.save.classId].base);
   const rk = powerRisk(snap.power, rec);
   return (
@@ -90,7 +92,7 @@ export function Journey({ compact = false }: { compact?: boolean }) {
   const snap = useGame((s) => s.snap)!;
   const dispatch = useGame((s) => s.dispatch);
   const { save } = snap;
-  const act = actDef(save.currentAct, snap.biome);
+  const act = actDef(save.currentAct, snap.arena ? undefined : snap.biome);
   const base = CLASSES[save.classId].base;
   const rec = recommendedStage(act, base);
   const rk = powerRisk(snap.power, rec);
@@ -135,17 +137,20 @@ export function Journey({ compact = false }: { compact?: boolean }) {
   );
 }
 
-/** Recursos: ouro e as 5 gemas de raridade (valor exato no tooltip). */
+/** Recursos: ouro e as gemas de raridade (valor exato no tooltip). Só as 4 raridades mais altas que você já alcançou (todas ficam na Forja). */
 export function Resources({ compact = false }: { compact?: boolean }) {
   const save = useGame((s) => s.snap!.save);
   return (
     <div className="ui-resources flex items-stretch gap-2 pointer-events-auto">
-      <div className="ui-frame flex items-center gap-2 px-3 py-1.5" {...infoTip('Ouro', [fmtExact(save.gold)], '#facc15')}>
-        <CoinArt size={22} />
-        <span className="font-black text-[15px] tabular-nums">{fmtNum(save.gold)}</span>
+      <div className="flex items-stretch gap-2">
+        {!compact && <LoginButton />}
+        <div className="ui-frame flex items-center gap-2 px-3 py-1.5" {...infoTip('Ouro', [fmtExact(save.gold)], '#facc15')}>
+          <CoinArt size={22} />
+          <span className="font-black text-[15px] tabular-nums">{fmtNum(save.gold)}</span>
+        </div>
       </div>
       {!compact && <div className="ui-frame flex items-center gap-2.5 px-3 py-1.5">
-        {RARITIES.map((r) => (
+        {RARITIES.filter((r) => maxStage(save) >= RARITY_FROM[r] || save.materials[r] > 0).slice(-4).map((r) => (
           <span key={r} className="flex items-center gap-1 text-[13px] font-black tabular-nums" {...infoTip(`Material ${RARITY_INFO[r].label}`, [fmtExact(save.materials[r])], RARITY_INFO[r].color)}>
             <GemArt color={RARITY_INFO[r].color} size={17} />{fmtNum(save.materials[r])}
           </span>
@@ -180,8 +185,10 @@ function ArenaLine() {
   const arena = useGame((s) => s.snap!.arena);
   const week = useGame((s) => s.snap!.save.worldBoss.week);
   if (!arena) return null;
-  const total = arena.kind === 'promo' ? PROMO_TIME : arena.kind === 'world' ? WB_TIME : DAILY_TIME;
-  const info = arena.kind === 'promo' ? (() => { const p = PROMOTIONS[(arena.rank ?? 1) - 1]; return { color: p.color, title: `Promoção · ${p.name}` }; })()
+  const tower = arena.kind === 'tower' ? towerFloor(arena.floor ?? 1) : null;
+  const endless = arena.kind !== 'promo' && !tower;
+  const total = tower ? towerTime(tower.floor) : arena.kind === 'promo' ? PROMO_TIME : arena.kind === 'world' ? WB_TIME : DAILY_TIME;
+  const info = tower ? { color: TOWER_COLOR, title: `Torre · Andar ${tower.floor}` } : arena.kind === 'promo' ? (() => { const p = PROMOTIONS[(arena.rank ?? 1) - 1]; return { color: p.color, title: `Promoção · ${p.name}` }; })()
     : arena.kind === 'world' ? (() => { const w = wbBossOf(week); return { color: w.color, title: `World Boss · ${w.name}` }; })()
     : (() => { const d = DAILY_BOSSES[arena.kind === 'dailyGold' ? 'gold' : 'xp']; return { color: d.color, title: `Boss Diário · ${d.name}` }; })();
   const left = Math.max(0, arena.left);
@@ -189,8 +196,9 @@ function ArenaLine() {
     <div className="flex flex-col gap-1">
       <div className="flex items-center gap-2 text-[12.5px] font-black">
         <span style={{ color: info.color }} className="truncate">{info.title}</span>
-        {arena.kind !== 'promo' && <span className="px-1.5 rounded bg-[rgba(242,195,91,.15)] text-[var(--ui-gold)] tabular-nums" {...tipIf('Barra de vida atual (vida infinita)')}>x{arena.bar}</span>}
-        {arena.kind !== 'promo' && <span className="text-[var(--ui-dim)] tabular-nums" {...tipIf('Dano causado')}>{fmtNum(arena.damage)}</span>}
+        {tower && !tower.boss && <span className="px-1.5 rounded bg-[rgba(125,211,252,.15)] text-sky-200 tabular-nums">Onda {arena.wave}/{tower.waves.length}</span>}
+        {endless && <span className="px-1.5 rounded bg-[rgba(242,195,91,.15)] text-[var(--ui-gold)] tabular-nums" {...tipIf('Barra de vida atual (vida infinita)')}>x{arena.bar}</span>}
+        {endless && <span className="text-[var(--ui-dim)] tabular-nums" {...tipIf('Dano causado')}>{fmtNum(arena.damage)}</span>}
         <span className={`ml-auto flex items-center gap-1 tabular-nums ${left < 8 ? 'text-rose-300' : 'text-[var(--ui-text)]'}`}><Icon name="clock" size={13} />{left.toFixed(1).replace('.', ',')}s</span>
       </div>
       <div className="ui-bar h-1.5"><div className="ui-fill" style={{ width: `${(left / total) * 100}%`, background: left < 8 ? '#f06b6b' : 'var(--ui-gold)', transition: 'none' }} /></div>
@@ -330,7 +338,7 @@ export function LootLog() {
   const log = useGame((s) => s.snap?.log ?? NO_LOG);
   return (
     <div className="w-[270px] flex flex-col gap-1 pointer-events-none" role="log" aria-live="polite" aria-label="Últimos acontecimentos">
-      {log.slice(-5).map((l, i, arr) => (
+      {log.slice(-4).map((l, i, arr) => (
         <div key={l.id} className="text-[12.5px] font-bold leading-snug px-2.5 py-1 rounded-md ui-anim-in line-clamp-2"
           style={{ color: l.color, background: 'rgba(12,8,18,.86)', boxShadow: `inset 3px 0 0 ${l.color}`, textShadow: '0 1px 1px #000', opacity: 0.55 + (i / Math.max(1, arr.length - 1)) * 0.45 }}>
           {l.text}

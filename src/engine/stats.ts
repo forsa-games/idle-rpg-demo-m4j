@@ -1,25 +1,31 @@
 import { trackLevel, trackValue } from '../data/attributes';
 import { CLASS_TUNE, CLASSES } from '../data/classes';
-import { PCT_STATS, UPGRADE_STAT_BONUS, gritMult } from '../data/constants';
-import { doubleHitChance, journeyBonus, petBoost, talent } from '../data/talents';
-import { equippedPets, passiveValue, petStar, skillPower } from '../data/pets';
+import { PCT_STATS, gritMult, upgradeMult } from '../data/constants';
+import { itemGrowth } from '../data/pace';
+import { doubleHitChance, journeyBonus, masteryBonus, petBoost, talent } from '../data/talents';
+import { equippedPets, passiveValue, petBond, petStar, skillPower } from '../data/pets';
 import { promotionMult } from '../data/promotions';
 import type { Buff, ClassId, Item, PlayerSaveState, StatBlock, StatKey, Stats } from '../types';
 
 /** Teto da chance de crítico e conversão do excesso em Dano Crítico. */
 export const CRIT_CAP = 0.75;
-export const CRIT_OVERFLOW_TO_DMG = 1.5;
+export const CRIT_OVERFLOW_TO_DMG = 1;
+/** Regeneração em combate: % da vida máxima por segundo, com teto. */
+export const REGEN_CAP = 0.025;
+/** Cada nível dá +0,6% de ATQ, ATQ Mág. e Vida (multiplica tudo): subir de nível vale a jornada inteira. */
+export const LEVEL_PCT = 0.006;
+export const levelMult = (level: number) => 1 + LEVEL_PCT * (Math.max(1, level) - 1);
 
 export const STAT_KEYS: StatKey[] = ['maxHp', 'atk', 'matk', 'def', 'hpRegen', 'atkSpeed', 'critChance', 'critMult', 'moveSpeed'];
 
-/** Stats finais do item já com o bônus de upgrade (+10% por nível). */
+/** Stats finais do item já com o bônus de upgrade. */
 export function itemFinalStats(item: Item): StatBlock {
-  const mult = 1 + item.upgrade * UPGRADE_STAT_BONUS;
   const out: StatBlock = {};
   for (const k of STAT_KEYS) {
     const v = item.stats[k];
     if (v === undefined) continue;
-    out[k] = PCT_STATS.includes(k) ? +(v * mult).toFixed(3) : Math.round(v * mult);
+    const mult = upgradeMult(k, item.upgrade);
+    out[k] = PCT_STATS.includes(k) ? +(v * mult).toFixed(4) : Math.round(v * mult);
   }
   return out;
 }
@@ -63,7 +69,7 @@ export function computePlayerStats(save: PlayerSaveState, buffs: Buff[] = []): S
     else s[k] *= 1 + p;
   }
 
-  // crítico: teto de 75%; cada 1% acima vira +1,5% de Dano Crítico
+  // crítico: teto de 75%; cada 1% acima vira +1% de Dano Crítico
   if (s.critChance > CRIT_CAP) {
     s.critMult += (s.critChance - CRIT_CAP) * CRIT_OVERFLOW_TO_DMG;
     s.critChance = CRIT_CAP;
@@ -71,10 +77,13 @@ export function computePlayerStats(save: PlayerSaveState, buffs: Buff[] = []): S
   // promoção: multiplicador permanente de ATQ / ATQ Mág. / Vida
   const pm = promotionMult(save.promotionRank ?? 0);
   s.atk *= pm; s.matk *= pm; s.maxHp *= pm;
+  // nível, Maestria (ranks dos perks de combate em uso) e Vínculo (estrelas dos pets)
+  const gen = levelMult(save.level) * (1 + masteryBonus(save)) * (1 + petBond(save));
+  s.atk *= gen; s.matk *= gen; s.maxHp *= gen;
   // ajuste fino da classe (ver CLASS_TUNE)
   const tune = CLASS_TUNE[cls.base];
   const td = tune.dmg[cls.tier] ?? 1;
-  s.atk *= td; s.matk *= td; s.maxHp *= tune.hp;
+  s.atk *= td; s.matk *= td; s.maxHp *= tune.hp[cls.tier] ?? 1;
   // Determinação: bônus temporário enquanto você está empacado
   const gm = gritMult(save.grit);
   s.atk *= gm; s.matk *= gm; s.maxHp *= gm;
@@ -84,6 +93,7 @@ export function computePlayerStats(save: PlayerSaveState, buffs: Buff[] = []): S
   s.maxHp *= trackValue('hp', trackLevel(save, 'hp'));
   s.def *= trackValue('def', trackLevel(save, 'def'));
   s.atkSpeed = Math.max(0.2, s.atkSpeed);
+  s.hpRegen = Math.min(REGEN_CAP, s.hpRegen);
   s.maxHp = Math.round(s.maxHp);
   return s;
 }
@@ -94,12 +104,22 @@ export function itemScore(item: Item | null, classId: ClassId): number {
   const w = CLASSES[classId].statWeights;
   const st = itemFinalStats(item);
   let score = 0;
-  for (const k of STAT_KEYS) score += (st[k] ?? 0) * (w[k] ?? 0);
+  // status em % não crescem com o nível do item: valem pela força dos itens daquela fase
+  const g = itemGrowth(item.itemLevel);
+  for (const k of STAT_KEYS) score += (st[k] ?? 0) * (w[k] ?? 0) * (PCT_STATS.includes(k) ? g : 1);
   return Math.round(score);
 }
+/** O item como ficaria em uso: herda os upgrades do que ele substitui (o ouro é cobrado ao equipar). */
+export const asWorn = (item: Item, cur: Item | null | undefined): Item => (cur && cur.upgrade > item.upgrade ? { ...item, upgrade: cur.upgrade } : item);
 
-/** Redução por defesa: 50 DEF = 50% de dano. */
+/** Dano que passa pela defesa dos INIMIGOS: 50 DEF = metade. */
 export const mitigation = (def: number) => 50 / (50 + Math.max(0, def));
+/**
+ * Dano que passa pela defesa do JOGADOR, com retorno decrescente (antes 99,9% de redução já no Médio):
+ * ~4% de redução no começo, ~80% no fim do Fácil, ~88% no Médio e ~95% no fim do Tormento.
+ */
+export const DEF_EXP = 0.25;
+export const playerMitigation = (def: number) => Math.pow(50 / (50 + Math.max(0, def)), DEF_EXP);
 
 // ---------------------------------------------------------------------
 //  Poder (CP): um número só para "quão forte você está".
@@ -139,9 +159,9 @@ export function combatProfile(save: PlayerSaveState, st: Stats = computePlayerSt
   }
   const dps = (dmg * speed * critF * (1 + doubleHitChance(save)) + skills + petDps) * (1 + talent(save, 'execute') * 0.3) * (1 + talent(save, 'bossDmg') * 0.5);
   // vida efetiva: vida ÷ fração de dano que passa pela defesa e pelas reduções
-  const taken = mitigation(st.def) * (1 - Math.min(0.75, talent(save, 'block')));
+  const taken = playerMitigation(st.def) * (1 - Math.min(0.75, talent(save, 'block')));
   // cura conta no máximo 1 vida cheia por janela (senão o roubo de vida explode com o dano)
-  const heal = Math.min(st.maxHp, (st.hpRegen + speed * st.maxHp * talent(save, 'leech')) * CP_WINDOW + petHeal);
+  const heal = Math.min(st.maxHp, st.maxHp * (st.hpRegen + speed * talent(save, 'leech')) * CP_WINDOW + petHeal);
   const ehp = (st.maxHp * (1 + talent(save, 'secondChance')) + heal) / (taken * (1 - talent(save, 'bossGuard') * 0.5));
   return { dps, ehp, cp: Math.round(Math.sqrt(dps * ehp) * CP_SCALE) };
 }

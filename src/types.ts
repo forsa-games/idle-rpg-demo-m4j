@@ -5,7 +5,7 @@
 // =====================================================================
 
 // ---------- Raridades ----------
-export const RARITIES = ['common', 'uncommon', 'rare', 'epic', 'legendary'] as const;
+export const RARITIES = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythic', 'divine'] as const;
 export type Rarity = (typeof RARITIES)[number];
 export type Materials = Record<Rarity, number>;
 
@@ -155,8 +155,9 @@ export interface ActDef {
   /** escala do chefe pelo número do ato (reward = ouro; xpReward = experiência) */
   bossPower: { hp: number; atk: number; def: number; reward: number; xpReward: number };
   /** chefe "de referência" daquele ponto (sem os fatores de chefe da fase/do ato): base de bosses diários, preços e promoções */
-  refBoss: { hp: number; atk: number; def: number; reward: number; xpReward: number };
-  goldMult: number;       // ouro dos monstros comuns/elites pelo número do ato
+  refBoss: { hp: number; atk: number; def: number };
+  goldMult: number;       // ouro por abate nesta fase (pace.ts)
+  xpMult: number;         // XP por abate nesta fase
   biome: BiomeId;
   monsters: MonsterDef[];
   elites: MonsterDef[];   // monstros de elite do cenário
@@ -222,13 +223,16 @@ export interface OfflineReport {
 }
 
 /** Tipos de arena cronometrada. */
-export type ArenaKind = 'promo' | 'dailyGold' | 'dailyXp' | 'world';
+export type ArenaKind = 'promo' | 'dailyGold' | 'dailyXp' | 'world' | 'tower';
 export interface ArenaState {
   kind: ArenaKind;
   /** segundos restantes */
   left: number;
   /** promoção: rank em disputa */
   rank?: number;
+  /** Torre: andar em disputa e onda atual (1 = primeira) */
+  floor?: number;
+  wave?: number;
   /** barra atual (1 = primeira; vida infinita) */
   bar: number;
   /** dano total causado na tentativa */
@@ -300,6 +304,8 @@ export interface PlayerSaveState {
   worldBoss: WorldBossState;
   /** sua guilda (cópia local do serviço: nível e cargo valem para os bônus mesmo offline) */
   guild: GuildMembership | null;
+  /** Torre Infinita: maior andar vencido e se segue subindo sozinho depois de vencer */
+  tower: { best: number; auto: boolean };
   /** promoção (rank) atual: 0 = nenhuma (ver data/promotions.ts) */
   promotionRank: number;
   /** Determinação: acúmulos ganhos ao cair sem avançar (zera ao liberar checkpoint/concluir ato). */
@@ -320,6 +326,10 @@ export interface PlayerSaveState {
   market?: { ops: MarketOp[] };
   /** Loja: cópia do que a conta possui (quem manda é o servidor; ver state/shopStore.ts) */
   shop?: { owned: Record<string, number>; vipUntil: number | null; renamedAt: number | null; /** o VIP ligado agora é o comprado */ vipPaid?: boolean };
+  /** login diário: id da coleta esperando resposta do servidor */
+  loginOp?: string;
+  /** o mesmo, para o calendário de boas-vindas */
+  welcomeOp?: string;
   /** visual de cada pet (id do pet → id do visual comprado) */
   petSkins?: Record<string, string>;
 }
@@ -412,7 +422,7 @@ export interface RunState {
   hitStreak?: { id: number; n: number };
   /** recarga das habilidades dos pets (por slot) */
   petCds: number[];
-  /** arena cronometrada em andamento (promoção, boss diário ou World Boss) */
+  /** arena cronometrada em andamento (promoção, boss diário, World Boss ou Torre) */
   arena?: ArenaState;
   biome: BiomeId;          // cenário desta run (fixo do ato)
   fx: FxEvent[];

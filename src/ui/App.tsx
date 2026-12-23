@@ -5,6 +5,7 @@ import { BossBar, Journey, LootLog, PlayerCard, Resources, SessionPanel, SkillBa
 import { RunModal, RunToast } from './RunModal';
 import { SidePanel } from './SidePanel';
 import { OfflineModal, OfflineScreen } from './OfflineModal';
+import { LoginCalendar } from './LoginCalendar';
 import { NicknameModal } from './NicknameModal';
 import { TooltipLayer } from './Tooltip';
 import { LoginScreen } from './LoginScreen';
@@ -50,6 +51,7 @@ export function App() {
       </main>
       <SidePanel />
       <RunModal />
+      <LoginCalendar />
       <OfflineModal />
       <NicknameModal />
       <TooltipLayer />

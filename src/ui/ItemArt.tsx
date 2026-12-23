@@ -15,6 +15,8 @@ function accentFor(rarity?: Rarity) {
     case 'rare': return { gem: c, glow: '#bae6fd', metal: '#93c5fd', metalD: '#1e40af' };
     case 'epic': return { gem: c, glow: '#f5d0fe', metal: '#d8b4fe', metalD: '#581c87' };
     case 'legendary': return { gem: '#fde047', glow: '#fef9c3', metal: '#fbbf24', metalD: '#92400e' };
+    case 'mythic': return { gem: '#fb7185', glow: '#fecdd3', metal: '#fda4af', metalD: '#881337' };
+    case 'divine': return { gem: '#a5f3fc', glow: '#ffffff', metal: '#ecfeff', metalD: '#0e7490' };
   }
 }
 

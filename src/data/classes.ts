@@ -4,14 +4,14 @@ const swordsman: ClassDef = {
   id: 'swordsman', base: 'swordsman', tier: 0, name: 'Espadachim', role: 'Físico / Tanque / AoE',
   ascendsTo: 'knight', ascendLevel: 28,
   damageType: 'physical', mainAttr: 'str', attackRange: 1.6, ranged: false,
-  baseStats: { maxHp: 130, atk: 12, matk: 2, def: 8, hpRegen: 1.5, atkSpeed: 1.0, critChance: 0.05, critMult: 1.5, moveSpeed: 3.6 },
-  growth: { maxHp: 22, atk: 3.5, def: 1.7, hpRegen: 0.4 },
+  baseStats: { maxHp: 130, atk: 12, matk: 2, def: 8, hpRegen: 0.004, atkSpeed: 1.0, critChance: 0.05, critMult: 1.5, moveSpeed: 3.6 },
+  growth: { maxHp: 22, atk: 3.5, def: 1.7 },
   skills: [
     { id: 'bash', name: 'Golpe Brutal', description: '220% ATQ em um alvo.', kind: 'strike', damageType: 'physical', multiplier: 2.2, cooldown: 4, color: '#fbbf24' },
     { id: 'whirl', name: 'Giro de Lâmina', description: '120% ATQ em área (raio 2.5).', kind: 'aoe', damageType: 'physical', multiplier: 1.2, cooldown: 7, radius: 2.5, color: '#e5e7eb' },
   ],
   passive: { id: 'iron', name: 'Pele de Ferro', description: '+10% Vida, +15% DEF.', bonusPct: { maxHp: 0.1, def: 0.15 } },
-  statWeights: { atk: 3, def: 1.5, maxHp: 0.25, critChance: 60, atkSpeed: 40, hpRegen: 1, matk: 0, moveSpeed: 5 },
+  statWeights: { atk: 3, def: 0.7, maxHp: 0.45, critChance: 150, critMult: 30, atkSpeed: 65, hpRegen: 700, matk: 0, moveSpeed: 3 },
   color: '#ef4444',
 };
 
@@ -19,7 +19,7 @@ const knight: ClassDef = {
   ...swordsman, id: 'knight', tier: 1, name: 'Cavaleiro', role: 'Tanque / AoE pesado',
   ascendsTo: 'paladin', ascendLevel: 75,
   baseStats: { ...swordsman.baseStats, maxHp: 200, def: 14, atk: 16 },
-  growth: { maxHp: 34, atk: 5.2, def: 2.7, hpRegen: 0.8 },
+  growth: { maxHp: 34, atk: 5.2, def: 2.7 },
   skills: [
     { id: 'holy', name: 'Impacto Sagrado', description: '360% ATQ em um alvo.', kind: 'strike', damageType: 'physical', multiplier: 3.6, cooldown: 4, color: '#fde68a' },
     { id: 'quake', name: 'Terremoto', description: '220% ATQ em área (raio 3.5).', kind: 'aoe', damageType: 'physical', multiplier: 2.2, cooldown: 6, radius: 3.5, color: '#f97316' },
@@ -32,14 +32,14 @@ const mage: ClassDef = {
   id: 'mage', base: 'mage', tier: 0, name: 'Mago', role: 'Dano Mágico / Explosão',
   ascendsTo: 'archmage', ascendLevel: 28,
   damageType: 'magic', mainAttr: 'int', attackRange: 6.5, ranged: true,
-  baseStats: { maxHp: 120, atk: 3, matk: 15, def: 7, hpRegen: 1, atkSpeed: 0.9, critChance: 0.05, critMult: 1.5, moveSpeed: 3.8 },
-  growth: { maxHp: 18, matk: 3.6, def: 1.1, hpRegen: 0.3 },
+  baseStats: { maxHp: 120, atk: 3, matk: 15, def: 7, hpRegen: 0.003, atkSpeed: 0.9, critChance: 0.05, critMult: 1.5, moveSpeed: 3.8 },
+  growth: { maxHp: 18, matk: 3.6, def: 1.1 },
   skills: [
     { id: 'fireball', name: 'Bola de Fogo', description: '230% ATQ Mág em um alvo.', kind: 'strike', damageType: 'magic', multiplier: 2.3, cooldown: 3, color: '#f97316' },
     { id: 'frostnova', name: 'Nova de Gelo', description: '140% ATQ Mág em área (raio 3).', kind: 'aoe', damageType: 'magic', multiplier: 1.4, cooldown: 6, radius: 3, color: '#67e8f9' },
   ],
   passive: { id: 'arcane', name: 'Mente Arcana', description: '+20% ATQ Mág, +15% Vida.', bonusPct: { matk: 0.2, maxHp: 0.15 } },
-  statWeights: { matk: 3, def: 1, maxHp: 0.2, critChance: 60, atkSpeed: 40, hpRegen: 1, atk: 0, moveSpeed: 5 },
+  statWeights: { matk: 3, def: 0.55, maxHp: 0.4, critChance: 150, critMult: 30, atkSpeed: 60, hpRegen: 600, atk: 0, moveSpeed: 3 },
   color: '#6366f1',
 };
 
@@ -47,7 +47,7 @@ const archmage: ClassDef = {
   ...mage, id: 'archmage', tier: 1, name: 'Arquimago', role: 'Explosão em área',
   ascendsTo: 'arcanist', ascendLevel: 75,
   baseStats: { ...mage.baseStats, maxHp: 135, matk: 22, def: 7 },
-  growth: { maxHp: 28, matk: 4.9, def: 1.8, hpRegen: 0.6 },
+  growth: { maxHp: 28, matk: 4.9, def: 1.8 },
   skills: [
     { id: 'meteor', name: 'Meteoro', description: '350% ATQ Mág em área (raio 3).', kind: 'aoe', damageType: 'magic', multiplier: 3.5, cooldown: 6, radius: 3, color: '#ef4444' },
     { id: 'storm', name: 'Tempestade Arcana', description: '200% ATQ Mág em área (raio 4.5).', kind: 'aoe', damageType: 'magic', multiplier: 2.0, cooldown: 8, radius: 4.5, color: '#c084fc' },
@@ -60,14 +60,14 @@ const archer: ClassDef = {
   id: 'archer', base: 'archer', tier: 0, name: 'Arqueiro', role: 'Vel. de Ataque / Crítico',
   ascendsTo: 'hunter', ascendLevel: 28,
   damageType: 'physical', mainAttr: 'dex', attackRange: 7, ranged: true,
-  baseStats: { maxHp: 100, atk: 10, matk: 2, def: 5, hpRegen: 1, atkSpeed: 1.3, critChance: 0.12, critMult: 1.6, moveSpeed: 3.8 },
-  growth: { maxHp: 18, atk: 2.0, def: 1.3, hpRegen: 0.2 },
+  baseStats: { maxHp: 100, atk: 10, matk: 2, def: 5, hpRegen: 0.003, atkSpeed: 1.3, critChance: 0.12, critMult: 1.6, moveSpeed: 3.8 },
+  growth: { maxHp: 18, atk: 2.0, def: 1.3 },
   skills: [
     { id: 'double', name: 'Tiro Duplo', description: '180% ATQ em um alvo.', kind: 'strike', damageType: 'physical', multiplier: 1.8, cooldown: 2.5, color: '#a3e635' },
     { id: 'rain', name: 'Chuva de Flechas', description: '100% ATQ em área (raio 2.5).', kind: 'aoe', damageType: 'physical', multiplier: 1.0, cooldown: 6, radius: 2.5, color: '#84cc16' },
   ],
   passive: { id: 'eagle', name: 'Olho de Águia', description: '+10% Crítico, +15% Vel. Atq.', bonusPct: { critChance: 0.1, atkSpeed: 0.15 } },
-  statWeights: { atk: 3, critChance: 90, atkSpeed: 60, def: 1, maxHp: 0.2, hpRegen: 1, matk: 0, moveSpeed: 5 },
+  statWeights: { atk: 3, def: 0.55, maxHp: 0.4, critChance: 170, critMult: 35, atkSpeed: 75, hpRegen: 600, matk: 0, moveSpeed: 3 },
   color: '#22c55e',
 };
 
@@ -75,7 +75,7 @@ const hunter: ClassDef = {
   ...archer, id: 'hunter', tier: 1, name: 'Caçador', role: 'Crítico extremo',
   ascendsTo: 'sharpshooter', ascendLevel: 75,
   baseStats: { ...archer.baseStats, maxHp: 140, atk: 14, def: 7, atkSpeed: 1.3, critChance: 0.15 },
-  growth: { maxHp: 22, atk: 2.7, def: 1.6, hpRegen: 0.3 },
+  growth: { maxHp: 22, atk: 2.7, def: 1.6 },
   skills: [
     { id: 'snipe', name: 'Tiro Certeiro', description: '250% ATQ, sempre crítico.', kind: 'strike', damageType: 'physical', multiplier: 2.5, cooldown: 3, guaranteedCrit: true, color: '#facc15' },
     { id: 'frenzy', name: 'Rajada', description: '+40% Vel. Atq por 4s.', kind: 'buff', damageType: 'physical', multiplier: 0, cooldown: 10, buff: { stat: 'atkSpeed', pct: 0.4, duration: 4 }, color: '#fb7185' },
@@ -92,7 +92,7 @@ const hunter: ClassDef = {
 const paladin: ClassDef = {
   ...knight, id: 'paladin', tier: 2, name: 'Paladino', role: 'Tanque sagrado / AoE',
   ascendsTo: 'sovereign', ascendLevel: 150,
-  growth: { maxHp: 40, atk: 5.8, def: 3.0, hpRegen: 1.0 },
+  growth: { maxHp: 40, atk: 5.8, def: 3.0 },
   skills: [
     { id: 'hammer', name: 'Martelo Divino', description: '450% ATQ em um alvo.', kind: 'strike', damageType: 'physical', multiplier: 4.5, cooldown: 4, color: '#fef08a' },
     { id: 'consecrate', name: 'Consagração', description: '270% ATQ em área (raio 4).', kind: 'aoe', damageType: 'physical', multiplier: 2.7, cooldown: 6, radius: 4, color: '#fde047' },
@@ -103,7 +103,7 @@ const paladin: ClassDef = {
 const sovereign: ClassDef = {
   ...paladin, id: 'sovereign', tier: 3, name: 'Soberano', role: 'Rei da linha de frente',
   ascendsTo: 'warlord', ascendLevel: 250,
-  growth: { maxHp: 46, atk: 5.8, def: 3.4, hpRegen: 1.2 },
+  growth: { maxHp: 46, atk: 5.8, def: 3.4 },
   skills: [
     { id: 'judgment', name: 'Julgamento do Rei', description: '600% ATQ em um alvo, sempre crítico.', kind: 'strike', damageType: 'physical', multiplier: 6, cooldown: 4, guaranteedCrit: true, color: '#fbbf24' },
     { id: 'cataclysm', name: 'Cataclismo', description: '340% ATQ em área (raio 4.5).', kind: 'aoe', damageType: 'physical', multiplier: 3.4, cooldown: 6, radius: 4.5, color: '#f97316' },
@@ -115,7 +115,7 @@ const sovereign: ClassDef = {
 const arcanist: ClassDef = {
   ...archmage, id: 'arcanist', tier: 2, name: 'Arcanista', role: 'Devastação arcana',
   ascendsTo: 'etherlord', ascendLevel: 150,
-  growth: { maxHp: 27, matk: 5.2, def: 1.8, hpRegen: 0.6 },
+  growth: { maxHp: 27, matk: 5.2, def: 1.8 },
   skills: [
     { id: 'comet', name: 'Cometa', description: '440% ATQ Mág em área (raio 3.5).', kind: 'aoe', damageType: 'magic', multiplier: 4.4, cooldown: 6, radius: 3.5, color: '#38bdf8' },
     { id: 'prism', name: 'Tempestade Prismática', description: '260% ATQ Mág em área (raio 5).', kind: 'aoe', damageType: 'magic', multiplier: 2.6, cooldown: 7, radius: 5, color: '#e879f9' },
@@ -126,7 +126,7 @@ const arcanist: ClassDef = {
 const etherlord: ClassDef = {
   ...arcanist, id: 'etherlord', tier: 3, name: 'Senhor do Éter', role: 'Domínio do éter',
   ascendsTo: 'primordial', ascendLevel: 250,
-  growth: { maxHp: 30, matk: 5.9, def: 2.0, hpRegen: 0.7 },
+  growth: { maxHp: 30, matk: 5.9, def: 2.0 },
   skills: [
     { id: 'starfall', name: 'Colapso Estelar', description: '560% ATQ Mág em área (raio 4).', kind: 'aoe', damageType: 'magic', multiplier: 5.6, cooldown: 6, radius: 4, color: '#a78bfa' },
     { id: 'rift', name: 'Fenda do Éter', description: '320% ATQ Mág em área (raio 5.5).', kind: 'aoe', damageType: 'magic', multiplier: 3.2, cooldown: 7, radius: 5.5, color: '#c084fc' },
@@ -138,7 +138,7 @@ const etherlord: ClassDef = {
 const sharpshooter: ClassDef = {
   ...hunter, id: 'sharpshooter', tier: 2, name: 'Atirador de Elite', role: 'Precisão letal',
   ascendsTo: 'shadow', ascendLevel: 150,
-  growth: { maxHp: 25, atk: 3.1, def: 1.8, hpRegen: 0.4 },
+  growth: { maxHp: 25, atk: 3.1, def: 1.8 },
   skills: [
     { id: 'pierceshot', name: 'Disparo Perfurante', description: '320% ATQ, sempre crítico.', kind: 'strike', damageType: 'physical', multiplier: 3.2, cooldown: 3, guaranteedCrit: true, color: '#fde047' },
     { id: 'volley', name: 'Saraivada', description: '180% ATQ em área (raio 3).', kind: 'aoe', damageType: 'physical', multiplier: 1.8, cooldown: 6, radius: 3, color: '#84cc16' },
@@ -149,7 +149,7 @@ const sharpshooter: ClassDef = {
 const shadow: ClassDef = {
   ...sharpshooter, id: 'shadow', tier: 3, name: 'Sombra Letal', role: 'Assassino à distância',
   ascendsTo: 'reaper', ascendLevel: 250,
-  growth: { maxHp: 28, atk: 3.5, def: 2.0, hpRegen: 0.5 },
+  growth: { maxHp: 28, atk: 3.5, def: 2.0 },
   skills: [
     { id: 'deathmark', name: 'Marca da Morte', description: '420% ATQ, sempre crítico.', kind: 'strike', damageType: 'physical', multiplier: 4.2, cooldown: 3, guaranteedCrit: true, color: '#f43f5e' },
     { id: 'shadowrain', name: 'Chuva Sombria', description: '240% ATQ em área (raio 3.5).', kind: 'aoe', damageType: 'physical', multiplier: 2.4, cooldown: 6, radius: 3.5, color: '#7c3aed' },
@@ -167,7 +167,7 @@ const shadow: ClassDef = {
 const warlord: ClassDef = {
   ...sovereign, id: 'warlord', tier: 4, name: 'Imperador da Guerra', role: 'Conquistador imparável',
   ascendsTo: 'wargod', ascendLevel: 400,
-  growth: { maxHp: 52, atk: 6.5, def: 3.8, hpRegen: 1.4 },
+  growth: { maxHp: 52, atk: 6.5, def: 3.8 },
   skills: [
     { id: 'conquest', name: 'Golpe do Conquistador', description: '750% ATQ em um alvo, sempre crítico.', kind: 'strike', damageType: 'physical', multiplier: 7.5, cooldown: 4, guaranteedCrit: true, color: '#fb923c' },
     { id: 'warcry', name: 'Rugido de Guerra', description: '420% ATQ em área (raio 5).', kind: 'aoe', damageType: 'physical', multiplier: 4.2, cooldown: 6, radius: 5, color: '#ef4444' },
@@ -178,7 +178,7 @@ const warlord: ClassDef = {
 const wargod: ClassDef = {
   ...warlord, id: 'wargod', tier: 5, name: 'Deus da Guerra', role: 'Lenda viva do campo de batalha',
   ascendsTo: undefined, ascendLevel: undefined,
-  growth: { maxHp: 60, atk: 7.4, def: 4.3, hpRegen: 1.6 },
+  growth: { maxHp: 60, atk: 7.4, def: 4.3 },
   skills: [
     { id: 'divinewrath', name: 'Ira Divina', description: '950% ATQ em um alvo, sempre crítico.', kind: 'strike', damageType: 'physical', multiplier: 9.5, cooldown: 4, guaranteedCrit: true, color: '#fde047' },
     { id: 'ragnarok', name: 'Ragnarok', description: '520% ATQ em área (raio 5.5).', kind: 'aoe', damageType: 'physical', multiplier: 5.2, cooldown: 6, radius: 5.5, color: '#f43f5e' },
@@ -190,7 +190,7 @@ const wargod: ClassDef = {
 const primordial: ClassDef = {
   ...etherlord, id: 'primordial', tier: 4, name: 'Arcano Primordial', role: 'Magia da origem',
   ascendsTo: 'cosmic', ascendLevel: 400,
-  growth: { maxHp: 34, matk: 6.6, def: 2.3, hpRegen: 0.8 },
+  growth: { maxHp: 34, matk: 6.6, def: 2.3 },
   skills: [
     { id: 'genesis', name: 'Gênese', description: '700% ATQ Mág em área (raio 4.5).', kind: 'aoe', damageType: 'magic', multiplier: 7.0, cooldown: 6, radius: 4.5, color: '#2dd4bf' },
     { id: 'voidstorm', name: 'Tempestade do Vazio', description: '400% ATQ Mág em área (raio 6).', kind: 'aoe', damageType: 'magic', multiplier: 4.0, cooldown: 7, radius: 6, color: '#818cf8' },
@@ -201,7 +201,7 @@ const primordial: ClassDef = {
 const cosmic: ClassDef = {
   ...primordial, id: 'cosmic', tier: 5, name: 'Avatar Cósmico', role: 'O universo em pessoa',
   ascendsTo: undefined, ascendLevel: undefined,
-  growth: { maxHp: 38, matk: 7.5, def: 2.6, hpRegen: 0.9 },
+  growth: { maxHp: 38, matk: 7.5, def: 2.6 },
   skills: [
     { id: 'supernova', name: 'Supernova', description: '880% ATQ Mág em área (raio 5).', kind: 'aoe', damageType: 'magic', multiplier: 8.8, cooldown: 6, radius: 5, color: '#fbbf24' },
     { id: 'blackhole', name: 'Buraco Negro', description: '500% ATQ Mág em área (raio 6.5).', kind: 'aoe', damageType: 'magic', multiplier: 5.0, cooldown: 7, radius: 6.5, color: '#6d28d9' },
@@ -213,7 +213,7 @@ const cosmic: ClassDef = {
 const reaper: ClassDef = {
   ...shadow, id: 'reaper', tier: 4, name: 'Ceifador Fantasma', role: 'Morte silenciosa',
   ascendsTo: 'eclipse', ascendLevel: 400,
-  growth: { maxHp: 31, atk: 3.9, def: 2.2, hpRegen: 0.55 },
+  growth: { maxHp: 31, atk: 3.9, def: 2.2 },
   skills: [
     { id: 'soulreap', name: 'Ceifar Almas', description: '520% ATQ, sempre crítico.', kind: 'strike', damageType: 'physical', multiplier: 5.2, cooldown: 3, guaranteedCrit: true, color: '#94a3b8' },
     { id: 'phantomvolley', name: 'Saraivada Fantasma', description: '300% ATQ em área (raio 4).', kind: 'aoe', damageType: 'physical', multiplier: 3.0, cooldown: 6, radius: 4, color: '#a78bfa' },
@@ -224,7 +224,7 @@ const reaper: ClassDef = {
 const eclipse: ClassDef = {
   ...reaper, id: 'eclipse', tier: 5, name: 'Eclipse', role: 'A flecha que apaga o sol',
   ascendsTo: undefined, ascendLevel: undefined,
-  growth: { maxHp: 35, atk: 4.4, def: 2.4, hpRegen: 0.6 },
+  growth: { maxHp: 35, atk: 4.4, def: 2.4 },
   skills: [
     { id: 'eclipseshot', name: 'Tiro do Eclipse', description: '650% ATQ, sempre crítico.', kind: 'strike', damageType: 'physical', multiplier: 6.5, cooldown: 3, guaranteedCrit: true, color: '#fcd34d' },
     { id: 'darksun', name: 'Sol Negro', description: '380% ATQ em área (raio 4.5).', kind: 'aoe', damageType: 'physical', multiplier: 3.8, cooldown: 6, radius: 4.5, color: '#1e1b4b' },
@@ -241,17 +241,8 @@ export const CLASSES: Record<ClassId, ClassDef> = {
 
 /** Nível de cada ascensão por tier (0 = classe base). */
 /** Nível de cada ascensão (playtest: mais espaçadas — antes 8/50/100/150/250). */
-/**
- * Ajuste fino por classe (balanceamento no simulador): Dano (ATQ e ATQ Mág.) e Vida.
- * O Poder fica parecido entre as classes; o que muda é o ritmo de farm — o Mago (só área) limpa
- * os grupos rápido demais e o Espadachim (tanque) devagar demais. Aplicado no fim dos stats.
- */
-export const CLASS_TUNE: Record<BaseClassId, { dmg: readonly number[]; hp: number }> = {
-  // dano por tier (0 = base, 1..5 = ascensões)
-  swordsman: { dmg: [1.35, 1.35, 1.45, 1.45, 1.05, 1.05], hp: 0.9 },
-  mage: { dmg: [0.85, 0.85, 0.85, 0.9, 1.2, 1.2], hp: 1 },
-  archer: { dmg: [1.25, 1.25, 1.25, 1.35, 1.4, 1.4], hp: 1 },
-};
+/** Ajuste fino por classe e tier (0 = base, 1..5 = ascensões): Dano e Vida. Medido no simulador (data/curve.ts). Aplicado no fim dos stats. */
+export { CLASS_TUNE } from './curve';
 
 export const TIER_LEVEL = [0, 28, 75, 150, 250, 400] as const;
 

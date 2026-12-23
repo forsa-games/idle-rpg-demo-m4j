@@ -10,11 +10,11 @@ export const ITEM_BASES: ItemBase[] = [
   { id: 'bow', name: 'Arco', type: 'mainHand', stats: { atk: 5, critChance: 0.02 }, classes: ['archer'] },
   { id: 'shield', name: 'Escudo', type: 'offHand', stats: { def: 5, maxHp: 20 }, classes: ['swordsman'] },
   { id: 'tome', name: 'Grimório', type: 'offHand', stats: { matk: 4 }, classes: ['mage'] },
-  { id: 'quiver', name: 'Aljava', type: 'offHand', stats: { atk: 3, atkSpeed: 0.04 }, classes: ['archer'] },
+  { id: 'quiver', name: 'Aljava', type: 'offHand', stats: { atk: 3, atkSpeed: 0.03 }, classes: ['archer'] },
   { id: 'helm', name: 'Elmo', type: 'helmet', stats: { def: 3, maxHp: 15 } },
   { id: 'pauldrons', name: 'Ombreiras', type: 'shoulders', stats: { def: 3, maxHp: 10 } },
   { id: 'chest', name: 'Armadura', type: 'armor', stats: { def: 6, maxHp: 30 } },
-  { id: 'gauntlets', name: 'Luvas', type: 'gloves', stats: { atk: 2, atkSpeed: 0.04 } },
+  { id: 'gauntlets', name: 'Luvas', type: 'gloves', stats: { atk: 2, atkSpeed: 0.03 } },
   { id: 'greaves', name: 'Calças', type: 'pants', stats: { def: 4, maxHp: 20 } },
   { id: 'boots', name: 'Botas', type: 'boots', stats: { def: 2, moveSpeed: 0.15 } },
   { id: 'amulet', name: 'Amuleto', type: 'amulet', stats: { matk: 3, maxHp: 15 } },
@@ -27,10 +27,10 @@ export const AFFIX_POOL: { stat: StatKey; base: number }[] = [
   { stat: 'matk', base: 3 },
   { stat: 'def', base: 3 },
   { stat: 'maxHp', base: 15 },
-  { stat: 'hpRegen', base: 1 },
+  { stat: 'hpRegen', base: 0.0006 },
   { stat: 'critChance', base: 0.02 },
-  { stat: 'critMult', base: 0.08 },
-  { stat: 'atkSpeed', base: 0.04 },
+  { stat: 'critMult', base: 0.035 },
+  { stat: 'atkSpeed', base: 0.03 },
 ];
 
 export const SLOT_LABEL: Record<string, string> = {

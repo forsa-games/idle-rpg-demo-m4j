@@ -76,29 +76,21 @@ export function actsCleared(save: PlayerSaveState) {
 /** Dificuldades liberadas (0 = só Fácil). */
 export const diffUnlocked = (save: PlayerSaveState, d: number) => d === 0 || stageCleared(save, d * STAGES_PER_DIFF);
 
-/**
- * Posição na escala de dificuldade "contínua" (a mesma dos antigos Atos): monstros, chefes, XP, ouro
- * e drops saem daqui, então cada fase (e cada dificuldade) paga um pouco mais que a anterior, sem
- * paredes de ato. Curva por trechos, calibrada no simulador depois do playtest (XP 8,5×, sem trilhas de
- * economia, monstros 2,2× mais fortes, 15 promoções): Fácil ~7–9 h · Difícil I ~50–85 h ·
- * Éter (Nv 260 + Tormento V) ~250–280 h para Arqueiro/Espadachim (o Mago ainda chega bem antes, ~100 h).
- */
-export const POS_KNOTS: [number, number][] = [[1, 1], [101, 4.1], [201, 9.5], [301, 11.5], [341, 12.3], [400, 14]];
-export function stagePos(gIn: number) {
-  const g = Math.max(1, Math.min(TOTAL_STAGES, gIn));
-  for (let i = 1; i < POS_KNOTS.length; i++) {
-    const [g0, p0] = POS_KNOTS[i - 1], [g1, p1] = POS_KNOTS[i];
-    if (g <= g1) return p0 + ((g - g0) * (p1 - p0)) / (g1 - g0);
-  }
-  return POS_KNOTS[POS_KNOTS.length - 1][1];
-}
-/** Inverso de stagePos (para converter saves, itens e bots). */
-export function posToStage(pos: number) {
-  for (let i = 1; i < POS_KNOTS.length; i++) {
-    const [g0, p0] = POS_KNOTS[i - 1], [g1, p1] = POS_KNOTS[i];
+/** Posição contínua na jornada = ato global com fração (Fácil I-1 = 1 · Médio I-1 = 11 · Tormento X-10 = 40,9). */
+export const stagePos = (g: number) => 1 + (Math.max(1, Math.min(TOTAL_STAGES, g)) - 1) / STAGES_PER_ACT;
+/** Inverso de stagePos. */
+export const posToStage = (pos: number) => clampStage(1 + (pos - 1) * STAGES_PER_ACT);
+
+/** Escala antiga (antes do save v26): só para converter saves e itens. */
+const LEGACY_POS: [number, number][] = [[1, 1], [101, 4.1], [201, 9.5], [301, 11.5], [341, 12.3], [400, 14]];
+export function legacyPosToStage(pos: number) {
+  for (let i = 1; i < LEGACY_POS.length; i++) {
+    const [g0, p0] = LEGACY_POS[i - 1], [g1, p1] = LEGACY_POS[i];
     if (pos <= p1) return clampStage(g0 + ((Math.max(p0, pos) - p0) * (g1 - g0)) / (p1 - p0));
   }
   return TOTAL_STAGES;
 }
-/** Nível interno dos monstros numa posição (base de XP, ouro e nível dos itens). */
+/** Nível de item antigo → a fase equivalente (que hoje é o nível do item). */
+export const legacyItemStage = (itemLevel: number) => legacyPosToStage(1 + (Math.max(1, itemLevel) - 1) / 10);
+/** Nível interno numa posição = a própria fase (1..400): é o "nível" dos monstros e dos itens. */
 export const posLevel = (pos: number) => 1 + (pos - 1) * 10;
